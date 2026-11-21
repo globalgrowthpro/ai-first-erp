@@ -314,12 +314,12 @@ export function BranchesTab({ branches, onRefresh }: BranchesTabProps) {
                   {b.isWazeerOwned ? (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-xs font-black shadow-2xs">
                       <CheckCircle2 className="size-3.5 text-emerald-600" />
-                      <span>{pick("نعم (Yes) — مملوك لوزير الحلو", "Yes (Wazeer Owned)")}</span>
+                      <span>{pick("نعم (Yes) ", "Yes (Wazeer Owned)")}</span>
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-black shadow-2xs">
                       <XCircle className="size-3.5 text-amber-600" />
-                      <span>{pick("لا (No) — فرنشايز / شريك", "No (Franchise Partner)")}</span>
+                      <span>{pick("لا (No) ", "No (Franchise Partner)")}</span>
                     </span>
                   )}
                 </Td>
