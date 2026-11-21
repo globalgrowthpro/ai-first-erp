@@ -859,1183 +859,2054 @@
     // Product Catalog with real public images
     const PRODUCTS = [
   {
-    "sku": "SKU-10025",
-    "nameAr": "أرز بلبن اسكندرانى",
-    "nameEn": "Alexandrian Rice Pudding",
-    "category": "عشاق الرز",
-    "price": 70,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
+    "sku": "SKU-30001",
+    "nameAr": "إضافة صوص لوتس",
+    "nameEn": "إضافة صوص لوتس",
+    "category": "مشروبات وإضافات",
+    "price": 30,
+    "costPrice": 4.56,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
   },
   {
-    "sku": "SKU-10026",
-    "nameAr": "أرز بلبن ايس كريم",
-    "nameEn": "Rice Pudding with Ice Cream",
-    "category": "عشاق الرز",
-    "price": 60,
-    "stock": 25,
-    "image": "products/ice-cream.jpg"
+    "sku": "SKU-30002",
+    "nameAr": "إضافة صوص كراميل",
+    "nameEn": "إضافة صوص كراميل",
+    "category": "مشروبات وإضافات",
+    "price": 20,
+    "costPrice": 5.2,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
   },
   {
-    "sku": "SKU-10027",
-    "nameAr": "أرز بلبن بستاشيو",
-    "nameEn": "Pistachio Rice Pudding",
-    "category": "عشاق الرز",
+    "sku": "SKU-30003",
+    "nameAr": "إضافة صوص بستاشيو",
+    "nameEn": "إضافة صوص بستاشيو",
+    "category": "مشروبات وإضافات",
+    "price": 30,
+    "costPrice": 18.59,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30004",
+    "nameAr": "إضافة صوص نوتيلا بني",
+    "nameEn": "إضافة صوص نوتيلا بني",
+    "category": "مشروبات وإضافات",
+    "price": 25,
+    "costPrice": 5.3,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30005",
+    "nameAr": "إضافة صوص كيندر",
+    "nameEn": "إضافة صوص كيندر",
+    "category": "مشروبات وإضافات",
+    "price": 20,
+    "costPrice": 9.22,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30006",
+    "nameAr": "إضافة أوريو بودر",
+    "nameEn": "إضافة أوريو بودر",
+    "category": "مشروبات وإضافات",
+    "price": 25,
+    "costPrice": 1.75,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30007",
+    "nameAr": "إضافة لوتس بودر",
+    "nameEn": "إضافة لوتس بودر",
+    "category": "مشروبات وإضافات",
+    "price": 25,
+    "costPrice": 1.75,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30008",
+    "nameAr": "إضافة مكسرات مشكلة",
+    "nameEn": "إضافة مكسرات مشكلة",
+    "category": "مشروبات وإضافات",
+    "price": 35,
+    "costPrice": 13.25,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30009",
+    "nameAr": "إضافة فستق حلبي",
+    "nameEn": "إضافة فستق حلبي",
+    "category": "مشروبات وإضافات",
+    "price": 30,
+    "costPrice": 27,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30010",
+    "nameAr": "إضافة ميكس فروت",
+    "nameEn": "إضافة ميكس فروت",
+    "category": "مشروبات وإضافات",
+    "price": 25,
+    "costPrice": 2.84,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30011",
+    "nameAr": "إضافة مانجو قطع",
+    "nameEn": "إضافة مانجو قطع",
+    "category": "مشروبات وإضافات",
+    "price": 25,
+    "costPrice": 3.43,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30012",
+    "nameAr": "إضافة قشطة بلدي",
+    "nameEn": "إضافة قشطة بلدي",
+    "category": "مشروبات وإضافات",
+    "price": 25,
+    "costPrice": 5.1,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30013",
+    "nameAr": "إضافة كنافة محمرة",
+    "nameEn": "إضافة كنافة محمرة",
+    "category": "مشروبات وإضافات",
+    "price": 15,
+    "costPrice": 3.52,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-30014",
+    "nameAr": "إضافة بسبوسة",
+    "nameEn": "إضافة بسبوسة",
+    "category": "مشروبات وإضافات",
+    "price": 15,
+    "costPrice": 3.07,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-30015",
+    "nameAr": "إضافة بولة آيس كريم",
+    "nameEn": "إضافة بولة آيس كريم",
+    "category": "مشروبات وإضافات",
+    "price": 30,
+    "costPrice": 13.73,
+    "stock": 50,
+    "image": "../products/ice-cream.jpg"
+  },
+  {
+    "sku": "SKU-30101",
+    "nameAr": "إضافة كنافة نوتيلا",
+    "nameEn": "إضافة كنافة نوتيلا",
+    "category": "مشروبات وإضافات",
+    "price": 15,
+    "costPrice": 7.65,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-30102",
+    "nameAr": "إضافة كنافة بستاشيو",
+    "nameEn": "إضافة كنافة بستاشيو",
+    "category": "مشروبات وإضافات",
+    "price": 15,
+    "costPrice": 9.6,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-30105",
+    "nameAr": "إضافة صوص نوتيلا بيضاء",
+    "nameEn": "إضافة صوص نوتيلا بيضاء",
+    "category": "مشروبات وإضافات",
+    "price": 25,
+    "costPrice": 6.68,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30106",
+    "nameAr": "إضافة آيس كريم مخصوص",
+    "nameEn": "إضافة آيس كريم مخصوص",
+    "category": "مشروبات وإضافات",
+    "price": 30,
+    "costPrice": 13.73,
+    "stock": 50,
+    "image": "../products/ice-cream.jpg"
+  },
+  {
+    "sku": "SKU-30111",
+    "nameAr": "إضافة موز طازج",
+    "nameEn": "إضافة موز طازج",
+    "category": "مشروبات وإضافات",
+    "price": 25,
+    "costPrice": 4.5,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30016",
+    "nameAr": "كشري نوتيلا",
+    "nameEn": "كشري نوتيلا",
+    "category": "كشري الحلو",
+    "price": 40,
+    "costPrice": 22.95,
+    "stock": 50,
+    "image": "../products/koshary-sweet.jpg"
+  },
+  {
+    "sku": "SKU-30017",
+    "nameAr": "كشري لوتس",
+    "nameEn": "كشري لوتس",
+    "category": "كشري الحلو",
+    "price": 40,
+    "costPrice": 22.21,
+    "stock": 50,
+    "image": "../products/koshary-sweet.jpg"
+  },
+  {
+    "sku": "SKU-30018",
+    "nameAr": "كشري مانجو",
+    "nameEn": "كشري مانجو",
+    "category": "كشري الحلو",
+    "price": 40,
+    "costPrice": 23.34,
+    "stock": 50,
+    "image": "../products/koshary-sweet.jpg"
+  },
+  {
+    "sku": "SKU-30019",
+    "nameAr": "كشري كيندر",
+    "nameEn": "كشري كيندر",
+    "category": "كشري الحلو",
+    "price": 40,
+    "costPrice": 25.7,
+    "stock": 50,
+    "image": "../products/koshary-sweet.jpg"
+  },
+  {
+    "sku": "SKU-30020",
+    "nameAr": "كشري موز كراميل",
+    "nameEn": "كشري موز كراميل",
+    "category": "كشري الحلو",
+    "price": 90,
+    "costPrice": 22.02,
+    "stock": 50,
+    "image": "../products/koshary-sweet.jpg"
+  },
+  {
+    "sku": "SKU-30021",
+    "nameAr": "كشري ميكس فروت",
+    "nameEn": "كشري ميكس فروت",
+    "category": "كشري الحلو",
     "price": 100,
-    "stock": 25,
-    "image": "products/kashtouta-pistachio.jpg"
+    "costPrice": 22.68,
+    "stock": 50,
+    "image": "../products/koshary-sweet.jpg"
   },
   {
-    "sku": "SKU-10028",
-    "nameAr": "أرز بلبن خريطة",
-    "nameEn": "Khareeta Rice Pudding (Special Mix)",
-    "category": "عشاق الرز",
-    "price": 80,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
+    "sku": "SKU-30022",
+    "nameAr": "كشري سوبر هيرو",
+    "nameEn": "كشري سوبر هيرو",
+    "category": "كشري الحلو",
+    "price": 115,
+    "costPrice": 30.39,
+    "stock": 50,
+    "image": "../products/koshary-sweet.jpg"
   },
   {
-    "sku": "SKU-10029",
-    "nameAr": "أرز بلبن ساده",
-    "nameEn": "Plain Rice Pudding",
+    "sku": "SKU-30023",
+    "nameAr": "كشري السلطان",
+    "nameEn": "كشري السلطان",
+    "category": "كشري الحلو",
+    "price": 110,
+    "costPrice": 32.56,
+    "stock": 50,
+    "image": "../products/koshary-sweet.jpg"
+  },
+  {
+    "sku": "SKU-30024",
+    "nameAr": "كشري اسكندراني",
+    "nameEn": "كشري اسكندراني",
+    "category": "كشري الحلو",
+    "price": 90,
+    "costPrice": 26.28,
+    "stock": 50,
+    "image": "../products/koshary-sweet.jpg"
+  },
+  {
+    "sku": "SKU-30025",
+    "nameAr": "كشري سوبر لوكس",
+    "nameEn": "كشري سوبر لوكس",
+    "category": "كشري الحلو",
+    "price": 120,
+    "costPrice": 32.7,
+    "stock": 50,
+    "image": "../products/koshary-sweet.jpg"
+  },
+  {
+    "sku": "SKU-30026",
+    "nameAr": "كشري ميكس الوزير",
+    "nameEn": "كشري ميكس الوزير",
+    "category": "كشري الحلو",
+    "price": 100,
+    "costPrice": 25.55,
+    "stock": 50,
+    "image": "../products/koshary-sweet.jpg"
+  },
+  {
+    "sku": "SKU-30027",
+    "nameAr": "كشري بستاشيو (بصل أخضر)",
+    "nameEn": "كشري بستاشيو (بصل أخضر)",
+    "category": "كشري الحلو",
+    "price": 115,
+    "costPrice": 35.08,
+    "stock": 50,
+    "image": "../products/koshary-sweet.jpg"
+  },
+  {
+    "sku": "SKU-30127",
+    "nameAr": "كشري ميني كيندر",
+    "nameEn": "كشري ميني كيندر",
+    "category": "كشري الحلو",
+    "price": 40,
+    "costPrice": 18.5,
+    "stock": 50,
+    "image": "../products/koshary-sweet.jpg"
+  },
+  {
+    "sku": "SKU-30128",
+    "nameAr": "كشري ميني لوتس",
+    "nameEn": "كشري ميني لوتس",
+    "category": "كشري الحلو",
+    "price": 40,
+    "costPrice": 18,
+    "stock": 50,
+    "image": "../products/koshary-sweet.jpg"
+  },
+  {
+    "sku": "SKU-30129",
+    "nameAr": "كشري ميني مانجو",
+    "nameEn": "كشري ميني مانجو",
+    "category": "كشري الحلو",
+    "price": 40,
+    "costPrice": 19,
+    "stock": 50,
+    "image": "../products/koshary-sweet.jpg"
+  },
+  {
+    "sku": "SKU-30130",
+    "nameAr": "كشري ميني نوتيلا",
+    "nameEn": "كشري ميني نوتيلا",
+    "category": "كشري الحلو",
+    "price": 40,
+    "costPrice": 18.5,
+    "stock": 50,
+    "image": "../products/koshary-sweet.jpg"
+  },
+  {
+    "sku": "SKU-30028",
+    "nameAr": "فتة بستاشيو",
+    "nameEn": "فتة بستاشيو",
+    "category": "الفتة",
+    "price": 105,
+    "costPrice": 45.99,
+    "stock": 50,
+    "image": "../products/fatta-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30029",
+    "nameAr": "فتة مانجو",
+    "nameEn": "فتة مانجو",
+    "category": "الفتة",
+    "price": 100,
+    "costPrice": 34.25,
+    "stock": 50,
+    "image": "../products/fatta-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30030",
+    "nameAr": "فتة لوتس",
+    "nameEn": "فتة لوتس",
+    "category": "الفتة",
+    "price": 100,
+    "costPrice": 33.12,
+    "stock": 50,
+    "image": "../products/fatta-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30031",
+    "nameAr": "فتة نوتيلا",
+    "nameEn": "فتة نوتيلا",
+    "category": "الفتة",
+    "price": 100,
+    "costPrice": 33.86,
+    "stock": 50,
+    "image": "../products/fatta-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30032",
+    "nameAr": "فتة ميكس فروت",
+    "nameEn": "فتة ميكس فروت",
+    "category": "الفتة",
+    "price": 100,
+    "costPrice": 34.12,
+    "stock": 50,
+    "image": "../products/fatta-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30033",
+    "nameAr": "فتة ميكس الوزير",
+    "nameEn": "فتة ميكس الوزير",
+    "category": "الفتة",
+    "price": 100,
+    "costPrice": 36.47,
+    "stock": 50,
+    "image": "../products/fatta-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30034",
+    "nameAr": "أرز باللبن سادة",
+    "nameEn": "أرز باللبن سادة",
     "category": "عشاق الرز",
     "price": 35,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
+    "costPrice": 11.74,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
   },
   {
-    "sku": "SKU-10030",
-    "nameAr": "أرز بلبن سوبر  هيرو",
-    "nameEn": "Super Hero Rice Pudding",
+    "sku": "SKU-30035",
+    "nameAr": "أرز بلبن مانجو",
+    "nameEn": "أرز بلبن مانجو",
+    "category": "عشاق الرز",
+    "price": 70,
+    "costPrice": 18.59,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30036",
+    "nameAr": "أرز بلبن لوتس",
+    "nameEn": "أرز بلبن لوتس",
+    "category": "عشاق الرز",
+    "price": 70,
+    "costPrice": 17.47,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30037",
+    "nameAr": "أرز بلبن نوتيلا مكسرات",
+    "nameEn": "أرز بلبن نوتيلا مكسرات",
+    "category": "عشاق الرز",
+    "price": 70,
+    "costPrice": 23.66,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30038",
+    "nameAr": "أرز بلبن الوزير",
+    "nameEn": "أرز بلبن الوزير",
+    "category": "عشاق الرز",
+    "price": 90,
+    "costPrice": 26.78,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30039",
+    "nameAr": "أرز بلبن آيس كريم",
+    "nameEn": "أرز بلبن آيس كريم",
+    "category": "عشاق الرز",
+    "price": 60,
+    "costPrice": 25.47,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30040",
+    "nameAr": "أرز بلبن بستاشيو",
+    "nameEn": "أرز بلبن بستاشيو",
+    "category": "عشاق الرز",
+    "price": 100,
+    "costPrice": 36.96,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30041",
+    "nameAr": "أرز بلبن خريطة",
+    "nameEn": "أرز بلبن خريطة",
+    "category": "عشاق الرز",
+    "price": 80,
+    "costPrice": 20.73,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30042",
+    "nameAr": "أرز بلبن إسكندراني",
+    "nameEn": "أرز بلبن إسكندراني",
+    "category": "عشاق الرز",
+    "price": 70,
+    "costPrice": 21.54,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30043",
+    "nameAr": "أرز بلبن الإختراع",
+    "nameEn": "أرز بلبن الإختراع",
+    "category": "عشاق الرز",
+    "price": 80,
+    "costPrice": 24.62,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30044",
+    "nameAr": "أرز بلبن سوبر هيرو",
+    "nameEn": "أرز بلبن سوبر هيرو",
     "category": "عشاق الرز",
     "price": 120,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg",
-    "badge": "فاخر"
+    "costPrice": 25.65,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
   },
   {
-    "sku": "SKU-10031",
-    "nameAr": "صاج قشطوطة",
-    "nameEn": "Kashtouta Sponge Sheet",
-    "category": "القشطوطة",
-    "price": 95.03,
-    "stock": 30,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10032",
-    "nameAr": "صاج فادج ( 1.600 ك )",
-    "nameEn": "Fudge Sheet (1.6kg)",
-    "category": "كيك وتشييز",
-    "price": 91.99,
-    "stock": 30,
-    "image": "products/rice-nutella.jpg"
-  },
-  {
-    "sku": "SKU-10033",
-    "nameAr": "صاج فادج ( 2.200 )",
-    "nameEn": "Fudge Sheet (2.2kg)",
-    "category": "كيك وتشييز",
-    "price": 117.75,
-    "stock": 30,
-    "image": "products/rice-nutella.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10034",
-    "nameAr": "تورت فادج 26 سم",
-    "nameEn": "Fudge Cake Base 26cm",
-    "category": "كيك وتشييز",
-    "price": 56.61,
-    "stock": 30,
-    "image": "products/rice-nutella.jpg"
-  },
-  {
-    "sku": "SKU-10035",
-    "nameAr": "مولتن كيك خام",
-    "nameEn": "Raw Molten Lava Cake",
-    "category": "كيك وتشييز",
-    "price": 12.32,
-    "stock": 30,
-    "image": "products/molten-cake.jpg"
-  },
-  {
-    "sku": "SKU-10036",
-    "nameAr": "صاج ريد فيلفيت",
-    "nameEn": "Red Velvet Sheet",
-    "category": "كيك وتشييز",
-    "price": 74.63,
-    "stock": 30,
-    "image": "products/red-velvet.jpg"
-  },
-  {
-    "sku": "SKU-10037",
-    "nameAr": "تورت ريد فيلفيت 26 سم",
-    "nameEn": "Red Velvet Cake Base 26cm",
-    "category": "كيك وتشييز",
-    "price": 47.36,
-    "stock": 30,
-    "image": "products/red-velvet.jpg"
-  },
-  {
-    "sku": "SKU-10038",
-    "nameAr": "سبونش أبيض",
-    "nameEn": "Vanilla Sponge Sheet",
-    "category": "كيك وتشييز",
-    "price": 56.12,
-    "stock": 30,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10039",
-    "nameAr": "سبونش شوكلت",
-    "nameEn": "Chocolate Sponge Sheet",
-    "category": "كيك وتشييز",
-    "price": 71.87,
-    "stock": 30,
-    "image": "products/rice-nutella.jpg"
-  },
-  {
-    "sku": "SKU-10040",
-    "nameAr": "فولكانو ( كيك بوم )",
-    "nameEn": "Volcano Cake Bomb",
-    "category": "كيك وتشييز",
-    "price": 10.86,
-    "stock": 30,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10041",
-    "nameAr": "براونيز",
-    "nameEn": "Fudge Brownies Slab",
-    "category": "كيك وتشييز",
-    "price": 193.07,
-    "stock": 30,
-    "image": "products/molten-cake.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10042",
-    "nameAr": "مارجيلان أبيض",
-    "nameEn": "مارجيلان أبيض",
-    "category": "كيك وتشييز",
-    "price": 59.05,
-    "stock": 30,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10043",
-    "nameAr": "مارجيلان شوكلت",
-    "nameEn": "مارجيلان شوكلت",
-    "category": "كيك وتشييز",
-    "price": 77.94,
-    "stock": 30,
-    "image": "products/rice-nutella.jpg"
-  },
-  {
-    "sku": "SKU-10044",
-    "nameAr": "بسكوت سابليه",
-    "nameEn": "Sable Biscuit Base",
-    "category": "دنيا الدلع",
-    "price": 67.63,
-    "stock": 30,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10045",
-    "nameAr": "أرز باللبن خام",
-    "nameEn": "Raw Cooked Rice Pudding Base",
-    "category": "عشاق الرز",
-    "price": 32.73,
-    "stock": 30,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10046",
+    "sku": "SKU-30045",
     "nameAr": "أرز بلبن سوبر لوكس",
-    "nameEn": "Super Lux Rice Pudding",
+    "nameEn": "أرز بلبن سوبر لوكس",
     "category": "عشاق الرز",
     "price": 130,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg",
-    "badge": "فاخر"
+    "costPrice": 25.83,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
   },
   {
-    "sku": "SKU-10047",
-    "nameAr": "أرز بلبن صاروخ",
-    "nameEn": "Saroukh (Rocket) Rice Pudding",
-    "category": "عشاق الرز",
-    "price": 75,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10048",
-    "nameAr": "أرز بلبن لوتس",
-    "nameEn": "Lotus Biscoff Rice Pudding",
-    "category": "عشاق الرز",
-    "price": 70,
-    "stock": 25,
-    "image": "products/cheesecake-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10049",
-    "nameAr": "أرز بلبن مانجواي",
-    "nameEn": "Mangawy (Mango) Rice Pudding",
-    "category": "عشاق الرز",
-    "price": 70,
-    "stock": 25,
-    "image": "products/kashtouta-mango.jpg"
-  },
-  {
-    "sku": "SKU-10050",
-    "nameAr": "أرز بلبن مكسرات",
-    "nameEn": "Mixed Nuts Rice Pudding",
-    "category": "عشاق الرز",
-    "price": 70,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10051",
+    "sku": "SKU-30046",
     "nameAr": "أرز بلبن نوتيلا",
-    "nameEn": "Nutella Rice Pudding",
+    "nameEn": "أرز بلبن نوتيلا",
     "category": "عشاق الرز",
     "price": 65,
-    "stock": 25,
-    "image": "products/rice-nutella.jpg"
+    "costPrice": 18.2,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
   },
   {
-    "sku": "SKU-10052",
-    "nameAr": "الحله",
-    "nameEn": "Bowl",
-    "category": "الفتة",
-    "price": 150,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10053",
-    "nameAr": "الخضة بستاشيو",
-    "nameEn": "Pistachio shock",
+    "sku": "SKU-30047",
+    "nameAr": "أرز بلبن صاروخ",
+    "nameEn": "أرز بلبن صاروخ",
     "category": "عشاق الرز",
-    "price": 155,
-    "stock": 25,
-    "image": "products/kashtouta-pistachio.jpg",
-    "badge": "فاخر"
+    "price": 70,
+    "costPrice": 23.66,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
   },
   {
-    "sku": "SKU-10054",
-    "nameAr": "الخضة شيكولاتة",
-    "nameEn": "Chocolate Shock",
+    "sku": "SKU-30048",
+    "nameAr": "أرز بلبن مكسرات",
+    "nameEn": "أرز بلبن مكسرات",
     "category": "عشاق الرز",
-    "price": 125,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg",
-    "badge": "فاخر"
+    "price": 70,
+    "costPrice": 28.3,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
   },
   {
-    "sku": "SKU-10055",
-    "nameAr": "الخضة كيندر",
-    "nameEn": "Kinder Shock",
+    "sku": "SKU-30049",
+    "nameAr": "أرز بلبن ديناميت",
+    "nameEn": "أرز بلبن ديناميت",
     "category": "عشاق الرز",
-    "price": 125,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg",
-    "badge": "فاخر"
+    "price": 85,
+    "costPrice": 32.09,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
   },
   {
-    "sku": "SKU-10056",
-    "nameAr": "المحترمة قنبلة",
-    "nameEn": "Polite Bomb",
-    "category": "الفتة",
-    "price": 120,
-    "stock": 25,
-    "image": "products/fatta-wazeer.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10057",
-    "nameAr": "بستك ناو",
-    "nameEn": "Bestek Nao",
-    "category": "عشاق الرز",
-    "price": 120,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10058",
-    "nameAr": "تشيز طاخ بستاشيو",
-    "nameEn": "Cheese Takh Pistachio",
-    "category": "كيك وتشييز",
-    "price": 110,
-    "stock": 25,
-    "image": "products/kashtouta-pistachio.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10059",
-    "nameAr": "تشيز طاخ نوتيلا",
-    "nameEn": "Cheese Takh Nutella",
-    "category": "كيك وتشييز",
-    "price": 90,
-    "stock": 25,
-    "image": "products/rice-nutella.jpg"
-  },
-  {
-    "sku": "SKU-10060",
-    "nameAr": "ديناميت",
-    "nameEn": "Dynamite",
-    "category": "الفتة",
-    "price": 100,
-    "stock": 25,
-    "image": "products/fatta-wazeer.jpg"
-  },
-  {
-    "sku": "SKU-10061",
-    "nameAr": "سنيكرو",
-    "nameEn": "Snickero",
-    "category": "عشاق الرز",
-    "price": 120,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10062",
-    "nameAr": "قنبلة",
-    "nameEn": "Bomb",
-    "category": "الفتة",
-    "price": 120,
-    "stock": 25,
-    "image": "products/fatta-wazeer.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10063",
-    "nameAr": "كيت كاته",
-    "nameEn": "Keet Kata",
-    "category": "عشاق الرز",
-    "price": 120,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10064",
-    "nameAr": "كيك بوم بستاشيو",
-    "nameEn": "Cake Boom Pistachio",
-    "category": "كيك وتشييز",
-    "price": 110,
-    "stock": 25,
-    "image": "products/kashtouta-pistachio.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10065",
-    "nameAr": "كيك بوم كيندر",
-    "nameEn": "Cake Boom Kinder",
-    "category": "كيك وتشييز",
-    "price": 95,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10066",
-    "nameAr": "كيك بوم لوتس",
-    "nameEn": "Cake Boom Lutos",
-    "category": "كيك وتشييز",
-    "price": 95,
-    "stock": 25,
-    "image": "products/cheesecake-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10067",
-    "nameAr": "كيك بوم نوتيلا",
-    "nameEn": "Cake Boom Nutella",
-    "category": "كيك وتشييز",
-    "price": 95,
-    "stock": 25,
-    "image": "products/rice-nutella.jpg"
-  },
-  {
-    "sku": "SKU-10068",
-    "nameAr": "كيندر سينجل",
-    "nameEn": "Single Kinder",
-    "category": "عشاق الرز",
-    "price": 105,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10069",
-    "nameAr": "إضافة  فسدق",
-    "nameEn": "add Pistachio",
-    "category": "عشاق الرز",
-    "price": 30,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10070",
-    "nameAr": "إضافة ايس كريم",
-    "nameEn": "Add Ice Cream",
-    "category": "دنيا الدلع",
-    "price": 30,
-    "stock": 25,
-    "image": "products/ice-cream.jpg"
-  },
-  {
-    "sku": "SKU-10071",
-    "nameAr": "إضافة بسبوسة",
-    "nameEn": "Add Basbosa",
-    "category": "علب الهدايا",
-    "price": 20,
-    "stock": 25,
-    "image": "products/baklava-box.jpg"
-  },
-  {
-    "sku": "SKU-10072",
-    "nameAr": "إضافة بسكويت أوريو",
-    "nameEn": "Add Oreo",
-    "category": "عشاق الرز",
-    "price": 25,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10073",
-    "nameAr": "إضافة بسكويت لوتس",
-    "nameEn": "Add Lotus",
-    "category": "عشاق الرز",
-    "price": 25,
-    "stock": 25,
-    "image": "products/cheesecake-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10074",
-    "nameAr": "إضافة صوص بستاشيو",
-    "nameEn": "Add Pistachio Sauce",
-    "category": "مشروبات وإضافات",
-    "price": 30,
-    "stock": 25,
-    "image": "products/kashtouta-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10075",
-    "nameAr": "إضافة صوص كراميل",
-    "nameEn": "Add Caramel",
-    "category": "مشروبات وإضافات",
-    "price": 20,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10076",
-    "nameAr": "إضافة صوص كندار",
-    "nameEn": "Add Kinder",
-    "category": "مشروبات وإضافات",
-    "price": 20,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10077",
-    "nameAr": "إضافة صوص لوتس بلجيكي",
-    "nameEn": "Add Lotus Sauce",
-    "category": "مشروبات وإضافات",
-    "price": 30,
-    "stock": 25,
-    "image": "products/cheesecake-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10078",
-    "nameAr": "إضافة قشطه",
-    "nameEn": "Add Keshta",
-    "category": "عشاق الرز",
-    "price": 25,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10079",
-    "nameAr": "إضافة كنافه",
-    "nameEn": "Add Konafa",
-    "category": "عشاق الرز",
-    "price": 15,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10080",
-    "nameAr": "إضافة مانجا",
-    "nameEn": "Add Mango",
-    "category": "عشاق الرز",
-    "price": 25,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10081",
-    "nameAr": "إضافة مكسرات",
-    "nameEn": "Add Nuts",
-    "category": "عشاق الرز",
-    "price": 35,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10082",
-    "nameAr": "إضافة موز",
-    "nameEn": "Add Banana",
-    "category": "عشاق الرز",
-    "price": 25,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10083",
-    "nameAr": "إضافة نوتيلا",
-    "nameEn": "Add Nutella",
-    "category": "عشاق الرز",
-    "price": 25,
-    "stock": 25,
-    "image": "products/rice-nutella.jpg"
-  },
-  {
-    "sku": "SKU-10084",
-    "nameAr": "آيس كريم بولة واحدة",
-    "nameEn": "Ice Cream Bowl",
-    "category": "عشاق الرز",
-    "price": 30,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10085",
-    "nameAr": "آيس كريم ٢ بولة",
-    "nameEn": "Ice Cream @ Bowls",
-    "category": "عشاق الرز",
-    "price": 55,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10086",
-    "nameAr": "اضافة بسكويت",
-    "nameEn": "Add Cone",
-    "category": "عشاق الرز",
-    "price": 5,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10087",
-    "nameAr": "دوناتس انواع",
-    "nameEn": "Donuts",
-    "category": "دنيا الدلع",
-    "price": 35,
-    "stock": 25,
-    "image": "products/donuts.jpg"
-  },
-  {
-    "sku": "SKU-10088",
-    "nameAr": "دوناتس عرض 4 قطع",
-    "nameEn": "Donuts Offer 4 PCS",
-    "category": "دنيا الدلع",
-    "price": 125,
-    "stock": 25,
-    "image": "products/donuts.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10089",
-    "nameAr": "جار تشيز كيك راسبري",
-    "nameEn": "Cheese Cake Rasberry",
-    "category": "كيك وتشييز",
-    "price": 75,
-    "stock": 25,
-    "image": "products/cheesecake-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10090",
-    "nameAr": "جار تشيز كيك لوتس",
-    "nameEn": "Cheese Cake Lotus",
-    "category": "كيك وتشييز",
-    "price": 75,
-    "stock": 25,
-    "image": "products/cheesecake-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10091",
-    "nameAr": "جار تشيز كيل شوكليت",
-    "nameEn": "Cheese Cake Chockolate",
-    "category": "كيك وتشييز",
-    "price": 75,
-    "stock": 25,
-    "image": "products/cheesecake-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10092",
-    "nameAr": "جار دريم كيك",
-    "nameEn": "Drea Cake",
-    "category": "كيك وتشييز",
-    "price": 75,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10093",
-    "nameAr": "رويال بندق",
-    "nameEn": "Royal Hazelnut",
-    "category": "عشاق الرز",
-    "price": 75,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10094",
-    "nameAr": "رويال دبي",
-    "nameEn": "Royal Dubai",
+    "sku": "SKU-30050",
+    "nameAr": "أرز بلبن الجامد",
+    "nameEn": "أرز بلبن الجامد",
     "category": "عشاق الرز",
     "price": 80,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
+    "costPrice": 27.85,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
   },
   {
-    "sku": "SKU-10095",
-    "nameAr": "رويال ريد فيلفيت",
-    "nameEn": "Royal Red Velvet",
-    "category": "كيك وتشييز",
+    "sku": "SKU-30051",
+    "nameAr": "قشطوطة سادة",
+    "nameEn": "قشطوطة سادة",
+    "category": "القشطوطة",
     "price": 75,
-    "stock": 25,
-    "image": "products/red-velvet.jpg"
+    "costPrice": 20.81,
+    "stock": 50,
+    "image": "../products/kashtouta-lotus.jpg"
   },
   {
-    "sku": "SKU-10096",
-    "nameAr": "رويال كافيه",
-    "nameEn": "Royal Coffee",
-    "category": "عشاق الرز",
-    "price": 75,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
+    "sku": "SKU-30052",
+    "nameAr": "قشطوطة لوتس",
+    "nameEn": "قشطوطة لوتس",
+    "category": "القشطوطة",
+    "price": 105,
+    "costPrice": 26.54,
+    "stock": 50,
+    "image": "../products/kashtouta-lotus.jpg"
   },
   {
-    "sku": "SKU-10097",
-    "nameAr": "رويال كرانشي بستاشيو",
-    "nameEn": "Royal Crunchy Pistachio",
-    "category": "عشاق الرز",
-    "price": 75,
-    "stock": 25,
-    "image": "products/kashtouta-pistachio.jpg"
+    "sku": "SKU-30053",
+    "nameAr": "قشطوطة مانجو",
+    "nameEn": "قشطوطة مانجو",
+    "category": "القشطوطة",
+    "price": 100,
+    "costPrice": 27.67,
+    "stock": 50,
+    "image": "../products/kashtouta-lotus.jpg"
   },
   {
-    "sku": "SKU-10098",
-    "nameAr": "رويال كرانشي لوتس",
-    "nameEn": "Royal Crunchy Lotus",
-    "category": "عشاق الرز",
-    "price": 75,
-    "stock": 25,
-    "image": "products/cheesecake-pistachio.jpg"
+    "sku": "SKU-30054",
+    "nameAr": "قشطوطة مكسرات",
+    "nameEn": "قشطوطة مكسرات",
+    "category": "القشطوطة",
+    "price": 105,
+    "costPrice": 37.37,
+    "stock": 50,
+    "image": "../products/kashtouta-lotus.jpg"
   },
   {
-    "sku": "SKU-10099",
-    "nameAr": "رويال كرانشي نوتيلا",
-    "nameEn": "Royal Crunchy Nutella",
-    "category": "عشاق الرز",
-    "price": 75,
-    "stock": 25,
-    "image": "products/rice-nutella.jpg"
+    "sku": "SKU-30055",
+    "nameAr": "قشطوطة بستاشيو",
+    "nameEn": "قشطوطة بستاشيو",
+    "category": "القشطوطة",
+    "price": 110,
+    "costPrice": 46.03,
+    "stock": 50,
+    "image": "../products/kashtouta-lotus.jpg"
   },
   {
-    "sku": "SKU-10100",
-    "nameAr": "رويال كيت كات",
-    "nameEn": "Royal Keet Kat",
-    "category": "عشاق الرز",
-    "price": 75,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
+    "sku": "SKU-30056",
+    "nameAr": "قشطوطة نوتيلا",
+    "nameEn": "قشطوطة نوتيلا",
+    "category": "القشطوطة",
+    "price": 95,
+    "costPrice": 27.28,
+    "stock": 50,
+    "image": "../products/kashtouta-lotus.jpg"
   },
   {
-    "sku": "SKU-10101",
-    "nameAr": "كرانش لوتس",
-    "nameEn": "Crunchy Lotus",
-    "category": "عشاق الرز",
-    "price": 75,
-    "stock": 25,
-    "image": "products/cheesecake-pistachio.jpg"
+    "sku": "SKU-30057",
+    "nameAr": "قشطوطة كراميل",
+    "nameEn": "قشطوطة كراميل",
+    "category": "القشطوطة",
+    "price": 80,
+    "costPrice": 24.97,
+    "stock": 50,
+    "image": "../products/kashtouta-lotus.jpg"
   },
   {
-    "sku": "SKU-10102",
-    "nameAr": "متسلطنة مانجو متسطيلة",
-    "nameEn": "Mnago Heaven",
-    "category": "عشاق الرز",
-    "price": 75,
-    "stock": 25,
-    "image": "products/kashtouta-mango.jpg"
+    "sku": "SKU-30058",
+    "nameAr": "قشطوطة خريطة",
+    "nameEn": "قشطوطة خريطة",
+    "category": "القشطوطة",
+    "price": 100,
+    "costPrice": 29.8,
+    "stock": 50,
+    "image": "../products/kashtouta-lotus.jpg"
   },
   {
-    "sku": "SKU-10103",
-    "nameAr": "طاجن ام على",
-    "nameEn": "Om Ali",
+    "sku": "SKU-30059",
+    "nameAr": "قشطوطة سوبر هيرو",
+    "nameEn": "قشطوطة سوبر هيرو",
+    "category": "القشطوطة",
+    "price": 115,
+    "costPrice": 34.72,
+    "stock": 50,
+    "image": "../products/kashtouta-lotus.jpg"
+  },
+  {
+    "sku": "SKU-30060",
+    "nameAr": "قشطوطة اسكندراني",
+    "nameEn": "قشطوطة اسكندراني",
+    "category": "القشطوطة",
+    "price": 95,
+    "costPrice": 30.61,
+    "stock": 50,
+    "image": "../products/kashtouta-lotus.jpg"
+  },
+  {
+    "sku": "SKU-30061",
+    "nameAr": "قشطوطة ميكس فروت",
+    "nameEn": "قشطوطة ميكس فروت",
+    "category": "القشطوطة",
+    "price": 95,
+    "costPrice": 27.53,
+    "stock": 50,
+    "image": "../products/kashtouta-lotus.jpg"
+  },
+  {
+    "sku": "SKU-30062",
+    "nameAr": "قشطوطة مصر الجديدة",
+    "nameEn": "قشطوطة مصر الجديدة",
+    "category": "القشطوطة",
+    "price": 95,
+    "costPrice": 36.29,
+    "stock": 50,
+    "image": "../products/kashtouta-lotus.jpg"
+  },
+  {
+    "sku": "SKU-30063",
+    "nameAr": "قشطوطة الوزير",
+    "nameEn": "قشطوطة الوزير",
+    "category": "القشطوطة",
+    "price": 95,
+    "costPrice": 33.2,
+    "stock": 50,
+    "image": "../products/kashtouta-lotus.jpg"
+  },
+  {
+    "sku": "SKU-30064",
+    "nameAr": "قشطوطة الصاروخ",
+    "nameEn": "قشطوطة الصاروخ",
+    "category": "القشطوطة",
+    "price": 90,
+    "costPrice": 32.74,
+    "stock": 50,
+    "image": "../products/kashtouta-lotus.jpg"
+  },
+  {
+    "sku": "SKU-30065",
+    "nameAr": "قشطوطة سوبر لوكس",
+    "nameEn": "قشطوطة سوبر لوكس",
+    "category": "القشطوطة",
+    "price": 125,
+    "costPrice": 37.03,
+    "stock": 50,
+    "image": "../products/kashtouta-lotus.jpg"
+  },
+  {
+    "sku": "SKU-30066",
+    "nameAr": "قشطوطة أرز باللبن سادة",
+    "nameEn": "قشطوطة أرز باللبن سادة",
+    "category": "القشطوطة",
+    "price": 80,
+    "costPrice": 31.05,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30067",
+    "nameAr": "قشطوطة أرز باللبن نوتيلا",
+    "nameEn": "قشطوطة أرز باللبن نوتيلا",
+    "category": "القشطوطة",
+    "price": 100,
+    "costPrice": 37.52,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30068",
+    "nameAr": "قشطوطة أرز باللبن كراميل",
+    "nameEn": "قشطوطة أرز باللبن كراميل",
+    "category": "القشطوطة",
+    "price": 90,
+    "costPrice": 36.25,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30069",
+    "nameAr": "قشطوطة أرز باللبن خريطة",
+    "nameEn": "قشطوطة أرز باللبن خريطة",
+    "category": "القشطوطة",
+    "price": 100,
+    "costPrice": 40.04,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30070",
+    "nameAr": "قشطوطة أرز باللبن اسكندراني",
+    "nameEn": "قشطوطة أرز باللبن اسكندراني",
+    "category": "القشطوطة",
+    "price": 100,
+    "costPrice": 40.85,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30071",
+    "nameAr": "قشطوطة أرز باللبن ميكس فروت",
+    "nameEn": "قشطوطة أرز باللبن ميكس فروت",
+    "category": "القشطوطة",
+    "price": 100,
+    "costPrice": 37.77,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30072",
+    "nameAr": "قشطوطة أرز باللبن لوتس",
+    "nameEn": "قشطوطة أرز باللبن لوتس",
+    "category": "القشطوطة",
+    "price": 110,
+    "costPrice": 36.78,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30073",
+    "nameAr": "قشطوطة أرز باللبن مانجا",
+    "nameEn": "قشطوطة أرز باللبن مانجا",
+    "category": "القشطوطة",
+    "price": 105,
+    "costPrice": 37.91,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30074",
+    "nameAr": "قشطوطة أرز باللبن مكسرات",
+    "nameEn": "قشطوطة أرز باللبن مكسرات",
+    "category": "القشطوطة",
+    "price": 105,
+    "costPrice": 47.61,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30075",
+    "nameAr": "قشطوطة أرز باللبن بستاشيو",
+    "nameEn": "قشطوطة أرز باللبن بستاشيو",
+    "category": "القشطوطة",
+    "price": 115,
+    "costPrice": 56.27,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30076",
+    "nameAr": "طاجن أم علي سادة",
+    "nameEn": "طاجن أم علي سادة",
     "category": "الطواجن",
     "price": 60,
-    "stock": 25,
-    "image": "products/om-ali.jpg"
+    "costPrice": 22.07,
+    "stock": 50,
+    "image": "../products/om-ali.jpg"
   },
   {
-    "sku": "SKU-10104",
-    "nameAr": "طاجن ام على قشطة",
-    "nameEn": "Om Ali Keshta",
+    "sku": "SKU-30077",
+    "nameAr": "طاجن أم علي مكسرات",
+    "nameEn": "طاجن أم علي مكسرات",
+    "category": "الطواجن",
+    "price": 75,
+    "costPrice": 28.69,
+    "stock": 50,
+    "image": "../products/om-ali.jpg"
+  },
+  {
+    "sku": "SKU-30078",
+    "nameAr": "طاجن أم علي قشطة",
+    "nameEn": "طاجن أم علي قشطة",
     "category": "الطواجن",
     "price": 70,
-    "stock": 25,
-    "image": "products/om-ali.jpg"
+    "costPrice": 27.17,
+    "stock": 50,
+    "image": "../products/om-ali.jpg"
   },
   {
-    "sku": "SKU-10105",
-    "nameAr": "طاجن أم على مكسرات",
-    "nameEn": "Om Ali Nuts",
-    "category": "الطواجن",
-    "price": 75,
-    "stock": 25,
-    "image": "products/om-ali.jpg"
-  },
-  {
-    "sku": "SKU-10106",
-    "nameAr": "طاجن ام علي قشطة مكسرات",
-    "nameEn": "Om Ali Keshta & Nuts",
+    "sku": "SKU-30079",
+    "nameAr": "طاجن أم علي قشطة مكسرات",
+    "nameEn": "طاجن أم علي قشطة مكسرات",
     "category": "الطواجن",
     "price": 90,
-    "stock": 25,
-    "image": "products/om-ali.jpg"
+    "costPrice": 33.79,
+    "stock": 50,
+    "image": "../products/om-ali.jpg"
   },
   {
-    "sku": "SKU-10107",
-    "nameAr": "طاجن نوتيلا",
-    "nameEn": "Nutella Tajen",
+    "sku": "SKU-30080",
+    "nameAr": "طاجن نوتيلا شوكولاتة",
+    "nameEn": "طاجن نوتيلا شوكولاتة",
     "category": "الطواجن",
     "price": 65,
-    "stock": 25,
-    "image": "products/om-ali.jpg"
+    "costPrice": 18.12,
+    "stock": 50,
+    "image": "../products/om-ali.jpg"
   },
   {
-    "sku": "SKU-10108",
-    "nameAr": "قشطوطة  نوتيلا",
-    "nameEn": "Kashtota Nutella",
-    "category": "القشطوطة",
-    "price": 95,
-    "stock": 25,
-    "image": "products/rice-nutella.jpg"
+    "sku": "SKU-30081",
+    "nameAr": "ديسباسيتو كبير فاخر",
+    "nameEn": "ديسباسيتو كبير فاخر",
+    "category": "دنيا الدلع",
+    "price": 90,
+    "costPrice": 23.02,
+    "stock": 50,
+    "image": "../products/choc-cake.jpg"
   },
   {
-    "sku": "SKU-10109",
-    "nameAr": "قشطوطة أسكندرانى",
-    "nameEn": "Kashtota Alexandria",
-    "category": "القشطوطة",
-    "price": 95,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
+    "sku": "SKU-30082",
+    "nameAr": "مولتن كيك لافا",
+    "nameEn": "مولتن كيك لافا",
+    "category": "دنيا الدلع",
+    "price": 85,
+    "costPrice": 26.93,
+    "stock": 50,
+    "image": "../products/choc-cake.jpg"
   },
   {
-    "sku": "SKU-10110",
-    "nameAr": "قشطوطة الخريطة",
-    "nameEn": "Kashtota Khareta",
-    "category": "القشطوطة",
+    "sku": "SKU-30083",
+    "nameAr": "مدلعة كراميل صاج الوزير",
+    "nameEn": "مدلعة كراميل صاج الوزير",
+    "category": "دنيا الدلع",
+    "price": 85,
+    "costPrice": 35.77,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30084",
+    "nameAr": "مدلعة مانجو مخصوص",
+    "nameEn": "مدلعة مانجو مخصوص",
+    "category": "دنيا الدلع",
     "price": 100,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
+    "costPrice": 42.63,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
   },
   {
-    "sku": "SKU-10111",
-    "nameAr": "قشطوطة الوزير",
-    "nameEn": "Kashtota Wazeer",
-    "category": "القشطوطة",
-    "price": 95,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10112",
-    "nameAr": "قشطوطة بستاشيو",
-    "nameEn": "Kashtota Pistachio",
-    "category": "القشطوطة",
+    "sku": "SKU-30085",
+    "nameAr": "تشيز طاخ بستاشيو",
+    "nameEn": "تشيز طاخ بستاشيو",
+    "category": "دنيا الدلع",
     "price": 110,
-    "stock": 25,
-    "image": "products/kashtouta-pistachio.jpg",
-    "badge": "فاخر"
+    "costPrice": 40.24,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
   },
   {
-    "sku": "SKU-10113",
-    "nameAr": "قشطوطة ساده",
-    "nameEn": "Kashtota Plain",
-    "category": "القشطوطة",
-    "price": 75,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
+    "sku": "SKU-30086",
+    "nameAr": "تشيز طاخ نوتيلا",
+    "nameEn": "تشيز طاخ نوتيلا",
+    "category": "دنيا الدلع",
+    "price": 90,
+    "costPrice": 29.36,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
   },
   {
-    "sku": "SKU-10114",
-    "nameAr": "قشطوطة سوبر لوكس",
-    "nameEn": "Kashtota Super Lux",
-    "category": "القشطوطة",
+    "sku": "SKU-30087",
+    "nameAr": "كيكة لندن وسط نوتيلا",
+    "nameEn": "كيكة لندن وسط نوتيلا",
+    "category": "دنيا الدلع",
+    "price": 115,
+    "costPrice": 27.89,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30088",
+    "nameAr": "كيكة لندن وسط كيندر",
+    "nameEn": "كيكة لندن وسط كيندر",
+    "category": "دنيا الدلع",
+    "price": 115,
+    "costPrice": 31.02,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30089",
+    "nameAr": "كيكة لندن كبير نوتيلا",
+    "nameEn": "كيكة لندن كبير نوتيلا",
+    "category": "دنيا الدلع",
+    "price": 115,
+    "costPrice": 59.15,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30090",
+    "nameAr": "كيكة لندن كبير كيندر",
+    "nameEn": "كيكة لندن كبير كيندر",
+    "category": "دنيا الدلع",
+    "price": 150,
+    "costPrice": 64.64,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30091",
+    "nameAr": "كيك بوم بستاشيو",
+    "nameEn": "كيك بوم بستاشيو",
+    "category": "دنيا الدلع",
+    "price": 110,
+    "costPrice": 45.15,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30092",
+    "nameAr": "كيك بوم نوتيلا",
+    "nameEn": "كيك بوم نوتيلا",
+    "category": "دنيا الدلع",
+    "price": 95,
+    "costPrice": 37.83,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30093",
+    "nameAr": "كيك بوم لوتس",
+    "nameEn": "كيك بوم لوتس",
+    "category": "دنيا الدلع",
+    "price": 95,
+    "costPrice": 34.51,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30094",
+    "nameAr": "كيك بوم كيندر",
+    "nameEn": "كيك بوم كيندر",
+    "category": "دنيا الدلع",
+    "price": 95,
+    "costPrice": 38.28,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30095",
+    "nameAr": "الخضة نوتيلا",
+    "nameEn": "الخضة نوتيلا",
+    "category": "دنيا الدلع",
     "price": 125,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg",
-    "badge": "فاخر"
+    "costPrice": 57.49,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
   },
   {
-    "sku": "SKU-10115",
-    "nameAr": "قشطوطة سوبر هيرو",
-    "nameEn": "Kashtota Super Hero",
-    "category": "القشطوطة",
-    "price": 115,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg",
-    "badge": "فاخر"
+    "sku": "SKU-30096",
+    "nameAr": "الخضة كيندر",
+    "nameEn": "الخضة كيندر",
+    "category": "دنيا الدلع",
+    "price": 125,
+    "costPrice": 57.56,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
   },
   {
-    "sku": "SKU-10116",
-    "nameAr": "قشطوطة كراميل",
-    "nameEn": "Kashtota Caramel",
-    "category": "القشطوطة",
-    "price": 80,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
+    "sku": "SKU-30097",
+    "nameAr": "الخضة بستاشيو",
+    "nameEn": "الخضة بستاشيو",
+    "category": "دنيا الدلع",
+    "price": 155,
+    "costPrice": 73.06,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
   },
   {
-    "sku": "SKU-10117",
-    "nameAr": "قشطوطة لوتس",
-    "nameEn": "Kashtota Lotus",
-    "category": "القشطوطة",
-    "price": 105,
-    "stock": 25,
-    "image": "products/cheesecake-pistachio.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10118",
-    "nameAr": "قشطوطة مانجو",
-    "nameEn": "Kashtota Mango",
-    "category": "القشطوطة",
-    "price": 100,
-    "stock": 25,
-    "image": "products/kashtouta-mango.jpg"
-  },
-  {
-    "sku": "SKU-10119",
-    "nameAr": "قشطوطة مكس فروت",
-    "nameEn": "Kashtota Mix Fruit",
-    "category": "القشطوطة",
-    "price": 95,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10120",
-    "nameAr": "قشطوطة مكسرات",
-    "nameEn": "Kashtota Nuts",
-    "category": "القشطوطة",
-    "price": 105,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10121",
-    "nameAr": "قشطوطة أرز اسكندرانى",
-    "nameEn": "Rice pudding Kashtota Alexandria",
-    "category": "عشاق الرز",
-    "price": 100,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10122",
-    "nameAr": "قشطوطة أرز الخريطة",
-    "nameEn": "Rice pudding Kashtota Khareta",
-    "category": "عشاق الرز",
-    "price": 100,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10123",
-    "nameAr": "قشطوطة أرز بستاشيو",
-    "nameEn": "Rice pudding Kashtota Pistachio",
-    "category": "عشاق الرز",
-    "price": 115,
-    "stock": 25,
-    "image": "products/kashtouta-pistachio.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10124",
-    "nameAr": "قشطوطة أرز بلبن",
-    "nameEn": "Rice pudding Kashtota Plain",
-    "category": "عشاق الرز",
-    "price": 80,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10125",
-    "nameAr": "قشطوطة أرز بلبن كراميل",
-    "nameEn": "Rice pudding Kashtota Caramel",
-    "category": "عشاق الرز",
-    "price": 90,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10126",
-    "nameAr": "قشطوطة أرز بلبن لوتس",
-    "nameEn": "Rice pudding Kashtota Lotus",
-    "category": "عشاق الرز",
-    "price": 110,
-    "stock": 25,
-    "image": "products/cheesecake-pistachio.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10127",
-    "nameAr": "قشطوطة أرز بلبن مانجو",
-    "nameEn": "Rice pudding Kashtota Mango",
-    "category": "عشاق الرز",
-    "price": 105,
-    "stock": 25,
-    "image": "products/kashtouta-mango.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10128",
-    "nameAr": "قشطوطة أرز بلبن مسكرات",
-    "nameEn": "Rice pudding Kashtota Nuts",
-    "category": "عشاق الرز",
-    "price": 105,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10129",
-    "nameAr": "قشطوطة أرز بلبن نوتيلا",
-    "nameEn": "Rice pudding Kashtota Nutella",
-    "category": "عشاق الرز",
-    "price": 100,
-    "stock": 25,
-    "image": "products/rice-nutella.jpg"
-  },
-  {
-    "sku": "SKU-10130",
-    "nameAr": "قشطوطة أرز ميكس فروت",
-    "nameEn": "Rice pudding Kashtota Mix Fruit",
-    "category": "عشاق الرز",
-    "price": 100,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10131",
-    "nameAr": "كشرى اسكندرانى",
-    "nameEn": "Koshary Alexandria",
-    "category": "كشري الحلو",
-    "price": 90,
-    "stock": 25,
-    "image": "products/koshary-luxe.jpg"
-  },
-  {
-    "sku": "SKU-10132",
-    "nameAr": "كشرى السلطان",
-    "nameEn": "Koshary Sultan",
-    "category": "كشري الحلو",
-    "price": 110,
-    "stock": 25,
-    "image": "products/koshary-luxe.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10133",
-    "nameAr": "كشرى بصل اخضر",
-    "nameEn": "Koshary Pistachio",
-    "category": "كشري الحلو",
-    "price": 115,
-    "stock": 25,
-    "image": "products/koshary-luxe.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10134",
-    "nameAr": "كشرى لوتس",
-    "nameEn": "Koshary Lotus",
-    "category": "كشري الحلو",
-    "price": 100,
-    "stock": 25,
-    "image": "products/cheesecake-pistachio.jpg"
-  },
-  {
-    "sku": "SKU-10135",
-    "nameAr": "كشرى مانجا",
-    "nameEn": "Koshary Mango",
-    "category": "كشري الحلو",
-    "price": 95,
-    "stock": 25,
-    "image": "products/koshary-luxe.jpg"
-  },
-  {
-    "sku": "SKU-10136",
-    "nameAr": "كشرى موز كراميل",
-    "nameEn": "Koshary Banana Caramel",
-    "category": "كشري الحلو",
-    "price": 90,
-    "stock": 25,
-    "image": "products/koshary-luxe.jpg"
-  },
-  {
-    "sku": "SKU-10137",
-    "nameAr": "كشرى ميكس الوزير",
-    "nameEn": "Koshary Mix Wazeer",
-    "category": "كشري الحلو",
-    "price": 100,
-    "stock": 25,
-    "image": "products/koshary-luxe.jpg"
-  },
-  {
-    "sku": "SKU-10138",
-    "nameAr": "كشرى ميكس فروت",
-    "nameEn": "Koshary Mix Fruit",
-    "category": "كشري الحلو",
-    "price": 100,
-    "stock": 25,
-    "image": "products/koshary-luxe.jpg"
-  },
-  {
-    "sku": "SKU-10139",
-    "nameAr": "كشرى نوتيلا",
-    "nameEn": "Koshary Nutella",
-    "category": "كشري الحلو",
-    "price": 95,
-    "stock": 25,
-    "image": "products/rice-nutella.jpg"
-  },
-  {
-    "sku": "SKU-10140",
-    "nameAr": "كشري سوبر لوكس",
-    "nameEn": "Koshary Super Lux",
-    "category": "كشري الحلو",
+    "sku": "SKU-30099",
+    "nameAr": "القنبلة فواكه وقشطة",
+    "nameEn": "القنبلة فواكه وقشطة",
+    "category": "دنيا الدلع",
     "price": 120,
-    "stock": 25,
-    "image": "products/koshary-luxe.jpg",
-    "badge": "فاخر"
+    "costPrice": 62.72,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
   },
   {
-    "sku": "SKU-10141",
-    "nameAr": "كشري سوبر هيرو",
-    "nameEn": "Koshary Super Hero",
-    "category": "كشري الحلو",
-    "price": 115,
-    "stock": 25,
-    "image": "products/koshary-luxe.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10142",
-    "nameAr": "كشري كيندر",
-    "nameEn": "Koshary Kinder",
-    "category": "كشري الحلو",
-    "price": 100,
-    "stock": 25,
-    "image": "products/koshary-luxe.jpg"
-  },
-  {
-    "sku": "SKU-10143",
-    "nameAr": "كيكة لندن كيندر",
-    "nameEn": "Cake London Kinder",
-    "category": "كيك وتشييز",
-    "price": 150,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10144",
-    "nameAr": "كيكة لندن كيندر وسط",
-    "nameEn": "Cake London Kinder Medium",
-    "category": "كيك وتشييز",
-    "price": 115,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10145",
-    "nameAr": "كيكة لندن نوتيلا وسط",
-    "nameEn": "Cake London Nutella Medium",
-    "category": "كيك وتشييز",
-    "price": 115,
-    "stock": 25,
-    "image": "products/rice-nutella.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10146",
-    "nameAr": "كيكة لندن نوتيلا",
-    "nameEn": "Cake London Nutella",
-    "category": "كيك وتشييز",
-    "price": 150,
-    "stock": 25,
-    "image": "products/rice-nutella.jpg",
-    "badge": "فاخر"
-  },
-  {
-    "sku": "SKU-10147",
-    "nameAr": "مدلعة كراميل",
-    "nameEn": "Medala3a",
-    "category": "دنيا الدلع",
-    "price": 85,
-    "stock": 25,
-    "image": "products/medalaa.jpg"
-  },
-  {
-    "sku": "SKU-10148",
-    "nameAr": "مدلعة مانجو",
-    "nameEn": "Medala3a Mango",
+    "sku": "SKU-30100",
+    "nameAr": "الديناميت كاجو ولوز",
+    "nameEn": "الديناميت كاجو ولوز",
     "category": "دنيا الدلع",
     "price": 100,
-    "stock": 25,
-    "image": "products/kashtouta-mango.jpg"
+    "costPrice": 32.38,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
   },
   {
-    "sku": "SKU-10149",
-    "nameAr": "مولتن كيك نوتيلا",
-    "nameEn": "Molten Cake Nutella",
+    "sku": "SKU-30107",
+    "nameAr": "بستك ناو جيرسي",
+    "nameEn": "بستك ناو جيرسي",
+    "category": "دنيا الدلع",
+    "price": 120,
+    "costPrice": 35.95,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30108",
+    "nameAr": "سنيكرو فول سوداني",
+    "nameEn": "سنيكرو فول سوداني",
+    "category": "دنيا الدلع",
+    "price": 120,
+    "costPrice": 31.82,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30109",
+    "nameAr": "كيت كاته",
+    "nameEn": "كيت كاته",
+    "category": "دنيا الدلع",
+    "price": 120,
+    "costPrice": 35.24,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30110",
+    "nameAr": "كيندر سينجل كيكة بندق",
+    "nameEn": "كيندر سينجل كيكة بندق",
+    "category": "دنيا الدلع",
+    "price": 105,
+    "costPrice": 30.73,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30114",
+    "nameAr": "جار تشيز كيك راسبيري",
+    "nameEn": "جار تشيز كيك راسبيري",
+    "category": "دنيا الدلع",
+    "price": 75,
+    "costPrice": 41.74,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30115",
+    "nameAr": "جار تشيز كيك لوتس",
+    "nameEn": "جار تشيز كيك لوتس",
+    "category": "دنيا الدلع",
+    "price": 75,
+    "costPrice": 34.93,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30116",
+    "nameAr": "جار تشيز كيك شوكليت",
+    "nameEn": "جار تشيز كيك شوكليت",
+    "category": "دنيا الدلع",
+    "price": 75,
+    "costPrice": 41.09,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30117",
+    "nameAr": "جار دريم كيك",
+    "nameEn": "جار دريم كيك",
+    "category": "دنيا الدلع",
+    "price": 75,
+    "costPrice": 34.05,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30126",
+    "nameAr": "متسلطنة مانجو مستطيلة",
+    "nameEn": "متسلطنة مانجو مستطيلة",
+    "category": "دنيا الدلع",
+    "price": 75,
+    "costPrice": 31.7,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30131",
+    "nameAr": "الحلة شوكولاتة وبودينج",
+    "nameEn": "الحلة شوكولاتة وبودينج",
+    "category": "دنيا الدلع",
+    "price": 199,
+    "costPrice": 65.26,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30132",
+    "nameAr": "كراملم فادج",
+    "nameEn": "كراملم فادج",
+    "category": "دنيا الدلع",
+    "price": 65,
+    "costPrice": 32.08,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30133",
+    "nameAr": "كراملم بستاشيو",
+    "nameEn": "كراملم بستاشيو",
+    "category": "دنيا الدلع",
+    "price": 65,
+    "costPrice": 33.61,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30118",
+    "nameAr": "رويال بندق فاخر",
+    "nameEn": "رويال بندق فاخر",
     "category": "كيك وتشييز",
-    "price": 85,
-    "stock": 25,
-    "image": "products/rice-nutella.jpg"
+    "price": 75,
+    "costPrice": 30.75,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
   },
   {
-    "sku": "SKU-10150",
-    "nameAr": "عرض هامور 1",
-    "nameEn": "Hamour !",
-    "category": "عشاق الرز",
-    "price": 220,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg",
-    "badge": "فاخر"
+    "sku": "SKU-30119",
+    "nameAr": "رويال دبي (جديد)",
+    "nameEn": "رويال دبي (جديد)",
+    "category": "كيك وتشييز",
+    "price": 80,
+    "costPrice": 34.94,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
   },
   {
-    "sku": "SKU-10151",
-    "nameAr": "عرض هامور ٢",
-    "nameEn": "Hamour 2",
-    "category": "عشاق الرز",
+    "sku": "SKU-30120",
+    "nameAr": "رويال ريد فيلفيت",
+    "nameEn": "رويال ريد فيلفيت",
+    "category": "كيك وتشييز",
+    "price": 75,
+    "costPrice": 31.26,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30121",
+    "nameAr": "رويال كافيه نسكافيه",
+    "nameEn": "رويال كافيه نسكافيه",
+    "category": "كيك وتشييز",
+    "price": 75,
+    "costPrice": 20.37,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30122",
+    "nameAr": "رويال كرانشي بستاشيو",
+    "nameEn": "رويال كرانشي بستاشيو",
+    "category": "كيك وتشييز",
+    "price": 75,
+    "costPrice": 41.07,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30123",
+    "nameAr": "رويال كرانشي لوتس",
+    "nameEn": "رويال كرانشي لوتس",
+    "category": "كيك وتشييز",
+    "price": 75,
+    "costPrice": 34.78,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30124",
+    "nameAr": "رويال كرانشي نوتيلا",
+    "nameEn": "رويال كرانشي نوتيلا",
+    "category": "كيك وتشييز",
+    "price": 75,
+    "costPrice": 33.81,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30125",
+    "nameAr": "رويال كيت كات",
+    "nameEn": "رويال كيت كات",
+    "category": "كيك وتشييز",
+    "price": 75,
+    "costPrice": 26.46,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-30098",
+    "nameAr": "آيس كريم مشكل بالكيلو",
+    "nameEn": "آيس كريم مشكل بالكيلو",
+    "category": "كيك وتشييز",
+    "price": 333,
+    "costPrice": 152.53,
+    "stock": 50,
+    "image": "../products/ice-cream.jpg"
+  },
+  {
+    "sku": "SKU-30103",
+    "nameAr": "كوب آيس كريم (2 بولة)",
+    "nameEn": "كوب آيس كريم (2 بولة)",
+    "category": "كيك وتشييز",
+    "price": 55,
+    "costPrice": 14.73,
+    "stock": 50,
+    "image": "../products/ice-cream.jpg"
+  },
+  {
+    "sku": "SKU-30104",
+    "nameAr": "كونو آيس كريم بالبسكوت",
+    "nameEn": "كونو آيس كريم بالبسكوت",
+    "category": "كيك وتشييز",
+    "price": 55,
+    "costPrice": 14.73,
+    "stock": 50,
+    "image": "../products/ice-cream.jpg"
+  },
+  {
+    "sku": "SKU-30112",
+    "nameAr": "دوناتس أنواع (قطعة)",
+    "nameEn": "دوناتس أنواع (قطعة)",
+    "category": "كيك وتشييز",
+    "price": 35,
+    "costPrice": 14.97,
+    "stock": 50,
+    "image": "../products/donuts.jpg"
+  },
+  {
+    "sku": "SKU-30113",
+    "nameAr": "دوناتس بوكس عرض (4 قطع)",
+    "nameEn": "دوناتس بوكس عرض (4 قطع)",
+    "category": "كيك وتشييز",
+    "price": 125,
+    "costPrice": 61.4,
+    "stock": 50,
+    "image": "../products/donuts.jpg"
+  },
+  {
+    "sku": "SKU-20066",
+    "nameAr": "تورتة شوكلت 16 سم",
+    "nameEn": "تورتة شوكلت 16 سم",
+    "category": "علب الهدايا",
+    "price": 160,
+    "costPrice": 49.4,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20067",
+    "nameAr": "تورتة روشيه 16 سم",
+    "nameEn": "تورتة روشيه 16 سم",
+    "category": "علب الهدايا",
+    "price": 180,
+    "costPrice": 58.77,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20068",
+    "nameAr": "تورتة بلاك 16 سم",
+    "nameEn": "تورتة بلاك 16 سم",
+    "category": "علب الهدايا",
+    "price": 150,
+    "costPrice": 42.23,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20069",
+    "nameAr": "تورتة لوتس 16 سم",
+    "nameEn": "تورتة لوتس 16 سم",
+    "category": "علب الهدايا",
+    "price": 150,
+    "costPrice": 37.03,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20070",
+    "nameAr": "تورتة بلاك فوريست 20 سم",
+    "nameEn": "تورتة بلاك فوريست 20 سم",
+    "category": "علب الهدايا",
+    "price": 240,
+    "costPrice": 77.68,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20071",
+    "nameAr": "تورتة بابلز 20 سم",
+    "nameEn": "تورتة بابلز 20 سم",
+    "category": "علب الهدايا",
+    "price": 260,
+    "costPrice": 89.21,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20072",
+    "nameAr": "تورتة نوتيلا خرشوف 20 سم",
+    "nameEn": "تورتة نوتيلا خرشوف 20 سم",
+    "category": "علب الهدايا",
+    "price": 230,
+    "costPrice": 74.78,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20073",
+    "nameAr": "تورتة نص فاكهة ونص جلاس 20 سم",
+    "nameEn": "تورتة نص فاكهة ونص جلاس 20 سم",
+    "category": "علب الهدايا",
+    "price": 280,
+    "costPrice": 110.21,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20074",
+    "nameAr": "بيرفترول نص بستاشيو ونص نوتيلا 20 سم",
+    "nameEn": "بيرفترول نص بستاشيو ونص نوتيلا 20 سم",
+    "category": "علب الهدايا",
+    "price": 320,
+    "costPrice": 131.03,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-20075",
+    "nameAr": "تورتة لوتس 20 سم",
+    "nameEn": "تورتة لوتس 20 سم",
+    "category": "علب الهدايا",
+    "price": 210,
+    "costPrice": 58.44,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20076",
+    "nameAr": "تورتة بلاك فوريست 24 سم",
+    "nameEn": "تورتة بلاك فوريست 24 سم",
+    "category": "علب الهدايا",
+    "price": 340,
+    "costPrice": 120.49,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20077",
+    "nameAr": "تورتة نص نوتيلا ونص فاكهة 24 سم",
+    "nameEn": "تورتة نص نوتيلا ونص فاكهة 24 سم",
+    "category": "علب الهدايا",
+    "price": 420,
+    "costPrice": 181.63,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20078",
+    "nameAr": "تورتة جلاكسي إيت سيزون 24 سم",
+    "nameEn": "تورتة جلاكسي إيت سيزون 24 سم",
+    "category": "علب الهدايا",
+    "price": 380,
+    "costPrice": 138.66,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20079",
+    "nameAr": "تورتة نص نوتيلا ونص لوتس 24 سم",
+    "nameEn": "تورتة نص نوتيلا ونص لوتس 24 سم",
+    "category": "علب الهدايا",
+    "price": 390,
+    "costPrice": 143.05,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20080",
+    "nameAr": "تورتة جلاكسي أستيك 24 سم",
+    "nameEn": "تورتة جلاكسي أستيك 24 سم",
+    "category": "علب الهدايا",
+    "price": 400,
+    "costPrice": 149.94,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20081",
+    "nameAr": "تورتة نص جلاس ونص فاكهة 24 سم",
+    "nameEn": "تورتة نص جلاس ونص فاكهة 24 سم",
+    "category": "علب الهدايا",
+    "price": 430,
+    "costPrice": 171.62,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20082",
+    "nameAr": "تورتة مالتيزر 24 سم",
+    "nameEn": "تورتة مالتيزر 24 سم",
+    "category": "علب الهدايا",
+    "price": 350,
+    "costPrice": 118.77,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20083",
+    "nameAr": "تورتة فورسيزون 24 سم",
+    "nameEn": "تورتة فورسيزون 24 سم",
+    "category": "علب الهدايا",
+    "price": 420,
+    "costPrice": 162.99,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20084",
+    "nameAr": "تورتة إيت سيزون 24 سم",
+    "nameEn": "تورتة إيت سيزون 24 سم",
+    "category": "علب الهدايا",
+    "price": 410,
+    "costPrice": 157.61,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20085",
+    "nameAr": "تورتة فور شوكلت كيت كات 24 سم",
+    "nameEn": "تورتة فور شوكلت كيت كات 24 سم",
+    "category": "علب الهدايا",
+    "price": 550,
+    "costPrice": 256.99,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20086",
+    "nameAr": "تورتة نص ماتيلدا ونص فاكهة 24 سم",
+    "nameEn": "تورتة نص ماتيلدا ونص فاكهة 24 سم",
+    "category": "علب الهدايا",
+    "price": 490,
+    "costPrice": 203.6,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20087",
+    "nameAr": "تورتة ماتيلدا 24 سم",
+    "nameEn": "تورتة ماتيلدا 24 سم",
+    "category": "علب الهدايا",
+    "price": 480,
+    "costPrice": 195.13,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20088",
+    "nameAr": "تورتة نص مانجا ونص جلاكسي 24 سم",
+    "nameEn": "تورتة نص مانجا ونص جلاكسي 24 سم",
+    "category": "علب الهدايا",
+    "price": 430,
+    "costPrice": 169.72,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20089",
+    "nameAr": "تورتة مانجو 24 سم",
+    "nameEn": "تورتة مانجو 24 سم",
+    "category": "علب الهدايا",
+    "price": 380,
+    "costPrice": 132.22,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20090",
+    "nameAr": "تورتة ثري سيزون 24 سم",
+    "nameEn": "تورتة ثري سيزون 24 سم",
+    "category": "علب الهدايا",
+    "price": 420,
+    "costPrice": 166.06,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20091",
+    "nameAr": "تورتة نص فاكهة ونص روشيه 24 سم",
+    "nameEn": "تورتة نص فاكهة ونص روشيه 24 سم",
+    "category": "علب الهدايا",
+    "price": 440,
+    "costPrice": 180.88,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20092",
+    "nameAr": "تورتة قلب نص لوتس ونص روشيه",
+    "nameEn": "تورتة قلب نص لوتس ونص روشيه",
+    "category": "علب الهدايا",
+    "price": 360,
+    "costPrice": 137.82,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20093",
+    "nameAr": "تورتة قلب نص فاكهة ونص شيكولاتة",
+    "nameEn": "تورتة قلب نص فاكهة ونص شيكولاتة",
+    "category": "علب الهدايا",
+    "price": 430,
+    "costPrice": 181.3,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20094",
+    "nameAr": "تورتة قلب شيكولاتة",
+    "nameEn": "تورتة قلب شيكولاتة",
+    "category": "علب الهدايا",
+    "price": 380,
+    "costPrice": 147.49,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20095",
+    "nameAr": "تورتة قلب نص مانجو ونص جلاس",
+    "nameEn": "تورتة قلب نص مانجو ونص جلاس",
+    "category": "علب الهدايا",
+    "price": 450,
+    "costPrice": 188.24,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20096",
+    "nameAr": "تورت باندا نوتيلا",
+    "nameEn": "تورت باندا نوتيلا",
+    "category": "علب الهدايا",
+    "price": 230,
+    "costPrice": 84.75,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20097",
+    "nameAr": "تورت باندا شوكلت",
+    "nameEn": "تورت باندا شوكلت",
+    "category": "علب الهدايا",
     "price": 220,
-    "stock": 25,
-    "image": "products/rice-pistachio.jpg",
-    "badge": "فاخر"
+    "costPrice": 80.4,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20098",
+    "nameAr": "تورتة شوكلت ونوتيلا 20*20",
+    "nameEn": "تورتة شوكلت ونوتيلا 20*20",
+    "category": "علب الهدايا",
+    "price": 420,
+    "costPrice": 161.18,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20099",
+    "nameAr": "تورتة نص ونص 20*20",
+    "nameEn": "تورتة نص ونص 20*20",
+    "category": "علب الهدايا",
+    "price": 440,
+    "costPrice": 183.48,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20100",
+    "nameAr": "تورتة نص نوتيلا ونص فاكهة 25*25",
+    "nameEn": "تورتة نص نوتيلا ونص فاكهة 25*25",
+    "category": "علب الهدايا",
+    "price": 520,
+    "costPrice": 213.86,
+    "stock": 50,
+    "image": "../products/cake-slice.jpg"
+  },
+  {
+    "sku": "SKU-20112",
+    "nameAr": "كنافة سادة بالسمن البلدي (1ك)",
+    "nameEn": "كنافة سادة بالسمن البلدي (1ك)",
+    "category": "علب الهدايا",
+    "price": 160,
+    "costPrice": 52.25,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-20113",
+    "nameAr": "كنافة كريمة فاخرة (1ك)",
+    "nameEn": "كنافة كريمة فاخرة (1ك)",
+    "category": "علب الهدايا",
+    "price": 170,
+    "costPrice": 51.43,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-20114",
+    "nameAr": "كنافة أساور نوتيلا (1ك)",
+    "nameEn": "كنافة أساور نوتيلا (1ك)",
+    "category": "علب الهدايا",
+    "price": 210,
+    "costPrice": 72.08,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-20115",
+    "nameAr": "كنافة نوتيلا شرقي مخصوص (1ك)",
+    "nameEn": "كنافة نوتيلا شرقي مخصوص (1ك)",
+    "category": "علب الهدايا",
+    "price": 220,
+    "costPrice": 74.94,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-20116",
+    "nameAr": "بسبوسة سادة مرملة (1ك)",
+    "nameEn": "بسبوسة سادة مرملة (1ك)",
+    "category": "علب الهدايا",
+    "price": 130,
+    "costPrice": 30.73,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-20117",
+    "nameAr": "بسبوسة بندق (1ك)",
+    "nameEn": "بسبوسة بندق (1ك)",
+    "category": "علب الهدايا",
+    "price": 180,
+    "costPrice": 46.56,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-20118",
+    "nameAr": "بسبوسة قشطة بلدي (1ك)",
+    "nameEn": "بسبوسة قشطة بلدي (1ك)",
+    "category": "علب الهدايا",
+    "price": 170,
+    "costPrice": 38.39,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-20119",
+    "nameAr": "بسبوسة شيكولاتة نوتيلا (1ك)",
+    "nameEn": "بسبوسة شيكولاتة نوتيلا (1ك)",
+    "category": "علب الهدايا",
+    "price": 160,
+    "costPrice": 40.01,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-20120",
+    "nameAr": "بسبوسة فستق حلبي (1ك)",
+    "nameEn": "بسبوسة فستق حلبي (1ك)",
+    "category": "علب الهدايا",
+    "price": 220,
+    "costPrice": 52.36,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-20121",
+    "nameAr": "بسبوسة تركي بالقشطة (1ك)",
+    "nameEn": "بسبوسة تركي بالقشطة (1ك)",
+    "category": "علب الهدايا",
+    "price": 240,
+    "costPrice": 85.45,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-20122",
+    "nameAr": "بسبوسة بستاشيو فاخر (1ك)",
+    "nameEn": "بسبوسة بستاشيو فاخر (1ك)",
+    "category": "علب الهدايا",
+    "price": 220,
+    "costPrice": 60.88,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-20123",
+    "nameAr": "جلاش حجاب مكسرات (1ك)",
+    "nameEn": "جلاش حجاب مكسرات (1ك)",
+    "category": "علب الهدايا",
+    "price": 150,
+    "costPrice": 41.32,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-20124",
+    "nameAr": "جلاش كريمة بالسمن البلدي (1ك)",
+    "nameEn": "جلاش كريمة بالسمن البلدي (1ك)",
+    "category": "علب الهدايا",
+    "price": 140,
+    "costPrice": 40.13,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-20125",
+    "nameAr": "جلاش مكسرات قرفة (1ك)",
+    "nameEn": "جلاش مكسرات قرفة (1ك)",
+    "category": "علب الهدايا",
+    "price": 180,
+    "costPrice": 60.2,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-20126",
+    "nameAr": "جلاش زنود سادة (1ك)",
+    "nameEn": "جلاش زنود سادة (1ك)",
+    "category": "علب الهدايا",
+    "price": 160,
+    "costPrice": 47.11,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-20127",
+    "nameAr": "رموش الست بالسمن البلدي (1ك)",
+    "nameEn": "رموش الست بالسمن البلدي (1ك)",
+    "category": "علب الهدايا",
+    "price": 190,
+    "costPrice": 65.66,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-20128",
+    "nameAr": "لينزا كريمة جوز هند (1ك)",
+    "nameEn": "لينزا كريمة جوز هند (1ك)",
+    "category": "علب الهدايا",
+    "price": 170,
+    "costPrice": 52.09,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-20129",
+    "nameAr": "عزيزية دمياطي أصلية (1ك)",
+    "nameEn": "عزيزية دمياطي أصلية (1ك)",
+    "category": "علب الهدايا",
+    "price": 120,
+    "costPrice": 34.04,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-20130",
+    "nameAr": "رواني جوز هند (1ك)",
+    "nameEn": "رواني جوز هند (1ك)",
+    "category": "علب الهدايا",
+    "price": 140,
+    "costPrice": 47.28,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-20131",
+    "nameAr": "رواني مانجو بالكريمة (1ك)",
+    "nameEn": "رواني مانجو بالكريمة (1ك)",
+    "category": "علب الهدايا",
+    "price": 190,
+    "costPrice": 65.16,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-20132",
+    "nameAr": "مدلعة صاج الوزير كجم",
+    "nameEn": "مدلعة صاج الوزير كجم",
+    "category": "علب الهدايا",
+    "price": 190,
+    "costPrice": 58.3,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-20133",
+    "nameAr": "هريسة إسكندراني بالمكسرات (1ك)",
+    "nameEn": "هريسة إسكندراني بالمكسرات (1ك)",
+    "category": "علب الهدايا",
+    "price": 160,
+    "costPrice": 43.45,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-20134",
+    "nameAr": "بلح الشام مقرمش (1ك)",
+    "nameEn": "بلح الشام مقرمش (1ك)",
+    "category": "علب الهدايا",
+    "price": 140,
+    "costPrice": 38.64,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-20135",
+    "nameAr": "صوابع زينب بالسمن البلدي (1ك)",
+    "nameEn": "صوابع زينب بالسمن البلدي (1ك)",
+    "category": "علب الهدايا",
+    "price": 130,
+    "costPrice": 38.52,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-20136",
+    "nameAr": "مشبك دمياطي أصلي (1ك)",
+    "nameEn": "مشبك دمياطي أصلي (1ك)",
+    "category": "علب الهدايا",
+    "price": 120,
+    "costPrice": 30.82,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-20137",
+    "nameAr": "زلابيا مقرمشة بالعسل (1ك)",
+    "nameEn": "زلابيا مقرمشة بالعسل (1ك)",
+    "category": "علب الهدايا",
+    "price": 120,
+    "costPrice": 33.98,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-20138",
+    "nameAr": "حبيبة جوز هند بالمكسرات (1ك)",
+    "nameEn": "حبيبة جوز هند بالمكسرات (1ك)",
+    "category": "علب الهدايا",
+    "price": 210,
+    "costPrice": 76.31,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-20139",
+    "nameAr": "شكلمة جوز هند طرية (1ك)",
+    "nameEn": "شكلمة جوز هند طرية (1ك)",
+    "category": "علب الهدايا",
+    "price": 220,
+    "costPrice": 82.01,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-20140",
+    "nameAr": "بلح الشام نوتيلا محشي (1ك)",
+    "nameEn": "بلح الشام نوتيلا محشي (1ك)",
+    "category": "علب الهدايا",
+    "price": 170,
+    "costPrice": 47.95,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-20141",
+    "nameAr": "بلح الشام كريمة وقشطة (1ك)",
+    "nameEn": "بلح الشام كريمة وقشطة (1ك)",
+    "category": "علب الهدايا",
+    "price": 160,
+    "costPrice": 44.58,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-20142",
+    "nameAr": "كنافة بورمة مكسرات (1ك)",
+    "nameEn": "كنافة بورمة مكسرات (1ك)",
+    "category": "علب الهدايا",
+    "price": 260,
+    "costPrice": 94.56,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-20143",
+    "nameAr": "كنافة صوابع سادة ومكسرات (1ك)",
+    "nameEn": "كنافة صوابع سادة ومكسرات (1ك)",
+    "category": "علب الهدايا",
+    "price": 150,
+    "costPrice": 39.89,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-20144",
+    "nameAr": "بلورية بندق فاخرة (1ك)",
+    "nameEn": "بلورية بندق فاخرة (1ك)",
+    "category": "علب الهدايا",
+    "price": 270,
+    "costPrice": 92.67,
+    "stock": 50,
+    "image": "../products/rice-pistachio.jpg"
+  },
+  {
+    "sku": "SKU-20145",
+    "nameAr": "بقلاوة عش خلطة أبيض (1ك)",
+    "nameEn": "بقلاوة عش خلطة أبيض (1ك)",
+    "category": "علب الهدايا",
+    "price": 230,
+    "costPrice": 71.59,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-20146",
+    "nameAr": "بقلاوة مشط مكسرات لوز (1ك)",
+    "nameEn": "بقلاوة مشط مكسرات لوز (1ك)",
+    "category": "علب الهدايا",
+    "price": 260,
+    "costPrice": 90.06,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-20147",
+    "nameAr": "بقلاوة نوتيلا بالفستق (1ك)",
+    "nameEn": "بقلاوة نوتيلا بالفستق (1ك)",
+    "category": "علب الهدايا",
+    "price": 380,
+    "costPrice": 174.16,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
+  },
+  {
+    "sku": "SKU-20148",
+    "nameAr": "بقلاوة عين جمل فاخرة (1ك)",
+    "nameEn": "بقلاوة عين جمل فاخرة (1ك)",
+    "category": "علب الهدايا",
+    "price": 410,
+    "costPrice": 185.06,
+    "stock": 50,
+    "image": "../products/oriental-mix.jpg"
   }
 ];
 
