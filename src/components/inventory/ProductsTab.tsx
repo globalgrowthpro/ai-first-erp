@@ -277,57 +277,54 @@ export function ProductsTab({
   }, [allClientOptions, vipClientSearch]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // ── Virus / Safety scan helpers ──────────────────────────────────────
-  const MAGIC_BYTES: Record<string, number[][]> = {
-    "image/png":  [[0x89,0x50,0x4E,0x47]],
-    "image/jpeg": [[0xFF,0xD8,0xFF]],
-    "image/webp": [[0x52,0x49,0x46,0x46]],
-  };
-  const SUSPICIOUS_PATTERNS = [
-    /<script/i, /javascript:/i, /vbscript:/i, /data:text/i,
-    /onload=/i, /onerror=/i, /%3Cscript/i, /eval\(/i,
-  ];
-
-  const scanFile = useCallback((file: File): Promise<string> => {
+  // ── Image Auto-Compression & Safety helpers ─────────────────────────
+  const compressImage = useCallback((file: File, maxDim = 800, quality = 0.82): Promise<string> => {
     return new Promise((resolve, reject) => {
-      if (file.size > 100 * 1024) {
-        reject(pick("الملف أكبر من 100KB المسموح به", "File exceeds 100KB limit"));
-        return;
-      }
-      const allowed = ["image/png","image/jpeg","image/webp","image/jpg"];
-      if (!allowed.includes(file.type)) {
-        reject(pick("نوع الملف غير مدعوم. المسموح: PNG, JPEG, WebP", "Unsupported type. Allowed: PNG, JPEG, WebP"));
-        return;
-      }
       const reader = new FileReader();
-      reader.onload = (ev) => {
-        const buf = ev.target?.result as ArrayBuffer;
-        const bytes = new Uint8Array(buf);
-        // Magic bytes check
-        const magics = MAGIC_BYTES[file.type] || [];
-        const validMagic = magics.some(seq =>
-          seq.every((b, i) => bytes[i] === b)
-        );
-        if (!validMagic) {
-          reject(pick("تحذير: الملف لا يطابق نوعه الحقيقي (محتمل تزوير)", "Warning: File magic bytes mismatch — possibly spoofed"));
-          return;
-        }
-        // Suspicious content check
-        const text = new TextDecoder("utf-8",{fatal:false}).decode(bytes.slice(0,4096));
-        for (const pat of SUSPICIOUS_PATTERNS) {
-          if (pat.test(text)) {
-            reject(pick("تحذير: الملف يحتوي على كود مشبوه — تم رفضه", "Danger: Suspicious script detected in file — rejected"));
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width > height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            resolve(e.target?.result as string);
             return;
           }
-        }
-        // All checks passed → create object URL
-        const url = URL.createObjectURL(file);
-        resolve(url);
+          ctx.drawImage(img, 0, 0, width, height);
+          const dataUrl = canvas.toDataURL("image/webp", quality) || canvas.toDataURL("image/jpeg", quality);
+          resolve(dataUrl);
+        };
+        img.onerror = () => reject(new Error(pick("فشل معالجة بيانات الصورة", "Failed to decode image data")));
+        img.src = e.target?.result as string;
       };
-      reader.onerror = () => reject(pick("فشل قراءة الملف", "Failed to read file"));
-      reader.readAsArrayBuffer(file);
+      reader.onerror = () => reject(new Error(pick("فشل قراءة ملف الصورة", "Failed to read image file")));
+      reader.readAsDataURL(file);
     });
   }, [pick]);
+
+  const scanFile = useCallback(async (file: File): Promise<string> => {
+    if (file.size > 10 * 1024 * 1024) {
+      throw new Error(pick("الملف أكبر من 10MB المسموح به", "File exceeds 10MB limit"));
+    }
+    const allowed = ["image/png", "image/jpeg", "image/webp", "image/jpg"];
+    if (!allowed.includes(file.type) && !file.type.startsWith("image/")) {
+      throw new Error(pick("نوع الملف غير مدعوم. المسموح: PNG, JPEG, WebP", "Unsupported type. Allowed: PNG, JPEG, WebP"));
+    }
+    // Auto compress and optimize image to high-performance WebP
+    return await compressImage(file);
+  }, [compressImage, pick]);
 
   const scanUrl = useCallback(async (url: string): Promise<void> => {
     if (!url) return;
@@ -610,7 +607,7 @@ export function ProductsTab({
         vipPrice: vipPrice && vipPrice > 0 ? vipPrice : undefined,
         vipClientIds: selectedVipClientIds,
         vipValidUntil: vipValidUntil || undefined,
-        ...(imageUrl.trim() ? { image: imageUrl.trim() } : {}),
+        ...(scanStatus === "safe" && imageUrl.trim() ? { image: imageUrl.trim() } : editingProduct?.image ? { image: editingProduct.image } : {}),
       });
       targetProductId = editingProduct.id;
     } else {
@@ -1672,15 +1669,30 @@ export function ProductsTab({
               {/* Scan status */}
               {scanStatus !== "idle" && (
                 <div className={cn(
-                  "flex items-center gap-1 px-2 py-1 rounded-lg text-[9px] font-bold border leading-tight",
+                  "flex items-center justify-between gap-1 px-2 py-1 rounded-lg text-[9px] font-bold border leading-tight",
                   scanStatus === "scanning" && "bg-blue-500/10 border-blue-500/30 text-blue-600 dark:text-blue-400",
                   scanStatus === "safe" && "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300",
-                  scanStatus === "danger" && "bg-red-500/10 border-red-500/30 text-red-700 dark:text-red-400"
+                  scanStatus === "danger" && "bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-400"
                 )}>
-                  {scanStatus === "scanning" && <Loader2 className="size-3 animate-spin shrink-0" />}
-                  {scanStatus === "safe" && <ShieldCheck className="size-3 shrink-0" />}
-                  {scanStatus === "danger" && <ShieldAlert className="size-3 shrink-0" />}
-                  <span>{scanMessage}</span>
+                  <div className="flex items-center gap-1 min-w-0">
+                    {scanStatus === "scanning" && <Loader2 className="size-3 animate-spin shrink-0" />}
+                    {scanStatus === "safe" && <ShieldCheck className="size-3 shrink-0" />}
+                    {scanStatus === "danger" && <ShieldAlert className="size-3 shrink-0" />}
+                    <span className="truncate">{scanMessage}</span>
+                  </div>
+                  {scanStatus === "danger" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setScanStatus(editingProduct?.image ? "safe" : "idle");
+                        setScanMessage(editingProduct?.image ? pick("✅ صورة محفوظة مسبقاً", "✅ Previously saved image") : "");
+                        setImageUrl(editingProduct?.image || "");
+                      }}
+                      className="px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-800 dark:text-amber-200 text-[8px] font-bold shrink-0 cursor-pointer"
+                    >
+                      {pick("استعادة السابقة", "Revert")}
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -1719,7 +1731,7 @@ export function ProductsTab({
                         disabled={scanStatus === "scanning"}
                         className="w-full flex items-center justify-center gap-1 py-1.5 rounded-lg border border-dashed border-border text-[9px] font-bold text-muted-foreground hover:bg-background hover:border-primary/40 transition-all disabled:opacity-40">
                         {scanStatus === "scanning" ? <Loader2 className="size-3 animate-spin" /> : <Upload className="size-3" />}
-                        {pick("PNG/JPG/WebP · ≤100KB","PNG/JPG/WebP · ≤100KB")}
+                        {pick("رفع صورة (ضغط فوري تلقائي)","Upload Photo (Auto-Compressed)")}
                       </button>
                     </>
                   )}
@@ -2629,12 +2641,12 @@ export function ProductsTab({
               <div className="shrink-0 bg-background/95 backdrop-blur-sm border-t border-border/70 px-4 py-2.5 flex items-center justify-between gap-3">
                 <p className="text-[9px] text-muted-foreground flex items-center gap-2">
                   <span><span className="text-destructive font-bold">*</span> {pick("حقول مطلوبة","Required fields")}</span>
-                  {scanStatus === "danger" && <span className="text-destructive font-bold">{pick("⚠ الصورة مرفوضة","⚠ Image rejected — fix before saving")}</span>}
+                  {scanStatus === "danger" && <span className="text-amber-600 dark:text-amber-400 font-bold">{pick("⚠ تنبيه: سيتم الاحتفاظ بالصورة السابقة","⚠ Notice: Previous image will be retained")}</span>}
                 </p>
                 <div className="flex items-center gap-2">
                   <Btn type="button" variant="outline" onClick={() => setIsFormModalOpen(false)} className="text-xs h-8">{t("cancel")}</Btn>
                   <Btn type="submit" variant="solid"
-                    disabled={scanStatus === "scanning" || scanStatus === "danger"}
+                    disabled={scanStatus === "scanning"}
                     className="text-xs h-8 gap-1.5 px-4">
                     <Check className="size-3.5" />
                     {editingProduct ? pick("حفظ التعديلات","Save Changes") : pick("إضافة للمخزون","Add Product")}
