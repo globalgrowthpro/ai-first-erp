@@ -4,21 +4,29 @@
 --   Based on: دراسة التكاليف المعيارية – وزير الحلو 2026
 -- ==============================================================================
 
--- 1. Correct raw material unit costs in products table
---    Fixes carton/bulk prices to individual unit prices (per kg / L / dish)
-UPDATE public.products SET cost_price = 202.20, sale_price = 202.20 WHERE sku = 'FAC-1001';
-UPDATE public.products SET cost_price = 30.00,  sale_price = 30.00  WHERE sku = 'FAC-1002';
-UPDATE public.products SET cost_price = 33.00,  sale_price = 33.00  WHERE sku = 'FAC-1003';
-UPDATE public.products SET cost_price = 38.00,  sale_price = 38.00  WHERE sku = 'FAC-1004';
-UPDATE public.products SET cost_price = 240.00, sale_price = 240.00 WHERE sku = 'FAC-1005';
-UPDATE public.products SET cost_price = 840.00, sale_price = 840.00 WHERE sku = 'FAC-1006';
-UPDATE public.products SET cost_price = 0.90,   sale_price = 0.90   WHERE sku = 'FAC-1007';
+-- 1. Correct raw material unit costs, names, and descriptions in products table
+--    Converts bulk/carton purchases into standard consumable units (per kg / L / single dish)
+UPDATE public.products SET name_ar = 'نوتيلا فيريرو إيطالي (كجم)', name_en = 'Ferrero Nutella (kg)', cost_price = 202.20, sale_price = 202.20 WHERE sku = 'FAC-1001';
+UPDATE public.products SET name_ar = 'أرز مصري فاخر (كجم)', name_en = 'Egyptian Premium Rice (kg)', cost_price = 30.00,  sale_price = 30.00  WHERE sku = 'FAC-1002';
+UPDATE public.products SET name_ar = 'سكر أبيض نقي (كجم)', name_en = 'White Sugar (kg)', cost_price = 33.00,  sale_price = 33.00  WHERE sku = 'FAC-1003';
+UPDATE public.products SET name_ar = 'حليب بقري كامل الدسم (لتر)', name_en = 'Fresh Whole Milk (L)', cost_price = 38.00,  sale_price = 38.00  WHERE sku = 'FAC-1004';
+UPDATE public.products SET name_ar = 'قشطة بلدي طبيعية (كجم)', name_en = 'Natural Clotted Cream (kg)', cost_price = 240.00, sale_price = 240.00 WHERE sku = 'FAC-1005';
+UPDATE public.products SET name_ar = 'فستق حلبي محمص (كجم)', name_en = 'Roasted Pistachio (kg)', cost_price = 840.00, sale_price = 840.00 WHERE sku = 'FAC-1006';
+UPDATE public.products SET name_ar = 'أطباق أرز باللبن مع غطاء (قطعة)', name_en = 'Rice Pudding Bowls & Lids (pc)', cost_price = 0.90,   sale_price = 0.90   WHERE sku = 'FAC-1007';
 
 -- 2. Safely clean up any existing BOMs to prevent duplicate key errors on code
 DELETE FROM public.bom_lines WHERE bom_id IN (
   SELECT id FROM public.boms WHERE code LIKE 'BOM-%' OR id >= 'b0000000-0000-0000-0000-000000000000'
 );
 DELETE FROM public.boms WHERE code LIKE 'BOM-%' OR id >= 'b0000000-0000-0000-0000-000000000000';
+
+-- 2b. Seed stock levels for factory raw materials so kitchen assembly has available quantities
+INSERT INTO public.stock_levels (product_id, warehouse_id, quantity)
+SELECT p.id, w.id, 500
+FROM public.products p
+CROSS JOIN public.warehouses w
+WHERE p.sku IN ('FAC-1001', 'FAC-1002', 'FAC-1003', 'FAC-1004', 'FAC-1005', 'FAC-1006', 'FAC-1007')
+ON CONFLICT (product_id, warehouse_id) DO UPDATE SET quantity = 500;
 
 -- 3. Seed 2026 BOMs and BOM lines
 DO $$
@@ -376,5 +384,14 @@ CREATE POLICY "boms_open_policy" ON public.boms FOR ALL USING (true) WITH CHECK 
 DROP POLICY IF EXISTS "bom_lines_open_policy" ON public.bom_lines;
 CREATE POLICY "bom_lines_open_policy" ON public.bom_lines FOR ALL USING (true) WITH CHECK (true);
 
+-- Ensure products & stock_levels are openly readable
+DROP POLICY IF EXISTS "products_read_policy" ON public.products;
+CREATE POLICY "products_read_policy" ON public.products FOR SELECT USING (true);
+
+DROP POLICY IF EXISTS "stock_levels_read_policy" ON public.stock_levels;
+CREATE POLICY "stock_levels_read_policy" ON public.stock_levels FOR SELECT USING (true);
+
 GRANT ALL ON public.boms TO anon, authenticated, service_role;
 GRANT ALL ON public.bom_lines TO anon, authenticated, service_role;
+GRANT SELECT ON public.products TO anon, authenticated, service_role;
+GRANT SELECT ON public.stock_levels TO anon, authenticated, service_role;
