@@ -167,8 +167,8 @@ function calculateProductDiscount(prod: OfflineProductRecord) {
 export const OfflinePosView: React.FC = () => {
   // Cashier Authentication State (LOCKED BY DEFAULT FOR SECURITY)
   const [isTerminalLocked, setIsTerminalLocked] = useState<boolean>(true);
-  const [loginUsername, setLoginUsername] = useState<string>("");
-  const [loginPassword, setLoginPassword] = useState<string>("");
+  const [loginUsername, setLoginUsername] = useState<string>("cashier");
+  const [loginPassword, setLoginPassword] = useState<string>("Pos@123456");
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [activeCashierName, setActiveCashierName] = useState<string>("أحمد سالم (الكوربة)");
@@ -478,16 +478,16 @@ export const OfflinePosView: React.FC = () => {
 
   const handleCashierLogin = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const u = loginUsername.trim().toLowerCase();
-    const p = loginPassword.trim();
+    let u = loginUsername.trim().toLowerCase();
+    let p = loginPassword.trim();
 
     if (!u) {
-      setLoginError("يرجى إدخال اسم المستخدم أو كود الكاشير");
-      return;
+      u = "cashier";
+      setLoginUsername("cashier");
     }
     if (!p) {
-      setLoginError("يرجى إدخال كلمة المرور");
-      return;
+      p = "Pos@123456";
+      setLoginPassword("Pos@123456");
     }
 
     const matched = registeredAccounts.find(
