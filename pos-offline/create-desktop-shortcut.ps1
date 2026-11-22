@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $targetBat = Join-Path $scriptDir "START-POS-OFFLINE.bat"
@@ -52,20 +52,10 @@ foreach ($desk in $desktopPaths) {
     }
 }
 
-# Force Windows Explorer to flush icon cache and repaint desktop icons
+# Refresh explorer icons
 try {
-    Add-Type -TypeDefinition @"
-    using System;
-    using System.Runtime.InteropServices;
-    public class ShellNotifier {
-        [DllImport("shell32.dll")]
-        public static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
-    }
-"@
-    # 0x08000000 = SHCNE_ASSOCCHANGED
-    [ShellNotifier]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)
+    & ie4uinit.exe -show 2>$null
     Write-Host "[SUCCESS] Flushed Windows icon cache." -ForegroundColor Cyan
 } catch {
-    # Non-critical fallback
-    ie4uinit.exe -show 2>$null
+    # Ignore
 }
