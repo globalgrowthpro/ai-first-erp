@@ -650,6 +650,11 @@ export const OfflinePosView: React.FC = () => {
   };
 
   const filteredProducts = products.filter((p) => {
+    const matchesCat =
+      selectedCategory === "all" ||
+      p.categoryId === selectedCategory ||
+      p.categoryNameAr === selectedCategory;
+    if (!matchesCat) return false;
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase().trim();
     return (
@@ -677,6 +682,9 @@ export const OfflinePosView: React.FC = () => {
     { id: "شاورما الوزير", ar: "شاورما الحلو", icon: "🌯" },
     { id: "مشروبات وإضافات", ar: "مشروبات وإضافات", icon: "🥤" },
   ];
+
+  const isDropdownCategoryActive = dropdownCategories.some((c) => c.id === selectedCategory);
+  const activeDropdownCategory = dropdownCategories.find((c) => c.id === selectedCategory);
 
   return (
     <div
@@ -1060,14 +1068,22 @@ export const OfflinePosView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsMoreCatOpen(!isMoreCatOpen)}
-                className="px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 bg-card border border-border/80 text-foreground hover:bg-muted cursor-pointer"
+                className={`px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 border border-border/80 cursor-pointer ${
+                  isDropdownCategoryActive
+                    ? "bg-primary text-primary-foreground font-black shadow-sm"
+                    : "bg-card text-foreground hover:bg-muted"
+                }`}
               >
                 <ChevronDown
                   className={`w-3.5 h-3.5 transition-transform duration-200 ${
                     isMoreCatOpen ? "rotate-180" : ""
                   }`}
                 />
-                <span>أقسام أخرى ({dropdownCategories.length})</span>
+                <span>
+                  {activeDropdownCategory
+                    ? activeDropdownCategory.ar
+                    : `أقسام أخرى (${dropdownCategories.length})`}
+                </span>
                 <span className="text-xs">📁</span>
               </button>
 
