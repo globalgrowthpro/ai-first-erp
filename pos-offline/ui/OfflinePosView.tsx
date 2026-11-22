@@ -171,11 +171,12 @@ export const OfflinePosView: React.FC = () => {
   const [loginPassword, setLoginPassword] = useState<string>("Pos@123456");
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [loginError, setLoginError] = useState<string | null>(null);
-  const [activeCashierName, setActiveCashierName] = useState<string>("أحمد سالم (الكوربة)");
-  const [activeCashierRole, setActiveCashierRole] = useState<string>("كاشير رئيسي");
+  const [activeCashierName, setActiveCashierName] = useState<string>("كاشير أيمن الشاذلي");
+  const [activeCashierRole, setActiveCashierRole] = useState<string>("كاشير فرع حدائق أكتوبر");
   const [activeBranchName, setActiveBranchName] = useState<string>(() => {
-    return localStorage.getItem("wazeer_pos_branch_name") || "فرع الكوربة — مصر الجديدة";
+    return localStorage.getItem("wazeer_pos_branch_name") || "فرع حدائق أكتوبر — زويل";
   });
+  const [lang, setLang] = useState<"ar" | "en">("ar");
 
   // Catalog & Cart State
   const [categories, setCategories] = useState<OfflineCategoryRecord[]>([]);
@@ -972,6 +973,23 @@ export const OfflinePosView: React.FC = () => {
             >
               {pendingOrdersCount > 0 ? `${pendingOrdersCount} معلق` : "محدث"}
             </span>
+          </button>
+
+          {/* Total Items Live Badge (Matching Online POS) */}
+          <div className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border/70 bg-card text-foreground text-xs font-bold shadow-2xs h-10 select-none">
+            <span>{lang === "ar" ? `${filteredProducts.length} صنف` : `${filteredProducts.length} items`}</span>
+            <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
+          </div>
+
+          {/* Language Switcher Toggle (Matching Online POS) */}
+          <button
+            type="button"
+            onClick={() => setLang((prev) => (prev === "ar" ? "en" : "ar"))}
+            className="h-10 px-2.5 rounded-xl border border-border/70 bg-card hover:bg-muted text-foreground transition-all shadow-2xs flex items-center gap-1 font-bold text-xs cursor-pointer select-none"
+            title="تبديل اللغة / Switch Language (AR / EN)"
+          >
+            <span className="font-mono text-[11px] font-black">{lang === "ar" ? "EN" : "عربي"}</span>
+            <span className="text-xs">文A</span>
           </button>
 
           <button
