@@ -31,7 +31,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 4.56,
     "stock": 50,
     "unit": "إضافة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.873Z"
   },
@@ -46,7 +46,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 5.2,
     "stock": 50,
     "unit": "إضافة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.875Z"
   },
@@ -61,7 +61,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 18.59,
     "stock": 50,
     "unit": "إضافة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.875Z"
   },
@@ -76,7 +76,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 5.3,
     "stock": 50,
     "unit": "إضافة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.875Z"
   },
@@ -91,7 +91,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 9.22,
     "stock": 50,
     "unit": "إضافة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.875Z"
   },
@@ -106,7 +106,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 1.75,
     "stock": 50,
     "unit": "إضافة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -121,7 +121,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 1.75,
     "stock": 50,
     "unit": "إضافة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -136,7 +136,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 13.25,
     "stock": 50,
     "unit": "إضافة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -151,7 +151,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 27,
     "stock": 50,
     "unit": "إضافة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -166,7 +166,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 2.84,
     "stock": 50,
     "unit": "إضافة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -181,7 +181,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 3.43,
     "stock": 50,
     "unit": "إضافة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -196,7 +196,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 5.1,
     "stock": 50,
     "unit": "إضافة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -211,7 +211,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 3.52,
     "stock": 50,
     "unit": "إضافة",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -226,7 +226,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 3.07,
     "stock": 50,
     "unit": "إضافة",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -241,7 +241,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 13.73,
     "stock": 50,
     "unit": "إضافة",
-    "image": "/products/ice-cream.jpg",
+    "image": "products/ice-cream.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -256,7 +256,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 7.65,
     "stock": 50,
     "unit": "إضافة",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -271,7 +271,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 9.6,
     "stock": 50,
     "unit": "إضافة",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -286,7 +286,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 6.68,
     "stock": 50,
     "unit": "إضافة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -301,7 +301,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 13.73,
     "stock": 50,
     "unit": "إضافة",
-    "image": "/products/ice-cream.jpg",
+    "image": "products/ice-cream.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -316,7 +316,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 4.5,
     "stock": 50,
     "unit": "إضافة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -331,7 +331,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 22.95,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/koshary-sweet.jpg",
+    "image": "products/koshary-luxe.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -346,7 +346,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 22.21,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/koshary-sweet.jpg",
+    "image": "products/koshary-luxe.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -361,7 +361,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 23.34,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/koshary-sweet.jpg",
+    "image": "products/koshary-luxe.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -376,7 +376,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 25.7,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/koshary-sweet.jpg",
+    "image": "products/koshary-luxe.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -391,7 +391,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 22.02,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/koshary-sweet.jpg",
+    "image": "products/koshary-luxe.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -406,7 +406,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 22.68,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/koshary-sweet.jpg",
+    "image": "products/koshary-luxe.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -421,7 +421,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 30.39,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/koshary-sweet.jpg",
+    "image": "products/koshary-luxe.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -436,7 +436,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 32.56,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/koshary-sweet.jpg",
+    "image": "products/koshary-luxe.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -451,7 +451,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 26.28,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/koshary-sweet.jpg",
+    "image": "products/koshary-luxe.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -466,7 +466,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 32.7,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/koshary-sweet.jpg",
+    "image": "products/koshary-luxe.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -481,7 +481,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 25.55,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/koshary-sweet.jpg",
+    "image": "products/koshary-luxe.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -496,7 +496,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 35.08,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/koshary-sweet.jpg",
+    "image": "products/koshary-luxe.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -511,7 +511,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 18.5,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/koshary-sweet.jpg",
+    "image": "products/koshary-luxe.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -526,7 +526,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 18,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/koshary-sweet.jpg",
+    "image": "products/koshary-luxe.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -541,7 +541,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 19,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/koshary-sweet.jpg",
+    "image": "products/koshary-luxe.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -556,7 +556,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 18.5,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/koshary-sweet.jpg",
+    "image": "products/koshary-luxe.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -571,7 +571,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 45.99,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/fatta-pistachio.jpg",
+    "image": "products/fatta-wazeer.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -586,7 +586,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 34.25,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/fatta-pistachio.jpg",
+    "image": "products/fatta-wazeer.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -601,7 +601,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 33.12,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/fatta-pistachio.jpg",
+    "image": "products/fatta-wazeer.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -616,7 +616,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 33.86,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/fatta-pistachio.jpg",
+    "image": "products/fatta-wazeer.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -631,7 +631,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 34.12,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/fatta-pistachio.jpg",
+    "image": "products/fatta-wazeer.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -646,7 +646,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 36.47,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/fatta-pistachio.jpg",
+    "image": "products/fatta-wazeer.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -661,7 +661,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 11.74,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -676,7 +676,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 18.59,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -691,7 +691,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 17.47,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -706,7 +706,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 23.66,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -721,7 +721,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 26.78,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -736,7 +736,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 25.47,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -751,7 +751,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 36.96,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -766,7 +766,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 20.73,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -781,7 +781,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 21.54,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -796,7 +796,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 24.62,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -811,7 +811,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 25.65,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -826,7 +826,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 25.83,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -841,7 +841,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 18.2,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -856,7 +856,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 23.66,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -871,7 +871,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 28.3,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -886,7 +886,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 32.09,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -901,7 +901,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 27.85,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.876Z"
   },
@@ -916,7 +916,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 20.81,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/kashtouta-lotus.jpg",
+    "image": "products/kashtouta-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -931,7 +931,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 26.54,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/kashtouta-lotus.jpg",
+    "image": "products/kashtouta-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -946,7 +946,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 27.67,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/kashtouta-lotus.jpg",
+    "image": "products/kashtouta-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -961,7 +961,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 37.37,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/kashtouta-lotus.jpg",
+    "image": "products/kashtouta-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -976,7 +976,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 46.03,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/kashtouta-lotus.jpg",
+    "image": "products/kashtouta-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -991,7 +991,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 27.28,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/kashtouta-lotus.jpg",
+    "image": "products/kashtouta-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1006,7 +1006,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 24.97,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/kashtouta-lotus.jpg",
+    "image": "products/kashtouta-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1021,7 +1021,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 29.8,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/kashtouta-lotus.jpg",
+    "image": "products/kashtouta-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1036,7 +1036,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 34.72,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/kashtouta-lotus.jpg",
+    "image": "products/kashtouta-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1051,7 +1051,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 30.61,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/kashtouta-lotus.jpg",
+    "image": "products/kashtouta-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1066,7 +1066,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 27.53,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/kashtouta-lotus.jpg",
+    "image": "products/kashtouta-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1081,7 +1081,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 36.29,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/kashtouta-lotus.jpg",
+    "image": "products/kashtouta-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1096,7 +1096,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 33.2,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/kashtouta-lotus.jpg",
+    "image": "products/kashtouta-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1111,7 +1111,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 32.74,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/kashtouta-lotus.jpg",
+    "image": "products/kashtouta-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1126,7 +1126,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 37.03,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/kashtouta-lotus.jpg",
+    "image": "products/kashtouta-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1141,7 +1141,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 31.05,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1156,7 +1156,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 37.52,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1171,7 +1171,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 36.25,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1186,7 +1186,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 40.04,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1201,7 +1201,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 40.85,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1216,7 +1216,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 37.77,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1231,7 +1231,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 36.78,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1246,7 +1246,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 37.91,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1261,7 +1261,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 47.61,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1276,7 +1276,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 56.27,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1291,7 +1291,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 22.07,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/om-ali.jpg",
+    "image": "products/om-ali.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1306,7 +1306,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 28.69,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/om-ali.jpg",
+    "image": "products/om-ali.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1321,7 +1321,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 27.17,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/om-ali.jpg",
+    "image": "products/om-ali.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1336,7 +1336,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 33.79,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/om-ali.jpg",
+    "image": "products/om-ali.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1351,7 +1351,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 18.12,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/om-ali.jpg",
+    "image": "products/om-ali.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1366,7 +1366,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 23.02,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/choc-cake.jpg",
+    "image": "products/molten-cake.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1381,7 +1381,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 26.93,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/choc-cake.jpg",
+    "image": "products/molten-cake.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1396,7 +1396,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 35.77,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1411,7 +1411,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 42.63,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1426,7 +1426,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 40.24,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1441,7 +1441,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 29.36,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1456,7 +1456,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 27.89,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1471,7 +1471,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 31.02,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1486,7 +1486,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 59.15,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1501,7 +1501,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 64.64,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1516,7 +1516,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 45.15,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1531,7 +1531,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 37.83,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1546,7 +1546,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 34.51,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1561,7 +1561,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 38.28,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1576,7 +1576,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 57.49,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1591,7 +1591,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 57.56,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1606,7 +1606,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 73.06,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1621,7 +1621,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 62.72,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1636,7 +1636,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 32.38,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1651,7 +1651,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 35.95,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1666,7 +1666,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 31.82,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1681,7 +1681,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 35.24,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1696,7 +1696,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 30.73,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1711,7 +1711,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 41.74,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1726,7 +1726,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 34.93,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1741,7 +1741,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 41.09,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1756,7 +1756,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 34.05,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1771,7 +1771,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 31.7,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1786,7 +1786,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 65.26,
     "stock": 50,
     "unit": "حلة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1801,7 +1801,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 32.08,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1816,7 +1816,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 33.61,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1831,7 +1831,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 30.75,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1846,7 +1846,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 34.94,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1861,7 +1861,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 31.26,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1876,7 +1876,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 20.37,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1891,7 +1891,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 41.07,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1906,7 +1906,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 34.78,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1921,7 +1921,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 33.81,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1936,7 +1936,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 26.46,
     "stock": 50,
     "unit": "عبوة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1951,7 +1951,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 152.53,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/ice-cream.jpg",
+    "image": "products/ice-cream.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1966,7 +1966,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 14.73,
     "stock": 50,
     "unit": "كوب",
-    "image": "/products/ice-cream.jpg",
+    "image": "products/ice-cream.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1981,7 +1981,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 14.73,
     "stock": 50,
     "unit": "كونو",
-    "image": "/products/ice-cream.jpg",
+    "image": "products/ice-cream.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -1996,7 +1996,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 14.97,
     "stock": 50,
     "unit": "قطعة",
-    "image": "/products/donuts.jpg",
+    "image": "products/donuts.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2011,7 +2011,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 61.4,
     "stock": 50,
     "unit": "عرض",
-    "image": "/products/donuts.jpg",
+    "image": "products/donuts.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2026,7 +2026,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 49.4,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2041,7 +2041,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 58.77,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2056,7 +2056,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 42.23,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2071,7 +2071,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 37.03,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2086,7 +2086,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 77.68,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2101,7 +2101,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 89.21,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2116,7 +2116,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 74.78,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2131,7 +2131,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 110.21,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2146,7 +2146,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 131.03,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2161,7 +2161,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 58.44,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2176,7 +2176,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 120.49,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2191,7 +2191,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 181.63,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2206,7 +2206,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 138.66,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2221,7 +2221,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 143.05,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2236,7 +2236,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 149.94,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2251,7 +2251,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 171.62,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2266,7 +2266,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 118.77,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2281,7 +2281,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 162.99,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2296,7 +2296,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 157.61,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2311,7 +2311,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 256.99,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2326,7 +2326,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 203.6,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2341,7 +2341,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 195.13,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.877Z"
   },
@@ -2356,7 +2356,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 169.72,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2371,7 +2371,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 132.22,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2386,7 +2386,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 166.06,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2401,7 +2401,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 180.88,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2416,7 +2416,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 137.82,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2431,7 +2431,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 181.3,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2446,7 +2446,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 147.49,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2461,7 +2461,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 188.24,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2476,7 +2476,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 84.75,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2491,7 +2491,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 80.4,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2506,7 +2506,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 161.18,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2521,7 +2521,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 183.48,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2536,7 +2536,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 213.86,
     "stock": 50,
     "unit": "تورتة",
-    "image": "/products/cake-slice.jpg",
+    "image": "products/red-velvet.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2551,7 +2551,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 52.25,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2566,7 +2566,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 51.43,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2581,7 +2581,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 72.08,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2596,7 +2596,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 74.94,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2611,7 +2611,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 30.73,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2626,7 +2626,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 46.56,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2641,7 +2641,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 38.39,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2656,7 +2656,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 40.01,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2671,7 +2671,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 52.36,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2686,7 +2686,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 85.45,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2701,7 +2701,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 60.88,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2716,7 +2716,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 41.32,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2731,7 +2731,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 40.13,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2746,7 +2746,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 60.2,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2761,7 +2761,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 47.11,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2776,7 +2776,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 65.66,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2791,7 +2791,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 52.09,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2806,7 +2806,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 34.04,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2821,7 +2821,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 47.28,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2836,7 +2836,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 65.16,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2851,7 +2851,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 58.3,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2866,7 +2866,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 43.45,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2881,7 +2881,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 38.64,
     "stock": 50,
     "unit": "كيلو",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2896,7 +2896,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 38.52,
     "stock": 50,
     "unit": "كيلو",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2911,7 +2911,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 30.82,
     "stock": 50,
     "unit": "كيلو",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2926,7 +2926,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 33.98,
     "stock": 50,
     "unit": "كيلو",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.878Z"
   },
@@ -2941,7 +2941,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 76.31,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.879Z"
   },
@@ -2956,7 +2956,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 82.01,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.879Z"
   },
@@ -2971,7 +2971,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 47.95,
     "stock": 50,
     "unit": "كيلو",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.879Z"
   },
@@ -2986,7 +2986,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 44.58,
     "stock": 50,
     "unit": "كيلو",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.879Z"
   },
@@ -3001,7 +3001,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 94.56,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.879Z"
   },
@@ -3016,7 +3016,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 39.89,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.879Z"
   },
@@ -3031,7 +3031,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 92.67,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/rice-pistachio.jpg",
+    "image": "products/rice-pistachio.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.879Z"
   },
@@ -3046,7 +3046,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 71.59,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.879Z"
   },
@@ -3061,7 +3061,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 90.06,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.879Z"
   },
@@ -3076,7 +3076,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 174.16,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.879Z"
   },
@@ -3091,7 +3091,7 @@ export const OFFLINE_SEED_PRODUCTS: OfflineProductRecord[] = [
     "costPrice": 185.06,
     "stock": 50,
     "unit": "كجم",
-    "image": "/products/oriental-mix.jpg",
+    "image": "products/baklava-box.jpg",
     "isAvailable": true,
     "updatedAt": "2026-11-21T14:51:56.879Z"
   }

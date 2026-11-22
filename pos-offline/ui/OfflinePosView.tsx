@@ -171,8 +171,11 @@ export const OfflinePosView: React.FC = () => {
   const [loginPassword, setLoginPassword] = useState<string>("");
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [loginError, setLoginError] = useState<string | null>(null);
-  const [activeCashierName, setActiveCashierName] = useState<string>("كاشير نقطة البيع (أحمد سالم)");
+  const [activeCashierName, setActiveCashierName] = useState<string>("أحمد سالم (الكوربة)");
   const [activeCashierRole, setActiveCashierRole] = useState<string>("كاشير رئيسي");
+  const [activeBranchName, setActiveBranchName] = useState<string>(() => {
+    return localStorage.getItem("wazeer_pos_branch_name") || "فرع الكوربة — مصر الجديدة";
+  });
 
   // Catalog & Cart State
   const [categories, setCategories] = useState<OfflineCategoryRecord[]>([]);
@@ -502,6 +505,29 @@ export const OfflinePosView: React.FC = () => {
     if (matched.passwords.includes(p)) {
       setActiveCashierName(matched.name);
       setActiveCashierRole(matched.role);
+
+      let bName = "فرع الكوربة — مصر الجديدة";
+      if (matched.name.includes("عباس")) bName = "فرع عباس العقاد — مدينة نصر";
+      else if (matched.name.includes("حلمية")) bName = "فرع الحلمية — مصر الجديدة";
+      else if (matched.name.includes("خصوص")) bName = "فرع الخصوص — القليوبية";
+      else if (matched.name.includes("بلد")) bName = "فرع وسط البلد — التحرير";
+      else if (matched.name.includes("جيزة")) bName = "فرع الجيزة — الدقي";
+      else if (matched.name.includes("فيصل")) bName = "فرع فيصل — الجيزة";
+      else if (matched.name.includes("سلام")) bName = "فرع دار السلام — المعادي";
+      else if (matched.name.includes("أكتوبر")) bName = "فرع حدائق أكتوبر";
+      else if (matched.name.includes("أهرام")) bName = "فرع حدائق الأهرام";
+      else if (matched.name.includes("حصري")) bName = "فرع الحصري — 6 أكتوبر";
+      else if (matched.name.includes("زايد")) bName = "فرع الشيخ زايد";
+      else if (matched.name.includes("منصورة")) bName = "فرع المنصورة — المشاية";
+      else if (matched.name.includes("بنها")) bName = "فرع بنها — القليوبية";
+      else if (matched.name.includes("عاشر")) bName = "فرع العاشر من رمضان";
+      else if (matched.name.includes("ساحل") || matched.name.includes("مارينا")) bName = "فرع الساحل الشمالي (مارينا)";
+      else if (matched.name.includes("تجمع")) bName = "فرع التجمع الخامس";
+      else if (matched.name.includes("معادي")) bName = "فرع المعادي";
+
+      setActiveBranchName(bName);
+      localStorage.setItem("wazeer_pos_branch_name", bName);
+
       setIsTerminalLocked(false);
       setLoginError(null);
       setLoginPassword("");
@@ -797,12 +823,45 @@ export const OfflinePosView: React.FC = () => {
           <div className="h-6 w-px bg-border/60 hidden md:block shrink-0" />
 
           <div
-            className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border/60 bg-muted/40 text-foreground text-xs font-semibold shrink-0"
-            title="الفرع المخصص لنقطة البيع (مقفل على المحطة)"
+            onClick={() => {
+              const selected = prompt(
+                "اختر أو اكتب اسم الفرع لمحطة نقطة البيع:\n\n1. فرع الكوربة — مصر الجديدة\n2. فرع عباس العقاد — مدينة نصر\n3. فرع الحلمية — مصر الجديدة\n4. فرع الخصوص — القليوبية\n5. فرع وسط البلد — التحرير\n6. فرع الجيزة — الدقي\n7. فرع فيصل — الجيزة\n8. فرع دار السلام — المعادي\n9. فرع حدائق أكتوبر\n10. فرع حدائق الأهرام\n11. فرع الحصري — 6 أكتوبر\n12. فرع الشيخ زايد\n13. فرع المنصورة — المشاية\n14. فرع بنها — القليوبية\n15. فرع العاشر من رمضان\n16. فرع الساحل الشمالي (مارينا)\n17. فرع التجمع الخامس\n18. فرع المعادي\n\nأدخل رقم الفرع (1-18) أو اسم الفرع:",
+                activeBranchName
+              );
+              if (!selected) return;
+              const branches = [
+                "فرع الكوربة — مصر الجديدة",
+                "فرع عباس العقاد — مدينة نصر",
+                "فرع الحلمية — مصر الجديدة",
+                "فرع الخصوص — القليوبية",
+                "فرع وسط البلد — التحرير",
+                "فرع الجيزة — الدقي",
+                "فرع فيصل — الجيزة",
+                "فرع دار السلام — المعادي",
+                "فرع حدائق أكتوبر",
+                "فرع حدائق الأهرام",
+                "فرع الحصري — 6 أكتوبر",
+                "فرع الشيخ زايد",
+                "فرع المنصورة — المشاية",
+                "فرع بنها — القليوبية",
+                "فرع العاشر من رمضان",
+                "فرع الساحل الشمالي (مارينا)",
+                "فرع التجمع الخامس",
+                "فرع المعادي"
+              ];
+              const num = parseInt(selected.trim(), 10);
+              const newBranch = !isNaN(num) && num >= 1 && num <= branches.length ? branches[num - 1] : selected.trim();
+              if (newBranch) {
+                setActiveBranchName(newBranch);
+                localStorage.setItem("wazeer_pos_branch_name", newBranch);
+              }
+            }}
+            className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border/60 bg-muted/40 hover:bg-muted/70 cursor-pointer transition text-foreground text-xs font-semibold shrink-0"
+            title="انقر لتغيير أو مراجعة فرع نقطة البيع"
           >
             <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
             <span className="truncate max-w-[200px] text-xs font-bold">
-              {termCfg.branchNameAr || "فرع الكوربة — مصر الجديدة"}
+              {activeBranchName}
             </span>
             <Lock className="w-3 h-3 text-muted-foreground opacity-50 ms-0.5 shrink-0" />
           </div>
@@ -1558,7 +1617,7 @@ export const OfflinePosView: React.FC = () => {
                 <div>
                   <h3 className="font-bold text-sm leading-tight">سجل طلباتي في الوردية (My Orders)</h3>
                   <p className="text-[11px] opacity-85">
-                    {activeCashierName} • 📍 {termCfg.branchNameAr || "فرع الكوربة — مصر الجديدة"}
+                    {activeCashierName} • 📍 {activeBranchName}
                   </p>
                 </div>
               </div>
@@ -1661,7 +1720,7 @@ export const OfflinePosView: React.FC = () => {
                     exportCashierShiftToExcel(
                       shiftOrders,
                       activeCashierName,
-                      termCfg.branchNameAr || "فرع الكوربة — مصر الجديدة"
+                      activeBranchName
                     );
                   }}
                   className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-95"
@@ -1717,7 +1776,7 @@ export const OfflinePosView: React.FC = () => {
                 <h2 className="font-bold text-sm">سلسلة حلويات وزير الحلو</h2>
                 <p className="text-[10px] text-slate-500">شركة وزير الحلو للحلويات والمواد الغذائية ش.م.م</p>
                 <p className="text-[10px] font-bold text-slate-700">
-                  {termCfg.branchNameAr || "فرع الكوربة — مصر الجديدة"}
+                  {activeBranchName}
                 </p>
                 <p className="text-[9px] text-slate-500 font-mono">س.ت: 489201 • ب.ض: 512-884-910</p>
               </div>
