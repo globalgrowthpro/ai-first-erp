@@ -168,25 +168,7 @@
           </div>
         </div>
 
-        
-        <!-- Quick Credential Presets -->
-        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-          <div class="text-[11px] font-bold text-slate-600 mb-1.5 flex items-center justify-between">
-            <span>تسجيل دخول سريع بنقرة واحدة:</span>
-            <span class="text-[10px] text-primary font-mono font-bold">1-Click Login</span>
-          </div>
-          <div class="flex flex-wrap gap-1.5">
-            <button type="button" onclick="quickFillLogin('cashier', 'Pos@123456')" class="px-2 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#D10056] text-[10px] font-bold text-slate-800 hover:text-[#D10056] transition cursor-pointer">
-              👨‍🍳 كاشير رئيسي (الكوربة)
-            </button>
-            <button type="button" onclick="quickFillLogin('cashier_abbas', 'Abbas@2026')" class="px-2 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#D10056] text-[10px] font-bold text-slate-800 hover:text-[#D10056] transition cursor-pointer">
-              🍰 فرع عباس العقاد
-            </button>
-            <button type="button" onclick="quickFillLogin('wazeerAdmin', '#786$Wazeri')" class="px-2 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#D10056] text-[10px] font-bold text-slate-800 hover:text-[#D10056] transition cursor-pointer">
-              👨‍💼 أدمين النظام
-            </button>
-          </div>
-        </div>
+
 
         <!-- Submit Button -->
         <div class="pt-2">
@@ -5262,14 +5244,6 @@
       }, 150);
     }
 
-    function quickFillLogin(u, p) {
-      const uIn = document.getElementById("login-username-input");
-      const pIn = document.getElementById("login-password-input");
-      if (uIn) uIn.value = u;
-      if (pIn) pIn.value = p;
-      hideLoginError();
-      submitCashierLogin();
-    }
 
     function submitCashierLogin() {
       const uInput = document.getElementById("login-username-input");
