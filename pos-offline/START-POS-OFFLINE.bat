@@ -15,7 +15,7 @@ SET "TARGET_URL=http://localhost:8080/index.html"
 REM Ensure dedicated POS profile exists to safeguard cashier IndexedDB
 IF NOT EXIST "%POS_DATA_DIR%" MKDIR "%POS_DATA_DIR%" >nul 2>&1
 
-REM 1. Check if main ERP dev/prod server is already running on port 3000
+REM 1. Check if main ERP server is already running on port 3000
 powershell -NoProfile -Command "$c = New-Object System.Net.Sockets.TcpClient; try { $c.Connect('127.0.0.1', 3000); exit 0 } catch { exit 1 }" >nul 2>&1
 IF %ERRORLEVEL% EQU 0 (
     ECHO [STATUS] Main ERP server detected on port 3000. Connecting...
