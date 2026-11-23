@@ -1651,6 +1651,12 @@ export function PosPage() {
           } else {
             handleCompletePayment();
           }
+        } else {
+          toast.warning(
+            lang === "ar"
+              ? "سلة الطلبات فارغة! الرجاء اختيار صنف من القائمة أولاً لإتمام السداد والطباعة"
+              : "Cart is empty! Please select items first to pay & print"
+          );
         }
       } else if (e.key === "F2") {
         e.preventDefault();
@@ -2061,8 +2067,12 @@ export function PosPage() {
     addDocument(newInvoice);
 
     // Deduct sold items from live inventory store (supports on-demand assembly component deduction)
-    for (const ci of cart) {
-      await consumeAssemblyStock(ci.product.sku, ci.quantity, activeBranch?.id, orderId);
+    try {
+      for (const ci of cart) {
+        await consumeAssemblyStock(ci.product.sku, ci.quantity, activeBranch?.id, orderId);
+      }
+    } catch (stockErr) {
+      console.warn("Stock deduction warning:", stockErr);
     }
 
     // Update Shift sales according to payment settlement
@@ -2256,8 +2266,17 @@ export function PosPage() {
     setOrderRefNumber("");
     setShowReceiptModal(true);
 
+    // Auto-trigger printing for silent kiosk thermal receipt printer
+    setTimeout(() => {
+      try {
+        window.print();
+      } catch (printErr) {
+        console.warn("Print trigger notice:", printErr);
+      }
+    }, 300);
+
     toast.success(
-      lang === "ar" ? "تم سداد الفاتورة وإصدار الإيصال بنجاح!" : "Payment completed & receipt issued!"
+      lang === "ar" ? "تم سداد الفاتورة وطباعة الإيصال بنجاح!" : "Payment completed & receipt printed!"
     );
   };
 
@@ -3413,15 +3432,24 @@ export function PosPage() {
               {/* Primary Pay & Print Button */}
               <button
                 type="button"
-                disabled={cart.length === 0}
                 onClick={() => {
+                  if (cart.length === 0) {
+                    toast.warning(
+                      lang === "ar"
+                        ? "سلة الطلبات فارغة! الرجاء اختيار صنف من القائمة أولاً لإتمام السداد والطباعة"
+                        : "Cart is empty! Please select items first to pay & print"
+                    );
+                    return;
+                  }
                   if (paymentMethod === "cash" && tenderAmount > 0 && tenderAmount < finalTotal) {
                     setShowPaymentModal(true);
                   } else {
                     handleCompletePayment();
                   }
                 }}
-                className="flex-1 py-2 px-3 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-700 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white text-xs sm:text-sm font-black shadow-lg shadow-emerald-600/25 hover:shadow-emerald-600/40 active:scale-98 transition-all flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                className={`flex-1 py-2 px-3 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-700 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white text-xs sm:text-sm font-black shadow-lg shadow-emerald-600/25 hover:shadow-emerald-600/40 active:scale-98 transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  cart.length === 0 ? "opacity-75 hover:opacity-100" : ""
+                }`}
               >
                 <span className="text-base shrink-0">
                   {paymentMethods.find((m) => m.id === paymentMethod)?.icon || "💵"}

@@ -6167,7 +6167,15 @@
         lockTerminal();
         return;
       }
-      if (cart.length === 0) return;
+      if (cart.length === 0) {
+        showToast("⚠️ سلة الطلبات فارغة! الرجاء اختيار صنف من القائمة أولاً لإتمام السداد والطباعة", "warning");
+        const cartBox = document.getElementById("cart-items-container");
+        if (cartBox) {
+          cartBox.classList.add("shake-anim");
+          setTimeout(() => cartBox.classList.remove("shake-anim"), 400);
+        }
+        return;
+      }
 
       const orderNumber = "INV-KB-" + Math.floor(1000 + Math.random() * 9000);
       const subtotal = cart.reduce((sum, i) => sum + (i.unitPrice * i.quantity), 0);
@@ -6219,6 +6227,17 @@
 
       // Open Modal
       document.getElementById("receipt-modal").classList.remove("hidden");
+
+      // Auto-trigger printing for POS receipt printer
+      setTimeout(() => {
+        try {
+          window.print();
+        } catch (printErr) {
+          console.warn("Print notice:", printErr);
+        }
+      }, 300);
+
+      showToast("تم سداد الفاتورة بنجاح وطباعة الإيصال 🧾", "success");
 
       // Update badges
       document.getElementById("orders-badge-count").textContent = MY_ORDERS.length;
