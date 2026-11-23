@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountingRouteImport } from './routes/accounting'
 import { Route as AiRouteImport } from './routes/ai'
 import { Route as AiModulesRouteImport } from './routes/ai-modules'
+import { Route as AssetsRouteImport } from './routes/assets'
 import { Route as AuditRouteImport } from './routes/audit'
 import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as DiscountsRouteImport } from './routes/discounts'
@@ -53,6 +54,11 @@ const AiRoute = AiRouteImport.update({
 const AiModulesRoute = AiModulesRouteImport.update({
   id: '/ai-modules',
   path: '/ai-modules',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AssetsRoute = AssetsRouteImport.update({
+  id: '/assets',
+  path: '/assets',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuditRoute = AuditRouteImport.update({
@@ -166,6 +172,7 @@ export interface FileRoutesByFullPath {
   '/accounting': typeof AccountingRoute
   '/ai': typeof AiRoute
   '/ai-modules': typeof AiModulesRoute
+  '/assets': typeof AssetsRoute
   '/audit': typeof AuditRoute
   '/customers': typeof CustomersRoute
   '/discounts': typeof DiscountsRoute
@@ -193,6 +200,7 @@ export interface FileRoutesByTo {
   '/accounting': typeof AccountingRoute
   '/ai': typeof AiRoute
   '/ai-modules': typeof AiModulesRoute
+  '/assets': typeof AssetsRoute
   '/audit': typeof AuditRoute
   '/customers': typeof CustomersRoute
   '/discounts': typeof DiscountsRoute
@@ -221,6 +229,7 @@ export interface FileRoutesById {
   '/accounting': typeof AccountingRoute
   '/ai': typeof AiRoute
   '/ai-modules': typeof AiModulesRoute
+  '/assets': typeof AssetsRoute
   '/audit': typeof AuditRoute
   '/customers': typeof CustomersRoute
   '/discounts': typeof DiscountsRoute
@@ -250,6 +259,7 @@ export interface FileRouteTypes {
     | '/accounting'
     | '/ai'
     | '/ai-modules'
+    | '/assets'
     | '/audit'
     | '/customers'
     | '/discounts'
@@ -277,6 +287,7 @@ export interface FileRouteTypes {
     | '/accounting'
     | '/ai'
     | '/ai-modules'
+    | '/assets'
     | '/audit'
     | '/customers'
     | '/discounts'
@@ -304,6 +315,7 @@ export interface FileRouteTypes {
     | '/accounting'
     | '/ai'
     | '/ai-modules'
+    | '/assets'
     | '/audit'
     | '/customers'
     | '/discounts'
@@ -332,6 +344,7 @@ export interface RootRouteChildren {
   AccountingRoute: typeof AccountingRoute
   AiRoute: typeof AiRoute
   AiModulesRoute: typeof AiModulesRoute
+  AssetsRoute: typeof AssetsRoute
   AuditRoute: typeof AuditRoute
   CustomersRoute: typeof CustomersRoute
   DiscountsRoute: typeof DiscountsRoute
@@ -383,6 +396,13 @@ declare module '@tanstack/react-router' {
       path: '/ai-modules'
       fullPath: '/ai-modules'
       preLoaderRoute: typeof AiModulesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/assets': {
+      id: '/assets'
+      path: '/assets'
+      fullPath: '/assets'
+      preLoaderRoute: typeof AssetsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/audit': {
@@ -540,6 +560,7 @@ const rootRouteChildren: RootRouteChildren = {
   AccountingRoute: AccountingRoute,
   AiRoute: AiRoute,
   AiModulesRoute: AiModulesRoute,
+  AssetsRoute: AssetsRoute,
   AuditRoute: AuditRoute,
   CustomersRoute: CustomersRoute,
   DiscountsRoute: DiscountsRoute,
