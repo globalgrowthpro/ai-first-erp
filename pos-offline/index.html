@@ -6082,7 +6082,7 @@
       const subtotal = cart.reduce((sum, i) => sum + (i.unitPrice * i.quantity), 0);
       const discountVal = subtotal * (discountPercent / 100);
       const total = Math.max(0, subtotal - discountVal);
-      const nowTime = new Date().toLocaleTimeString("en-US", { hour12: false });
+      const nowTime = new Date().toLocaleTimeString("en-US", { timeZone: "Africa/Cairo", hour12: false });
 
       // Create new order record
       const itemsSummary = cart.map(i => `${i.nameAr} (${i.quantity})`).join('، ');
@@ -6104,7 +6104,7 @@
 
       // Populate Receipt
       document.getElementById("rcpt-order-id").textContent = orderNumber;
-      document.getElementById("rcpt-date-time").textContent = new Date().toLocaleString("en-US", { hour12: false });
+      document.getElementById("rcpt-date-time").textContent = new Date().toLocaleString("en-US", { timeZone: "Africa/Cairo", hour12: false });
       document.getElementById("rcpt-subtotal").textContent = subtotal.toFixed(2) + " ج.م";
       document.getElementById("rcpt-total").textContent = total.toFixed(2) + " ج.م";
       document.getElementById("rcpt-pay-method").textContent = paymentMethod === "cash" ? "نقداً (كاش)" : "فيزا / شبكة";
