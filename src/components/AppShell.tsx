@@ -39,6 +39,7 @@ import {
   CheckSquare,
   Menu,
   BadgePercent,
+  Laptop,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useI18n } from "@/lib/i18n";
@@ -71,6 +72,7 @@ const erpNav = [
   { to: "/inventory", key: "nav_inventory", icon: Boxes },
   { to: "/manufacturing", key: "nav_manufacturing", icon: Factory },
   { to: "/dispatch", key: "nav_dispatch", icon: Truck },
+  { to: "/assets", key: "nav_assets", icon: Laptop },
   { to: "/customers", key: "nav_customers", icon: Users },
   { to: "/suppliers", key: "nav_suppliers", icon: Building2 },
   { to: "/hr", key: "nav_hr", icon: UserCheck },

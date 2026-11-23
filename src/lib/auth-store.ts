@@ -245,6 +245,7 @@ export const DEFAULT_USER: AppUser = {
     "/inventory",
     "/manufacturing",
     "/dispatch",
+    "/assets",
     "/partners",
     "/customers",
     "/suppliers",
