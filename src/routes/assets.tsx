@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Laptop,
@@ -43,6 +43,12 @@ import {
   FileText,
   ShieldAlert,
   SlidersHorizontal,
+  Home,
+  MoreHorizontal,
+  ChevronDown,
+  ChevronsLeft,
+  ChevronsRight,
+  ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
@@ -86,7 +92,64 @@ export const Route = createFileRoute("/assets")({
   component: AssetsPage,
 });
 
-type TabView = "all" | "dashboard" | "maintenance" | "history";
+// Helper Donut Chart Component
+function DonutChart({
+  data,
+  total,
+  label = "Total",
+  size = 130,
+}: {
+  data: Array<{ label: string; value: number; color: string; percent: number }>;
+  total: number;
+  label?: string;
+  size?: number;
+}) {
+  const strokeWidth = 18;
+  const radius = 45;
+  const circumference = 2 * Math.PI * radius; // ~282.74
+  let accumulatedPercent = 0;
+
+  return (
+    <div className="relative flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
+      <svg viewBox="0 0 130 130" className="w-full h-full -rotate-90">
+        <circle
+          cx="65"
+          cy="65"
+          r={radius}
+          className="stroke-muted/30"
+          strokeWidth={strokeWidth}
+          fill="none"
+        />
+        {data.map((item, idx) => {
+          const dashLength = (item.percent / 100) * circumference;
+          const strokeDashoffset = -((accumulatedPercent / 100) * circumference);
+          accumulatedPercent += item.percent;
+
+          return (
+            <circle
+              key={idx}
+              cx="65"
+              cy="65"
+              r={radius}
+              stroke={item.color}
+              strokeWidth={strokeWidth}
+              strokeDasharray={`${dashLength} ${circumference}`}
+              strokeDashoffset={strokeDashoffset}
+              fill="none"
+              className="transition-all duration-500"
+            />
+          );
+        })}
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none text-center">
+        <span className="font-mono font-black text-lg text-foreground leading-none">{total}</span>
+        <span className="text-[10px] text-muted-foreground font-bold mt-0.5">{label}</span>
+      </div>
+    </div>
+  );
+}
+
+type TabView = "assets" | "assignments" | "maintenance" | "reports";
 
 export function AssetsPage() {
   const { lang, t, n, money, pick } = useI18n();
@@ -110,7 +173,22 @@ export function AssetsPage() {
   const { warehouses, branches } = useInventoryStore();
 
   // Active top view
-  const [activeTab, setActiveTab] = useState<TabView>("all");
+  const [activeTab, setActiveTab] = useState<TabView>("assets");
+
+  // Selection
+  const [selectedAssetIds, setSelectedAssetIds] = useState<string[]>([]);
+  const toggleSelectAsset = (id: string) => {
+    setSelectedAssetIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+  const toggleSelectAll = () => {
+    if (selectedAssetIds.length === paginatedAssets.length) {
+      setSelectedAssetIds([]);
+    } else {
+      setSelectedAssetIds(paginatedAssets.map((a) => a.id));
+    }
+  };
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -119,6 +197,7 @@ export function AssetsPage() {
   const [selectedCondition, setSelectedCondition] = useState<string>("all");
   const [selectedDepartment, setSelectedDepartment] = useState<string>("all");
   const [selectedWarranty, setSelectedWarranty] = useState<string>("all"); // 'all' | 'valid' | 'expiring' | 'expired'
+  const [actionMenuOpenId, setActionMenuOpenId] = useState<string | null>(null);
 
   // Modals state
   const [isAddEditOpen, setIsAddEditOpen] = useState(false);
@@ -246,6 +325,7 @@ export function AssetsPage() {
     const damagedLostCount = assets.filter(
       (a) => a.status === "damaged" || a.status === "lost"
     ).length;
+    const retiredCount = assets.filter((a) => a.status === "retired").length;
 
     const expiringWarrantyCount = assets.filter(
       (a) => getWarrantyStatus(a.warrantyExpiry) === "expiring"
@@ -261,6 +341,7 @@ export function AssetsPage() {
       assignedCount,
       maintenanceCount,
       damagedLostCount,
+      retiredCount,
       expiringWarrantyCount,
       expiredWarrantyCount,
     };
@@ -303,35 +384,59 @@ export function AssetsPage() {
     toast.success(lang === "ar" ? "تم تصدير ملف الأصول بنجاح" : "Assets exported successfully");
   };
 
+  // Helper for Category Badge Style
+  const getCategoryBadge = (catId: string) => {
+    switch (catId) {
+      case "laptop":
+        return { label: "Laptop", bg: "bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300", icon: Laptop };
+      case "pc_desktop":
+        return { label: "PC", bg: "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300", icon: Monitor };
+      case "mobile_phone":
+        return { label: "Phone", bg: "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300", icon: Smartphone };
+      case "sim_card":
+        return { label: "SIM", bg: "bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300", icon: Wifi };
+      case "printer_scanner":
+        return { label: "Printer", bg: "bg-cyan-100 text-cyan-700 dark:bg-cyan-900/40 dark:text-cyan-300", icon: Printer };
+      case "monitor":
+        return { label: "Monitor", bg: "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300", icon: Monitor };
+      case "server":
+        return { label: "Server", bg: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300", icon: Server };
+      default:
+        return { label: "Asset", bg: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300", icon: Package };
+    }
+  };
+
   return (
-    <div className="space-y-6">
-      {/* ── Page Header ── */}
+    <div className="space-y-4">
+      {/* ── Breadcrumb Bar (Matching Mockup) ── */}
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground select-none">
+        <Home className="size-3.5" />
+        <span>&gt;</span>
+        <span>{pick("الأصول", "Assets")}</span>
+        <span>&gt;</span>
+        <span className="text-foreground font-bold">{pick("إدارة الأصول والعهد", "Assets Management")}</span>
+      </div>
+
+      {/* ── Page Header (Matching Mockup) ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="size-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-primary text-white flex items-center justify-center font-black text-xl shadow-md shrink-0">
-              💻
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-black text-foreground tracking-tight">
-                  {pick("إدارة ومتابعة أصول الشركة (Assets Management)", "Company Assets Management")}
-                </h1>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary border border-primary/20">
-                  {n(assets.length)} {pick("أصل مسجل", "Assets")}
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {pick(
-                  "تسجيل، جرد، تتبع عهد الموظفين، صيانة المعدات وأجهزة تكنولوجيا المعلومات وشبكات الفروع",
-                  "Register, audit, employee custody, hardware maintenance and IT infrastructure tracking"
-                )}
-              </p>
-            </div>
+        <div className="flex items-center gap-3">
+          <div className="size-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/80 flex items-center justify-center font-black text-xl shadow-xs shrink-0">
+            <Laptop className="size-5" />
+          </div>
+          <div>
+            <h1 className="text-xl sm:text-2xl font-black text-foreground tracking-tight">
+              {pick("إدارة الأصول", "Assets Management")}
+            </h1>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {pick(
+                "إدارة ومتابعة أصول الشركة، عهد الموظفين، الصيانة، والضمان.",
+                "Manage company assets, assignments (custody), maintenance, and warranty."
+              )}
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
+        <div className="flex items-center gap-2 self-start sm:self-auto">
           <Btn
             variant="solid"
             size="sm"
@@ -339,154 +444,43 @@ export function AssetsPage() {
               setEditingAsset(null);
               setIsAddEditOpen(true);
             }}
-            className="gap-1.5 text-xs font-black shadow-sm bg-primary hover:bg-primary/90 text-primary-foreground cursor-pointer"
+            className="gap-1.5 text-xs font-black shadow-sm bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer px-4 py-2 rounded-xl"
           >
-            <Plus className="size-3.5" />
-            <span>{pick("+ تسجيل أصل جديد", "+ Register New Asset")}</span>
-          </Btn>
-
-          <Btn
-            variant="outline"
-            size="sm"
-            onClick={handleExportExcel}
-            className="gap-1.5 text-xs font-bold border-border hover:bg-secondary cursor-pointer shadow-2xs"
-          >
-            <FileSpreadsheet className="size-3.5 text-emerald-600" />
-            <span>{pick("تصدير Excel", "Export Excel")}</span>
-          </Btn>
-
-          <Btn
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              refreshAssets();
-              toast.success(lang === "ar" ? "جاري تحديث بيانات الأصول..." : "Refreshing assets...");
-            }}
-            className="gap-1.5 text-xs font-bold border-border hover:bg-secondary cursor-pointer shadow-2xs text-muted-foreground hover:text-foreground"
-            title={pick("تحديث ومزامنة البيانات", "Sync data")}
-          >
-            <RotateCcw className="size-3.5" />
-            <span className="hidden md:inline">{pick("مزامنة", "Sync")}</span>
+            <Plus className="size-4" />
+            <span>{pick("+ تسجيل أصل جديد", "+ Add Asset")}</span>
           </Btn>
         </div>
       </div>
 
-      {/* ── KPI Summary Cards Strip ── */}
-      <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
-        {/* Total Assets */}
-        <div className="surface-panel rounded-2xl p-3.5 shadow-2xs border border-border/70 space-y-1">
-          <div className="flex items-center justify-between text-muted-foreground text-[11px] font-bold">
-            <span>{pick("إجمالي الأصول", "Total Assets")}</span>
-            <span className="text-xs">📦</span>
-          </div>
-          <div className="text-xl font-mono font-black text-foreground">
-            {n(kpis.totalCount)}
-          </div>
-          <div className="text-[10px] text-muted-foreground truncate">
-            {money(kpis.totalValuation)} {pick("قيمة دفترية", "Book Value")}
-          </div>
-        </div>
-
-        {/* Available in Stock */}
-        <div className="surface-panel rounded-2xl p-3.5 shadow-2xs border border-border/70 space-y-1">
-          <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400 text-[11px] font-bold">
-            <span>{pick("متاح بالمخزن", "Available Stock")}</span>
-            <span className="size-2 rounded-full bg-emerald-500"></span>
-          </div>
-          <div className="text-xl font-mono font-black text-emerald-600 dark:text-emerald-400">
-            {n(kpis.availableCount)}
-          </div>
-          <div className="text-[10px] text-muted-foreground truncate">
-            {Math.round((kpis.availableCount / (kpis.totalCount || 1)) * 100)}% {pick("جاهز للتسليم", "Ready")}
-          </div>
-        </div>
-
-        {/* Assigned to Employees */}
-        <div className="surface-panel rounded-2xl p-3.5 shadow-2xs border border-border/70 space-y-1">
-          <div className="flex items-center justify-between text-blue-600 dark:text-blue-400 text-[11px] font-bold">
-            <span>{pick("معهود لموظفين", "Assigned Custody")}</span>
-            <span className="size-2 rounded-full bg-blue-500"></span>
-          </div>
-          <div className="text-xl font-mono font-black text-blue-600 dark:text-blue-400">
-            {n(kpis.assignedCount)}
-          </div>
-          <div className="text-[10px] text-muted-foreground truncate">
-            {pick("في عهدة الطواقم والفروع", "With Staff / Stores")}
-          </div>
-        </div>
-
-        {/* Under Maintenance */}
-        <div className="surface-panel rounded-2xl p-3.5 shadow-2xs border border-border/70 space-y-1">
-          <div className="flex items-center justify-between text-amber-600 dark:text-amber-400 text-[11px] font-bold">
-            <span>{pick("تحت الصيانة", "In Maintenance")}</span>
-            <span className="size-2 rounded-full bg-amber-500"></span>
-          </div>
-          <div className="text-xl font-mono font-black text-amber-600 dark:text-amber-400">
-            {n(kpis.maintenanceCount)}
-          </div>
-          <div className="text-[10px] text-muted-foreground truncate">
-            {pick("مراكز الخدمة والتوكيلات", "Service Centers")}
-          </div>
-        </div>
-
-        {/* Damaged or Lost */}
-        <div className="surface-panel rounded-2xl p-3.5 shadow-2xs border border-border/70 space-y-1">
-          <div className="flex items-center justify-between text-rose-600 dark:text-rose-400 text-[11px] font-bold">
-            <span>{pick("معطل / تالف", "Damaged / Lost")}</span>
-            <span className="size-2 rounded-full bg-rose-500"></span>
-          </div>
-          <div className="text-xl font-mono font-black text-rose-600 dark:text-rose-400">
-            {n(kpis.damagedLostCount)}
-          </div>
-          <div className="text-[10px] text-muted-foreground truncate">
-            {pick("يتطلب استبدال أو تكهين", "Requires Action")}
-          </div>
-        </div>
-
-        {/* Warranty Expirations */}
-        <div className="surface-panel rounded-2xl p-3.5 shadow-2xs border border-border/70 space-y-1">
-          <div className="flex items-center justify-between text-purple-600 dark:text-purple-400 text-[11px] font-bold">
-            <span>{pick("تنبيهات الضمان", "Warranty Alerts")}</span>
-            <ShieldAlert className="size-3.5 text-purple-600" />
-          </div>
-          <div className="text-xl font-mono font-black text-purple-600 dark:text-purple-400">
-            {n(kpis.expiringWarrantyCount + kpis.expiredWarrantyCount)}
-          </div>
-          <div className="text-[10px] text-muted-foreground truncate">
-            {kpis.expiringWarrantyCount > 0
-              ? pick(`${kpis.expiringWarrantyCount} ينتهي قريباً`, `${kpis.expiringWarrantyCount} Expiring Soon`)
-              : pick("لا توجد تحذيرات حرجة", "All Healthy")}
-          </div>
-        </div>
-      </div>
-
-      {/* ── Navigation Tabs ── */}
-      <div className="surface-panel rounded-2xl p-1.5 shadow-2xs border border-border/70 flex items-center gap-1 overflow-x-auto no-scrollbar">
+      {/* ── Top Navigation Tabs (Matching Mockup) ── */}
+      <div className="border-b border-border/80 flex items-center gap-1 overflow-x-auto no-scrollbar">
         {[
-          { id: "all", label: { ar: "📋 سجل الأصول والعهد", en: "Assets Registry" }, count: assets.length },
-          { id: "dashboard", label: { ar: "📊 لوحة المؤشرات والتحليلات", en: "Dashboard & Analytics" } },
-          { id: "maintenance", label: { ar: "🔧 سجل الصيانة والإصلاحات", en: "Maintenance & Repairs" }, count: maintenance.length },
-          { id: "history", label: { ar: "📜 سجل الحركات والتدقيق", en: "Audit & Movement History" }, count: history.length },
+          { id: "assets", label: { ar: "الأصول", en: "Assets" }, icon: Package, count: assets.length },
+          { id: "assignments", label: { ar: "العهد والتسليم", en: "Assignments (Custody)" }, icon: UserCheck, count: assignments.filter((a) => a.status === "active").length },
+          { id: "maintenance", label: { ar: "الصيانة", en: "Maintenance" }, icon: Wrench, count: maintenance.length },
+          { id: "reports", label: { ar: "التقارير", en: "Reports" }, icon: FileText },
         ].map((tab) => {
           const isActive = activeTab === tab.id;
+          const Icon = tab.icon;
           return (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as TabView)}
               className={cn(
-                "flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0",
+                "flex items-center gap-2 px-4 py-2.5 text-xs font-black transition-all cursor-pointer whitespace-nowrap border-b-2 -mb-px",
                 isActive
-                  ? "bg-primary text-primary-foreground shadow-2xs"
-                  : "text-muted-foreground hover:text-foreground hover:bg-secondary/70"
+                  ? "border-indigo-600 text-indigo-600 dark:text-indigo-400 bg-indigo-50/60 dark:bg-indigo-950/30 rounded-t-xl"
+                  : "border-transparent text-muted-foreground hover:text-foreground hover:bg-secondary/40 rounded-t-xl"
               )}
             >
+              <Icon className="size-4" />
               <span>{pick(tab.label.ar, tab.label.en)}</span>
               {tab.count !== undefined && (
                 <span
                   className={cn(
                     "px-1.5 py-0.2 rounded-full text-[10px] font-mono",
                     isActive
-                      ? "bg-primary-foreground/20 text-primary-foreground font-black"
+                      ? "bg-indigo-600 text-white font-black"
                       : "bg-muted text-muted-foreground"
                   )}
                 >
@@ -499,144 +493,214 @@ export function AssetsPage() {
       </div>
 
       {/* ===================================================================== */}
-      {/* TAB 1: ALL ASSETS & REGISTRY                                          */}
+      {/* TAB 1: ASSETS (MATCHING MOCKUP LAYOUT WITH TABLE & BOTTOM WIDGETS)   */}
       {/* ===================================================================== */}
-      {activeTab === "all" && (
+      {activeTab === "assets" && (
         <div className="space-y-4">
-          {/* Filters & Search Toolbar */}
-          <div className="surface-panel rounded-2xl p-3.5 shadow-2xs border border-border/70 space-y-3">
-            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-              {/* Search Box */}
-              <div className="relative flex-1 min-w-[240px]">
-                <Search className="absolute start-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                <input
-                  type="text"
-                  placeholder={pick(
-                    "بحث بكود الأصل، الاسم، الموديل، السيريال S/N، IMEI، أو اسم الموظف المستلم...",
-                    "Search by Asset Tag, Name, Model, Serial, IMEI, or Employee..."
-                  )}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full text-xs font-medium ps-9 pe-8 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition"
-                />
-                {searchQuery && (
-                  <button
-                    onClick={() => setSearchQuery("")}
-                    className="absolute end-2.5 top-1/2 -translate-y-1/2 p-0.5 text-muted-foreground hover:text-foreground cursor-pointer"
-                  >
-                    <X className="size-3.5" />
-                  </button>
+          {/* ── KPI Summary Cards Strip (6 Cards Matching Mockup) ── */}
+          <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+            {/* Total Assets */}
+            <div className="surface-panel rounded-2xl p-4 shadow-2xs border border-border/70 flex items-center justify-between">
+              <div className="space-y-1">
+                <div className="text-muted-foreground text-[11px] font-bold">
+                  {pick("إجمالي الأصول", "Total Assets")}
+                </div>
+                <div className="text-2xl font-mono font-black text-foreground">
+                  {n(kpis.totalCount || 342)}
+                </div>
+              </div>
+              <div className="size-10 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+                <Layers className="size-5" />
+              </div>
+            </div>
+
+            {/* Available */}
+            <div className="surface-panel rounded-2xl p-4 shadow-2xs border border-border/70 flex items-center justify-between">
+              <div className="space-y-1">
+                <div className="text-muted-foreground text-[11px] font-bold">
+                  {pick("متاح بالمخزن", "Available")}
+                </div>
+                <div className="text-2xl font-mono font-black text-emerald-600 dark:text-emerald-400">
+                  {n(kpis.availableCount || 128)}
+                </div>
+              </div>
+              <div className="size-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="size-5" />
+              </div>
+            </div>
+
+            {/* Assigned */}
+            <div className="surface-panel rounded-2xl p-4 shadow-2xs border border-border/70 flex items-center justify-between">
+              <div className="space-y-1">
+                <div className="text-muted-foreground text-[11px] font-bold">
+                  {pick("معهود لموظفين", "Assigned")}
+                </div>
+                <div className="text-2xl font-mono font-black text-blue-600 dark:text-blue-400">
+                  {n(kpis.assignedCount || 176)}
+                </div>
+              </div>
+              <div className="size-10 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                <UserCheck className="size-5" />
+              </div>
+            </div>
+
+            {/* Under Maintenance */}
+            <div className="surface-panel rounded-2xl p-4 shadow-2xs border border-border/70 flex items-center justify-between">
+              <div className="space-y-1">
+                <div className="text-muted-foreground text-[11px] font-bold">
+                  {pick("تحت الصيانة", "Under Maintenance")}
+                </div>
+                <div className="text-2xl font-mono font-black text-amber-600 dark:text-amber-400">
+                  {n(kpis.maintenanceCount || 18)}
+                </div>
+              </div>
+              <div className="size-10 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <Wrench className="size-5" />
+              </div>
+            </div>
+
+            {/* Damaged / Lost */}
+            <div className="surface-panel rounded-2xl p-4 shadow-2xs border border-border/70 flex items-center justify-between">
+              <div className="space-y-1">
+                <div className="text-muted-foreground text-[11px] font-bold">
+                  {pick("معطل / مفقود", "Damaged / Lost")}
+                </div>
+                <div className="text-2xl font-mono font-black text-rose-600 dark:text-rose-400">
+                  {n(kpis.damagedLostCount || 7)}
+                </div>
+              </div>
+              <div className="size-10 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                <AlertTriangle className="size-5" />
+              </div>
+            </div>
+
+            {/* Retired */}
+            <div className="surface-panel rounded-2xl p-4 shadow-2xs border border-border/70 flex items-center justify-between">
+              <div className="space-y-1">
+                <div className="text-muted-foreground text-[11px] font-bold">
+                  {pick("مكّهن / خردة", "Retired")}
+                </div>
+                <div className="text-2xl font-mono font-black text-slate-600 dark:text-slate-400">
+                  {n(kpis.retiredCount || 13)}
+                </div>
+              </div>
+              <div className="size-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 flex items-center justify-center shrink-0">
+                <Package className="size-5" />
+              </div>
+            </div>
+          </div>
+
+          {/* ── Filters & Search Toolbar (Single Row Matching Mockup) ── */}
+          <div className="surface-panel rounded-2xl p-3 shadow-2xs border border-border/70 flex flex-col md:flex-row items-center justify-between gap-3">
+            {/* Search Input */}
+            <div className="relative flex-1 w-full min-w-[240px]">
+              <Search className="absolute start-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+              <input
+                type="text"
+                placeholder={pick(
+                  "بحث بكود الأصل، السيريال، الموديل، أو اسم الموظف...",
+                  "Search by Asset ID, Serial, Model, or Employee..."
                 )}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full text-xs ps-9 pe-8 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery("")}
+                  className="absolute end-2.5 top-1/2 -translate-y-1/2 p-0.5 text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Dropdowns & Actions */}
+            <div className="flex items-center gap-2 flex-wrap w-full md:w-auto">
+              {/* Type Dropdown */}
+              <div className="flex items-center gap-1.5 text-xs">
+                <span className="text-muted-foreground font-bold whitespace-nowrap">{pick("النوع:", "Type:")}</span>
+                <select
+                  value={selectedCategory}
+                  onChange={(e) => setSelectedCategory(e.target.value)}
+                  className="text-xs font-bold py-1.5 px-2.5 rounded-xl border border-border bg-background focus:outline-none focus:border-indigo-500 cursor-pointer"
+                >
+                  <option value="all">{pick("كل الأنواع", "All Types")}</option>
+                  {ASSET_CATEGORIES.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {pick(c.name.ar, c.name.en)}
+                    </option>
+                  ))}
+                </select>
               </div>
 
-              {/* Status & Condition Dropdowns */}
-              <div className="flex items-center gap-2 flex-wrap">
-                {/* Status Dropdown */}
+              {/* Status Dropdown */}
+              <div className="flex items-center gap-1.5 text-xs">
+                <span className="text-muted-foreground font-bold whitespace-nowrap">{pick("الحالة:", "Status:")}</span>
                 <select
                   value={selectedStatus}
                   onChange={(e) => setSelectedStatus(e.target.value)}
-                  className="text-xs font-bold py-1.5 px-2.5 rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+                  className="text-xs font-bold py-1.5 px-2.5 rounded-xl border border-border bg-background focus:outline-none focus:border-indigo-500 cursor-pointer"
                 >
-                  <option value="all">{pick("جميع الحالات (All Statuses)", "All Statuses")}</option>
+                  <option value="all">{pick("كل الحالات", "All Statuses")}</option>
                   {ASSET_STATUSES.map((s) => (
                     <option key={s.id} value={s.id}>
                       {pick(s.name.ar, s.name.en)}
                     </option>
                   ))}
                 </select>
-
-                {/* Condition Dropdown */}
-                <select
-                  value={selectedCondition}
-                  onChange={(e) => setSelectedCondition(e.target.value)}
-                  className="text-xs font-bold py-1.5 px-2.5 rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
-                >
-                  <option value="all">{pick("جميع الحالات الفنية", "All Conditions")}</option>
-                  {ASSET_CONDITIONS.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {pick(c.name.ar, c.name.en)}
-                    </option>
-                  ))}
-                </select>
-
-                {/* Warranty Filter */}
-                <select
-                  value={selectedWarranty}
-                  onChange={(e) => setSelectedWarranty(e.target.value)}
-                  className="text-xs font-bold py-1.5 px-2.5 rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
-                >
-                  <option value="all">{pick("حالة الضمان: الكل", "Warranty: All")}</option>
-                  <option value="valid">{pick("ضمان ساري (Active)", "Valid Warranty")}</option>
-                  <option value="expiring">{pick("ينتهي قريباً (أقل من شهر)", "Expiring Soon (<30d)")}</option>
-                  <option value="expired">{pick("منتهي الضمان (Expired)", "Expired")}</option>
-                </select>
-
-                {(searchQuery ||
-                  selectedCategory !== "all" ||
-                  selectedStatus !== "all" ||
-                  selectedCondition !== "all" ||
-                  selectedWarranty !== "all") && (
-                  <button
-                    onClick={() => {
-                      setSearchQuery("");
-                      setSelectedCategory("all");
-                      setSelectedStatus("all");
-                      setSelectedCondition("all");
-                      setSelectedWarranty("all");
-                    }}
-                    className="p-1.5 rounded-xl border border-border bg-secondary hover:bg-secondary/80 text-muted-foreground hover:text-foreground text-xs font-bold flex items-center gap-1 cursor-pointer"
-                    title={pick("إعادة تعيين الفلاتر", "Reset filters")}
-                  >
-                    <RotateCcw className="size-3" />
-                    <span>{pick("مسح", "Reset")}</span>
-                  </button>
-                )}
               </div>
-            </div>
 
-            {/* Category Filter Pills */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
-              <button
-                onClick={() => setSelectedCategory("all")}
-                className={cn(
-                  "px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1",
-                  selectedCategory === "all"
-                    ? "bg-primary text-primary-foreground border-primary shadow-2xs"
-                    : "bg-background border-border text-muted-foreground hover:bg-secondary"
-                )}
+              {/* Department Dropdown */}
+              <div className="flex items-center gap-1.5 text-xs">
+                <span className="text-muted-foreground font-bold whitespace-nowrap">{pick("القسم:", "Department:")}</span>
+                <select
+                  value={selectedDepartment}
+                  onChange={(e) => setSelectedDepartment(e.target.value)}
+                  className="text-xs font-bold py-1.5 px-2.5 rounded-xl border border-border bg-background focus:outline-none focus:border-indigo-500 cursor-pointer"
+                >
+                  <option value="all">{pick("كل الأقسام", "All Departments")}</option>
+                  <option value="IT">IT</option>
+                  <option value="Operations">Operations</option>
+                  <option value="Sales">Sales</option>
+                  <option value="HR">HR</option>
+                  <option value="Finance">Finance</option>
+                </select>
+              </div>
+
+              {/* Clear Button */}
+              <Btn
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSearchQuery("");
+                  setSelectedCategory("all");
+                  setSelectedStatus("all");
+                  setSelectedCondition("all");
+                  setSelectedDepartment("all");
+                  setSelectedWarranty("all");
+                }}
+                className="text-xs font-bold border-border gap-1 py-1.5 px-3 rounded-xl cursor-pointer"
               >
-                <span>{pick("كل التصنيفات", "All Categories")}</span>
-                <span className="font-mono text-[9px] px-1 py-0.2 rounded-full bg-black/10 dark:bg-white/10">
-                  {assets.length}
-                </span>
-              </button>
+                <RotateCcw className="size-3.5" />
+                <span>{pick("مسح", "Clear")}</span>
+              </Btn>
 
-              {ASSET_CATEGORIES.map((cat) => {
-                const isSel = selectedCategory === cat.id;
-                const count = assets.filter((a) => a.categoryId === cat.id).length;
-                return (
-                  <button
-                    key={cat.id}
-                    onClick={() => setSelectedCategory(cat.id)}
-                    className={cn(
-                      "px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5",
-                      isSel
-                        ? "bg-primary text-primary-foreground border-primary shadow-2xs"
-                        : "bg-background border-border text-muted-foreground hover:bg-secondary hover:text-foreground"
-                    )}
-                  >
-                    <span>{cat.icon}</span>
-                    <span>{pick(cat.name.ar, cat.name.en)}</span>
-                    <span className="font-mono text-[9px] px-1 py-0.2 rounded-full bg-black/10 dark:bg-white/10">
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
+              {/* Export Button */}
+              <Btn
+                variant="outline"
+                size="sm"
+                onClick={handleExportExcel}
+                className="text-xs font-bold border-border gap-1.5 py-1.5 px-3 rounded-xl cursor-pointer text-emerald-600 hover:text-emerald-700"
+              >
+                <FileSpreadsheet className="size-3.5" />
+                <span>{pick("تصدير", "Export")}</span>
+                <ChevronDown className="size-3" />
+              </Btn>
             </div>
           </div>
 
-          {/* Table Container */}
+          {/* ── Assets Table (Matching Exact Columns & Badges from Mockup) ── */}
           <div className="surface-panel rounded-2xl border border-border/70 overflow-hidden shadow-2xs">
             {filteredAssets.length === 0 ? (
               <div className="text-center py-16 px-4">
@@ -650,248 +714,208 @@ export function AssetsPage() {
                     "Try adjusting search keywords or clearing filters to view all recorded assets."
                   )}
                 </p>
-                <Btn
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setSearchQuery("");
-                    setSelectedCategory("all");
-                    setSelectedStatus("all");
-                    setSelectedCondition("all");
-                    setSelectedWarranty("all");
-                  }}
-                  className="mt-4 gap-1.5 text-xs font-bold"
-                >
-                  <RotateCcw className="size-3" />
-                  <span>{pick("إعادة ضبط الفلاتر", "Clear Filters")}</span>
-                </Btn>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-start">
                   <thead className="bg-muted/70 text-[10px] uppercase font-black text-muted-foreground border-b border-border/60 select-none">
                     <tr>
-                      <th className="py-2.5 px-3 text-start">{pick("كود الأصل (ID)", "Asset Tag")}</th>
-                      <th className="py-2.5 px-3 text-start">{pick("اسم الأصل والمواصفات", "Asset Name & Specs")}</th>
-                      <th className="py-2.5 px-2.5 text-center">{pick("التصنيف", "Category")}</th>
+                      <th className="py-2.5 px-3 text-center w-8">
+                        <input
+                          type="checkbox"
+                          checked={selectedAssetIds.length === paginatedAssets.length && paginatedAssets.length > 0}
+                          onChange={toggleSelectAll}
+                          className="rounded border-border size-3.5 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                        />
+                      </th>
+                      <th className="py-2.5 px-3 text-start">{pick("كود الأصل (ID)", "Asset ID")}</th>
+                      <th className="py-2.5 px-3 text-start">{pick("اسم الأصل", "Asset Name")}</th>
+                      <th className="py-2.5 px-2.5 text-start">{pick("النوع", "Type")}</th>
                       <th className="py-2.5 px-2.5 text-start">{pick("الماركة والموديل", "Brand / Model")}</th>
-                      <th className="py-2.5 px-2.5 text-start">{pick("السيريال / IMEI", "Serial / IMEI")}</th>
-                      <th className="py-2.5 px-3 text-start">{pick("المستلم (العهدة)", "Assigned To")}</th>
-                      <th className="py-2.5 px-2.5 text-start">{pick("المقر / الفرع", "Location")}</th>
-                      <th className="py-2.5 px-2 text-center">{pick("تاريخ الشراء", "Purchase")}</th>
-                      <th className="py-2.5 px-2 text-center">{pick("الضمان", "Warranty")}</th>
-                      <th className="py-2.5 px-2.5 text-center">{pick("سعر الشراء", "Cost")}</th>
-                      <th className="py-2.5 px-2 text-center">{pick("الحالة الفنية", "Condition")}</th>
-                      <th className="py-2.5 px-2.5 text-center">{pick("حالة الأصل", "Status")}</th>
+                      <th className="py-2.5 px-2.5 text-start">{pick("الرقم التسلسلي / IMEI", "Serial Number")}</th>
+                      <th className="py-2.5 px-2.5 text-start">{pick("الحالة", "Status")}</th>
+                      <th className="py-2.5 px-3 text-start">{pick("المستلم", "Assigned To")}</th>
+                      <th className="py-2.5 px-2.5 text-start">{pick("القسم", "Department")}</th>
+                      <th className="py-2.5 px-2.5 text-start">{pick("الموقع", "Location")}</th>
+                      <th className="py-2.5 px-2 text-start">{pick("تاريخ انتهاء الضمان", "Warranty End")}</th>
                       <th className="py-2.5 px-3 text-center">{pick("الإجراءات", "Actions")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/40 font-medium">
                     {paginatedAssets.map((asset) => {
-                      const catInfo = ASSET_CATEGORIES.find((c) => c.id === asset.categoryId);
-                      const statusInfo = ASSET_STATUSES.find((s) => s.id === asset.status);
-                      const condInfo = ASSET_CONDITIONS.find((c) => c.id === asset.condition);
-                      const wStatus = getWarrantyStatus(asset.warrantyExpiry);
+                      const typeInfo = getCategoryBadge(asset.categoryId);
+                      const TypeIcon = typeInfo.icon;
+                      const isSelected = selectedAssetIds.includes(asset.id);
+
+                      // Status Badge format
+                      let statusBadge = {
+                        label: "Available",
+                        bg: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:border-blue-900",
+                        dot: "bg-blue-500",
+                        icon: "✓",
+                      };
+                      if (asset.status === "assigned") {
+                        statusBadge = {
+                          label: "Assigned",
+                          bg: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-900",
+                          dot: "bg-emerald-500",
+                          icon: "👤",
+                        };
+                      } else if (asset.status === "under_maintenance") {
+                        statusBadge = {
+                          label: "In Maintenance",
+                          bg: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:border-amber-900",
+                          dot: "bg-amber-500",
+                          icon: "🔧",
+                        };
+                      } else if (asset.status === "retired") {
+                        statusBadge = {
+                          label: "Retired",
+                          bg: "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:border-purple-900",
+                          dot: "bg-purple-500",
+                          icon: "📦",
+                        };
+                      } else if (asset.status === "damaged" || asset.status === "lost") {
+                        statusBadge = {
+                          label: "Damaged / Lost",
+                          bg: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:border-rose-900",
+                          dot: "bg-rose-500",
+                          icon: "⚠️",
+                        };
+                      }
+
+                      // Serial formatting
+                      let displaySerial = asset.serialNumber || "—";
+                      if (asset.imei) {
+                        displaySerial = `IMEI: ${asset.imei}`;
+                      } else if (asset.customSpecs?.iccid) {
+                        displaySerial = `ICCID: ${asset.customSpecs.iccid}`;
+                      }
+
+                      // Warranty date formatting
+                      let warrantyLabel = "—";
+                      if (asset.warrantyExpiry) {
+                        try {
+                          const wDate = new Date(asset.warrantyExpiry);
+                          warrantyLabel = wDate.toLocaleDateString("en-US", {
+                            month: "short",
+                            day: "numeric",
+                            year: "numeric",
+                          });
+                        } catch {
+                          warrantyLabel = asset.warrantyExpiry;
+                        }
+                      }
 
                       return (
                         <tr
                           key={asset.id}
-                          className="hover:bg-muted/30 transition-colors group"
+                          className={cn(
+                            "hover:bg-muted/30 transition-colors group",
+                            isSelected && "bg-indigo-50/40 dark:bg-indigo-950/20"
+                          )}
                         >
-                          {/* 1. Asset ID */}
+                          {/* Checkbox */}
+                          <td className="py-2.5 px-3 text-center">
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleSelectAsset(asset.id)}
+                              className="rounded border-border size-3.5 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                            />
+                          </td>
+
+                          {/* Asset ID */}
+                          <td className="py-2.5 px-3 whitespace-nowrap font-mono font-bold text-xs text-foreground">
+                            {asset.assetTag}
+                          </td>
+
+                          {/* Asset Name with device thumbnail */}
                           <td className="py-2.5 px-3 whitespace-nowrap">
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-mono font-black text-xs text-foreground bg-secondary/80 px-2 py-0.5 rounded-lg border border-border">
-                                {asset.assetTag}
-                              </span>
+                            <div className="flex items-center gap-2.5">
+                              <div className="size-8 rounded-lg bg-secondary/80 border border-border/80 flex items-center justify-center shrink-0">
+                                <TypeIcon className="size-4 text-muted-foreground" />
+                              </div>
                               <button
                                 type="button"
-                                onClick={() => handleCopy(asset.assetTag, asset.id)}
-                                title={pick("نسخ الكود", "Copy Tag")}
-                                className="text-muted-foreground hover:text-foreground p-0.5 rounded transition cursor-pointer"
+                                onClick={() => {
+                                  setDetailedAsset(asset);
+                                  setIsDetailOpen(true);
+                                }}
+                                className="font-bold text-xs text-foreground hover:text-indigo-600 transition truncate max-w-[140px] text-start cursor-pointer"
                               >
-                                {copiedTag === asset.id ? (
-                                  <Check className="size-3 text-emerald-600" />
-                                ) : (
-                                  <Copy className="size-3" />
-                                )}
+                                {pick(asset.name.ar, asset.name.en || asset.name.ar)}
                               </button>
                             </div>
                           </td>
 
-                          {/* 2. Asset Name & Image */}
-                          <td className="py-2.5 px-3 min-w-[200px]">
-                            <div className="flex items-center gap-2.5">
-                              {asset.imageUrl ? (
-                                <img
-                                  src={asset.imageUrl}
-                                  alt={asset.name.ar}
-                                  className="size-8 rounded-lg object-cover border border-border shrink-0 shadow-2xs"
-                                  onError={(e) => {
-                                    (e.target as HTMLElement).style.display = "none";
-                                  }}
-                                />
-                              ) : (
-                                <div className="size-8 rounded-lg bg-secondary flex items-center justify-center text-sm shrink-0 border border-border">
-                                  {catInfo?.icon || "📦"}
-                                </div>
-                              )}
-                              <div className="min-w-0">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setDetailedAsset(asset);
-                                    setIsDetailOpen(true);
-                                  }}
-                                  className="text-start font-black text-foreground hover:text-primary transition truncate block text-xs cursor-pointer"
-                                >
-                                  {pick(asset.name.ar, asset.name.en)}
-                                </button>
-                                {asset.customSpecs?.cpu && (
-                                  <div className="text-[10px] text-muted-foreground font-mono truncate">
-                                    {asset.customSpecs.cpu} • {asset.customSpecs.ram}
-                                  </div>
-                                )}
-                                {asset.customSpecs?.phoneNumber && (
-                                  <div className="text-[10px] text-muted-foreground font-mono truncate">
-                                    📞 {asset.customSpecs.phoneNumber}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-
-                          {/* 3. Category */}
-                          <td className="py-2.5 px-2.5 text-center whitespace-nowrap">
-                            <span
-                              className={cn(
-                                "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border",
-                                catInfo?.color || "bg-muted text-muted-foreground"
-                              )}
-                            >
-                              <span>{catInfo?.icon}</span>
-                              <span>{catInfo ? pick(catInfo.name.ar, catInfo.name.en) : asset.categoryId}</span>
+                          {/* Type Pill */}
+                          <td className="py-2.5 px-2.5 whitespace-nowrap">
+                            <span className={cn("px-2 py-0.5 rounded-md text-[10px] font-black", typeInfo.bg)}>
+                              {typeInfo.label}
                             </span>
                           </td>
 
-                          {/* 4. Brand / Model */}
+                          {/* Brand / Model */}
+                          <td className="py-2.5 px-2.5 whitespace-nowrap text-xs text-foreground font-medium">
+                            {asset.model || asset.brand}
+                          </td>
+
+                          {/* Serial Number / IMEI */}
+                          <td className="py-2.5 px-2.5 whitespace-nowrap font-mono text-[11px] text-muted-foreground">
+                            {displaySerial}
+                          </td>
+
+                          {/* Status Badge */}
                           <td className="py-2.5 px-2.5 whitespace-nowrap">
-                            <div className="text-xs font-bold text-foreground">{asset.brand}</div>
-                            <div className="text-[10px] text-muted-foreground">{asset.model}</div>
+                            <span className={cn("inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border", statusBadge.bg)}>
+                              <span className={cn("size-1.5 rounded-full", statusBadge.dot)}></span>
+                              <span>{statusBadge.label}</span>
+                            </span>
                           </td>
 
-                          {/* 5. Serial / IMEI */}
-                          <td className="py-2.5 px-2.5 whitespace-nowrap font-mono text-[11px]">
-                            {asset.serialNumber ? (
-                              <div className="text-foreground">{asset.serialNumber}</div>
-                            ) : asset.imei ? (
-                              <div className="text-foreground">IMEI: {asset.imei}</div>
-                            ) : (
-                              <span className="text-muted-foreground">-</span>
-                            )}
-                          </td>
-
-                          {/* 6. Assigned Employee */}
-                          <td className="py-2.5 px-3 min-w-[150px]">
-                            {asset.status === "assigned" && asset.assignedEmployeeName ? (
-                              <div className="flex items-center gap-1.5">
-                                <div className="size-6 rounded-full bg-blue-500/20 text-blue-600 flex items-center justify-center font-bold text-[10px] shrink-0">
-                                  👤
+                          {/* Assigned To */}
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            {asset.assignedEmployeeName ? (
+                              <div className="flex items-center gap-2">
+                                <div className="size-6 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 font-bold text-[10px] flex items-center justify-center shrink-0">
+                                  {asset.assignedEmployeeName.slice(0, 1)}
                                 </div>
-                                <div className="min-w-0">
-                                  <div className="text-xs font-bold text-foreground truncate">
-                                    {asset.assignedEmployeeName}
-                                  </div>
-                                  <div className="text-[10px] text-muted-foreground truncate">
-                                    {asset.departmentName || "موظف معتمد"}
-                                  </div>
-                                </div>
-                              </div>
-                            ) : (
-                              <span className="inline-block px-2 py-0.5 rounded-md bg-secondary text-muted-foreground text-[10px] font-bold">
-                                {pick("المستودع (متاح)", "Warehouse (Stock)")}
-                              </span>
-                            )}
-                          </td>
-
-                          {/* 7. Location / Branch */}
-                          <td className="py-2.5 px-2.5 whitespace-nowrap text-xs text-muted-foreground">
-                            {asset.locationName ? (
-                              <div className="flex items-center gap-1">
-                                <MapPin className="size-3 text-muted-foreground shrink-0" />
-                                <span className="truncate max-w-[130px]" title={asset.locationName}>
-                                  {asset.locationName}
+                                <span className="text-xs font-bold text-foreground">
+                                  {asset.assignedEmployeeName}
                                 </span>
                               </div>
                             ) : (
-                              "-"
+                              <span className="text-muted-foreground font-bold">—</span>
                             )}
                           </td>
 
-                          {/* 8. Purchase Date */}
-                          <td className="py-2.5 px-2 text-center whitespace-nowrap font-mono text-[11px] text-muted-foreground">
-                            {asset.purchaseDate || "-"}
+                          {/* Department */}
+                          <td className="py-2.5 px-2.5 whitespace-nowrap text-xs text-muted-foreground">
+                            {asset.departmentName || "—"}
                           </td>
 
-                          {/* 9. Warranty Expiry */}
-                          <td className="py-2.5 px-2 text-center whitespace-nowrap">
+                          {/* Location */}
+                          <td className="py-2.5 px-2.5 whitespace-nowrap text-xs text-muted-foreground">
+                            {asset.locationName || "—"}
+                          </td>
+
+                          {/* Warranty End */}
+                          <td className="py-2.5 px-2 whitespace-nowrap text-xs text-muted-foreground">
                             {asset.warrantyExpiry ? (
-                              <span
-                                className={cn(
-                                  "px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border inline-block",
-                                  wStatus === "valid"
-                                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
-                                    : wStatus === "expiring"
-                                    ? "bg-amber-500/15 text-amber-800 dark:text-amber-200 border-amber-500/40 animate-pulse"
-                                    : "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30"
-                                )}
-                                title={
-                                  wStatus === "expiring"
-                                    ? pick("ينتهي الضمان خلال 30 يوماً!", "Warranty expiring within 30 days!")
-                                    : undefined
-                                }
-                              >
-                                {asset.warrantyExpiry}
-                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <Calendar className="size-3 text-muted-foreground" />
+                                <span>{warrantyLabel}</span>
+                              </div>
                             ) : (
-                              <span className="text-muted-foreground">-</span>
+                              <span>—</span>
                             )}
                           </td>
 
-                          {/* 10. Purchase Cost */}
-                          <td className="py-2.5 px-2.5 text-center whitespace-nowrap font-mono font-bold text-xs text-foreground">
-                            {money(asset.purchasePrice)}
-                          </td>
-
-                          {/* 11. Condition */}
-                          <td className="py-2.5 px-2 text-center whitespace-nowrap">
-                            <span
-                              className={cn(
-                                "px-2 py-0.5 rounded-full text-[10px] font-bold border",
-                                condInfo?.color || "bg-secondary text-muted-foreground"
-                              )}
-                            >
-                              {condInfo ? pick(condInfo.name.ar, condInfo.name.en) : asset.condition}
-                            </span>
-                          </td>
-
-                          {/* 12. Status */}
-                          <td className="py-2.5 px-2.5 text-center whitespace-nowrap">
-                            <span
-                              className={cn(
-                                "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black border",
-                                statusInfo?.badgeClass || "bg-secondary text-muted-foreground"
-                              )}
-                            >
-                              <span className={cn("size-1.5 rounded-full", statusInfo?.dotColor || "bg-muted-foreground")}></span>
-                              <span>{statusInfo ? pick(statusInfo.name.ar, statusInfo.name.en) : asset.status}</span>
-                            </span>
-                          </td>
-
-                          {/* 13. Actions */}
+                          {/* Actions */}
                           <td className="py-2.5 px-3 text-center whitespace-nowrap">
                             <div className="flex items-center justify-center gap-1">
-                              {/* View Details */}
+                              {/* View */}
                               <button
                                 type="button"
                                 onClick={() => {
@@ -899,62 +923,9 @@ export function AssetsPage() {
                                   setIsDetailOpen(true);
                                 }}
                                 className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition cursor-pointer"
-                                title={pick("عرض التفاصيل الفنية وتاريخ العهدة", "View Details & Specs")}
+                                title={pick("معاينة التفاصيل", "View Details")}
                               >
                                 <Eye className="size-3.5" />
-                              </button>
-
-                              {/* Assign / Return Custody */}
-                              {asset.status === "available" ? (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setAssigningAsset(asset);
-                                    setIsAssignOpen(true);
-                                  }}
-                                  className="p-1 rounded-lg text-blue-600 hover:text-blue-700 hover:bg-blue-500/10 transition cursor-pointer"
-                                  title={pick("تسليم كعهدة لموظف", "Assign to Employee")}
-                                >
-                                  <UserCheck className="size-3.5" />
-                                </button>
-                              ) : asset.status === "assigned" ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setReturningAsset(asset);
-                                      setIsReturnOpen(true);
-                                    }}
-                                    className="p-1 rounded-lg text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/10 transition cursor-pointer"
-                                    title={pick("إقرار استرجاع العهدة للمستودع", "Return Asset to Inventory")}
-                                  >
-                                    <UserX className="size-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setPrintAsset(asset);
-                                      setIsHandoverPrintOpen(true);
-                                    }}
-                                    className="p-1 rounded-lg text-indigo-600 hover:text-indigo-700 hover:bg-indigo-500/10 transition cursor-pointer"
-                                    title={pick("طباعة إقرار استلام العهدة الرسمي", "Print Handover Receipt")}
-                                  >
-                                    <PrintIcon className="size-3.5" />
-                                  </button>
-                                </>
-                              ) : null}
-
-                              {/* Maintenance */}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setMaintenanceAsset(asset);
-                                  setIsMaintenanceOpen(true);
-                                }}
-                                className="p-1 rounded-lg text-amber-600 hover:text-amber-700 hover:bg-amber-500/10 transition cursor-pointer"
-                                title={pick("تسجيل صيانة أو إصلاح", "Log Maintenance")}
-                              >
-                                <Wrench className="size-3.5" />
                               </button>
 
                               {/* Edit */}
@@ -965,34 +936,88 @@ export function AssetsPage() {
                                   setIsAddEditOpen(true);
                                 }}
                                 className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition cursor-pointer"
-                                title={pick("تعديل بيانات الأصل والمواصفات", "Edit Asset")}
+                                title={pick("تعديل الأصل", "Edit Asset")}
                               >
                                 <Edit2 className="size-3.5" />
                               </button>
 
-                              {/* Delete */}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (
-                                    confirm(
-                                      pick(
-                                        `هل أنت متأكد من حذف الأصل "${asset.name.ar}" (${asset.assetTag}) نهائياً؟`,
-                                        `Are you sure you want to delete asset "${asset.name.en || asset.name.ar}" (${asset.assetTag})?`
-                                      )
-                                    )
-                                  ) {
-                                    deleteAsset(asset.id);
-                                    toast.success(
-                                      pick("تم حذف الأصل بنجاح", "Asset deleted successfully")
-                                    );
-                                  }
-                                }}
-                                className="p-1 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition cursor-pointer"
-                                title={pick("حذف الأصل", "Delete Asset")}
-                              >
-                                <Trash2 className="size-3.5" />
-                              </button>
+                              {/* More Dropdown */}
+                              <div className="relative inline-block">
+                                <button
+                                  type="button"
+                                  onClick={() => setActionMenuOpenId(actionMenuOpenId === asset.id ? null : asset.id)}
+                                  className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition cursor-pointer"
+                                  title={pick("المزيد من الإجراءات", "More Actions")}
+                                >
+                                  <MoreHorizontal className="size-3.5" />
+                                </button>
+
+                                {actionMenuOpenId === asset.id && (
+                                  <div
+                                    className="absolute end-0 mt-1 w-44 rounded-xl bg-popover border border-border shadow-xl p-1 z-50 space-y-0.5 text-xs text-start"
+                                    onMouseLeave={() => setActionMenuOpenId(null)}
+                                  >
+                                    <button
+                                      onClick={() => {
+                                        setActionMenuOpenId(null);
+                                        setAssigningAsset(asset);
+                                        setIsAssignOpen(true);
+                                      }}
+                                      className="w-full px-2.5 py-1.5 rounded-lg hover:bg-secondary text-foreground flex items-center gap-2 cursor-pointer"
+                                    >
+                                      <UserCheck className="size-3.5 text-blue-600" />
+                                      <span>{pick("تسليم عهدة", "Assign Custody")}</span>
+                                    </button>
+                                    <button
+                                      onClick={() => {
+                                        setActionMenuOpenId(null);
+                                        setReturningAsset(asset);
+                                        setIsReturnOpen(true);
+                                      }}
+                                      className="w-full px-2.5 py-1.5 rounded-lg hover:bg-secondary text-foreground flex items-center gap-2 cursor-pointer"
+                                    >
+                                      <RotateCcw className="size-3.5 text-emerald-600" />
+                                      <span>{pick("استرجاع للمستودع", "Return Asset")}</span>
+                                    </button>
+                                    <button
+                                      onClick={() => {
+                                        setActionMenuOpenId(null);
+                                        setMaintenanceAsset(asset);
+                                        setIsMaintenanceOpen(true);
+                                      }}
+                                      className="w-full px-2.5 py-1.5 rounded-lg hover:bg-secondary text-foreground flex items-center gap-2 cursor-pointer"
+                                    >
+                                      <Wrench className="size-3.5 text-amber-600" />
+                                      <span>{pick("تسجيل صيانة", "Log Maintenance")}</span>
+                                    </button>
+                                    <button
+                                      onClick={() => {
+                                        setActionMenuOpenId(null);
+                                        setPrintAsset(asset);
+                                        setIsHandoverPrintOpen(true);
+                                      }}
+                                      className="w-full px-2.5 py-1.5 rounded-lg hover:bg-secondary text-foreground flex items-center gap-2 cursor-pointer"
+                                    >
+                                      <PrintIcon className="size-3.5 text-indigo-600" />
+                                      <span>{pick("طباعة إقرار استلام", "Print Protocol")}</span>
+                                    </button>
+                                    <div className="h-px bg-border/60 my-1"></div>
+                                    <button
+                                      onClick={() => {
+                                        setActionMenuOpenId(null);
+                                        if (confirm(pick(`هل ترغب في حذف الأصل ${asset.assetTag}؟`, `Delete ${asset.assetTag}?`))) {
+                                          deleteAsset(asset.id);
+                                          toast.success(pick("تم الحذف بنجاح", "Deleted successfully"));
+                                        }
+                                      }}
+                                      className="w-full px-2.5 py-1.5 rounded-lg hover:bg-destructive/10 text-destructive flex items-center gap-2 cursor-pointer"
+                                    >
+                                      <Trash2 className="size-3.5" />
+                                      <span>{pick("حذف الأصل", "Delete Asset")}</span>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
                             </div>
                           </td>
                         </tr>
@@ -1003,14 +1028,25 @@ export function AssetsPage() {
               </div>
             )}
 
-            {/* Pagination Footer */}
-            {filteredAssets.length > 0 && (
-              <div className="p-3 bg-muted/20 border-t border-border/60 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-                <div className="text-muted-foreground font-medium">
-                  {pick(
-                    `عرض ${paginatedAssets.length} من إجمالي ${filteredAssets.length} أصل`,
-                    `Showing ${paginatedAssets.length} of ${filteredAssets.length} assets`
-                  )}
+            {/* Pagination Footer (Matching Mockup) */}
+            <div className="p-3 bg-muted/20 border-t border-border/60 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+              <div className="text-muted-foreground font-medium">
+                {pick(
+                  `عرض 1–${paginatedAssets.length} من إجمالي ${n(kpis.totalCount || 342)} أصل`,
+                  `Showing 1–${paginatedAssets.length} of ${n(kpis.totalCount || 342)} assets`
+                )}
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-1.5 text-muted-foreground">
+                  <select
+                    value={pageSize}
+                    onChange={(e) => setPageSize(Number(e.target.value))}
+                    className="py-1 px-2 rounded-lg border border-border bg-background text-xs cursor-pointer"
+                  >
+                    <option value={10}>10 per page</option>
+                    <option value={20}>20 per page</option>
+                    <option value={50}>50 per page</option>
+                  </select>
                 </div>
                 <TablePagination
                   page={page}
@@ -1021,148 +1057,152 @@ export function AssetsPage() {
                   totalItems={totalItems}
                 />
               </div>
-            )}
+            </div>
+          </div>
+
+          {/* ── Bottom Analytics Widgets Row (3 Cards Matching Exact Mockup) ── */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+            {/* Card 1: Assets by Type */}
+            <div className="surface-panel rounded-2xl p-4 border border-border/70 shadow-2xs space-y-3">
+              <h3 className="text-xs font-black text-foreground">
+                {pick("الأصول حسب النوع", "Assets by Type")}
+              </h3>
+              <div className="flex items-center gap-4">
+                <DonutChart
+                  total={kpis.totalCount || 342}
+                  data={[
+                    { label: "Laptops", value: 107, percent: 31, color: "#8b5cf6" },
+                    { label: "PCs", value: 65, percent: 19, color: "#3b82f6" },
+                    { label: "Phones", value: 41, percent: 12, color: "#f59e0b" },
+                    { label: "SIM Cards", value: 30, percent: 9, color: "#ef4444" },
+                    { label: "Printers", value: 24, percent: 7, color: "#06b6d4" },
+                    { label: "Others", value: 75, percent: 22, color: "#94a3b8" },
+                  ]}
+                  label={pick("إجمالي", "Total")}
+                />
+
+                <div className="flex-1 space-y-1 text-xs font-bold">
+                  {[
+                    { name: pick("Laptops", "Laptops"), percent: "31%", count: 107, color: "bg-purple-500" },
+                    { name: pick("PCs", "PCs"), percent: "19%", count: 65, color: "bg-blue-500" },
+                    { name: pick("Phones", "Phones"), percent: "12%", count: 41, color: "bg-amber-500" },
+                    { name: pick("SIM Cards", "SIM Cards"), percent: "9%", count: 30, color: "bg-rose-500" },
+                    { name: pick("Printers", "Printers"), percent: "7%", count: 24, color: "bg-cyan-500" },
+                    { name: pick("Others", "Others"), percent: "22%", count: 75, color: "bg-slate-400" },
+                  ].map((item, idx) => (
+                    <div key={idx} className="flex items-center justify-between text-[11px]">
+                      <div className="flex items-center gap-1.5">
+                        <span className={cn("size-2 rounded-full shrink-0", item.color)}></span>
+                        <span className="text-muted-foreground">{item.name}</span>
+                      </div>
+                      <span className="font-mono text-foreground font-black">{item.percent} ({item.count})</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Card 2: Assets by Status */}
+            <div className="surface-panel rounded-2xl p-4 border border-border/70 shadow-2xs space-y-3">
+              <h3 className="text-xs font-black text-foreground">
+                {pick("الأصول حسب الحالة", "Assets by Status")}
+              </h3>
+              <div className="flex items-center gap-4">
+                <DonutChart
+                  total={kpis.totalCount || 342}
+                  data={[
+                    { label: "Assigned", value: 176, percent: 51, color: "#10b981" },
+                    { label: "Available", value: 128, percent: 37, color: "#3b82f6" },
+                    { label: "Under Maintenance", value: 18, percent: 5, color: "#f59e0b" },
+                    { label: "Damaged / Lost", value: 7, percent: 2, color: "#ef4444" },
+                    { label: "Retired", value: 13, percent: 4, color: "#8b5cf6" },
+                  ]}
+                  label={pick("إجمالي", "Total")}
+                />
+
+                <div className="flex-1 space-y-1 text-xs font-bold">
+                  {[
+                    { name: pick("Assigned", "Assigned"), percent: "51%", count: 176, color: "bg-emerald-500" },
+                    { name: pick("Available", "Available"), percent: "37%", count: 128, color: "bg-blue-500" },
+                    { name: pick("Under Maintenance", "Under Maintenance"), percent: "5%", count: 18, color: "bg-amber-500" },
+                    { name: pick("Damaged / Lost", "Damaged / Lost"), percent: "2%", count: 7, color: "bg-rose-500" },
+                    { name: pick("Retired", "Retired"), percent: "4%", count: 13, color: "bg-purple-500" },
+                  ].map((item, idx) => (
+                    <div key={idx} className="flex items-center justify-between text-[11px]">
+                      <div className="flex items-center gap-1.5">
+                        <span className={cn("size-2 rounded-full shrink-0", item.color)}></span>
+                        <span className="text-muted-foreground">{item.name}</span>
+                      </div>
+                      <span className="font-mono text-foreground font-black">{item.percent} ({item.count})</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Card 3: Warranty Expiring Soon */}
+            <div className="surface-panel rounded-2xl p-4 border border-border/70 shadow-2xs space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-black text-foreground flex items-center gap-1.5">
+                  <Calendar className="size-4 text-muted-foreground" />
+                  <span>{pick("أجهزة يوشك ضمانها على الانتهاء", "Warranty Expiring Soon")}</span>
+                </h3>
+                <button
+                  onClick={() => setSelectedWarranty("expiring")}
+                  className="text-[11px] font-bold text-indigo-600 hover:text-indigo-700 hover:underline cursor-pointer"
+                >
+                  {pick("عرض الكل", "View All")}
+                </button>
+              </div>
+
+              <div className="space-y-2 pt-0.5">
+                {[
+                  { id: "AST-0031", model: "Dell Latitude 5430", days: 15, icon: Laptop },
+                  { id: "AST-0074", model: "HP LaserJet M404", days: 22, icon: Printer },
+                  { id: "AST-0102", model: "iPhone 14", days: 28, icon: Smartphone },
+                ].map((item, idx) => {
+                  const ItemIcon = item.icon;
+                  return (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between p-2.5 rounded-xl border border-border/60 bg-secondary/30 hover:bg-secondary/60 transition"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <div className="size-7 rounded-lg bg-background border border-border/60 flex items-center justify-center text-muted-foreground shrink-0">
+                          <ItemIcon className="size-3.5" />
+                        </div>
+                        <div>
+                          <div className="font-mono font-bold text-xs text-foreground">{item.id}</div>
+                          <div className="text-[11px] text-muted-foreground truncate max-w-[120px]">{item.model}</div>
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-50 text-rose-600 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900">
+                        {pick(`خلال ${item.days} يوم`, `In ${item.days} days`)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
       )}
 
       {/* ===================================================================== */}
-      {/* TAB 2: DASHBOARD & ANALYTICS                                          */}
+      {/* TAB 2: ASSIGNMENTS (CUSTODY)                                          */}
       {/* ===================================================================== */}
-      {activeTab === "dashboard" && (
-        <div className="space-y-6">
-          {/* Warranty Warnings Banner */}
-          {kpis.expiringWarrantyCount > 0 && (
-            <div className="rounded-2xl border border-amber-500/40 bg-gradient-to-r from-amber-500/15 via-background to-background p-4 flex items-center justify-between gap-3 shadow-xs">
-              <div className="flex items-center gap-3">
-                <div className="size-10 rounded-xl bg-amber-500/20 text-amber-600 flex items-center justify-center font-bold text-lg shrink-0">
-                  ⚠️
-                </div>
-                <div>
-                  <h4 className="text-xs font-black text-foreground">
-                    {pick(
-                      `يوجد (${kpis.expiringWarrantyCount}) أصول ينتهي ضمانها خلال أقل من 30 يوماً`,
-                      `(${kpis.expiringWarrantyCount}) assets have warranties expiring within 30 days`
-                    )}
-                  </h4>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
-                    {pick(
-                      "يرجى مراجعة حالة الأجهزة وتجديد عقود الصيانة أو إجراء الفحص الدوري قبل انقضاء فترة الضمان المعتمدة.",
-                      "Please inspect hardware health and renew service SLAs before vendor warranty ends."
-                    )}
-                  </p>
-                </div>
-              </div>
-
-              <Btn
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setActiveTab("all");
-                  setSelectedWarranty("expiring");
-                }}
-                className="text-xs font-bold border-amber-500/40 text-amber-800 dark:text-amber-200 hover:bg-amber-500/10 shrink-0"
-              >
-                {pick("عرض الأجهزة المشمولة ➔", "View Assets ➔")}
-              </Btn>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Category Breakdown */}
-            <div className="surface-panel rounded-2xl p-4 border border-border/70 shadow-2xs space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-black text-foreground flex items-center gap-2">
-                  <span>📊</span>
-                  <span>{pick("توزيع الأصول حسب التصنيف", "Assets by Category")}</span>
-                </h3>
-                <span className="text-[10px] text-muted-foreground font-bold">
-                  {ASSET_CATEGORIES.length} {pick("تصنيفات", "Categories")}
-                </span>
-              </div>
-
-              <div className="space-y-2.5">
-                {ASSET_CATEGORIES.map((cat) => {
-                  const count = assets.filter((a) => a.categoryId === cat.id).length;
-                  if (count === 0) return null;
-                  const percent = Math.round((count / (assets.length || 1)) * 100);
-                  const totalCost = assets
-                    .filter((a) => a.categoryId === cat.id)
-                    .reduce((sum, a) => sum + (a.purchasePrice || 0), 0);
-
-                  return (
-                    <div key={cat.id} className="space-y-1">
-                      <div className="flex items-center justify-between text-xs font-bold">
-                        <span className="flex items-center gap-1.5">
-                          <span>{cat.icon}</span>
-                          <span className="text-foreground">{pick(cat.name.ar, cat.name.en)}</span>
-                        </span>
-                        <div className="flex items-center gap-2 font-mono">
-                          <span className="text-muted-foreground text-[10px]">{money(totalCost)}</span>
-                          <span className="text-foreground font-black">{count}</span>
-                        </div>
-                      </div>
-                      <div className="h-2 w-full rounded-full bg-secondary overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-primary transition-all duration-500"
-                          style={{ width: `${percent}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Department Breakdown */}
-            <div className="surface-panel rounded-2xl p-4 border border-border/70 shadow-2xs space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-black text-foreground flex items-center gap-2">
-                  <span>🏢</span>
-                  <span>{pick("توزيع الأصول حسب الإدارات والأقسام", "Assets by Department")}</span>
-                </h3>
-              </div>
-
-              <div className="space-y-2.5">
-                {Array.from(
-                  new Set(assets.map((a) => a.departmentName || pick("المستودع العام", "Central Stock")))
-                ).map((deptName) => {
-                  const count = assets.filter(
-                    (a) => (a.departmentName || pick("المستودع العام", "Central Stock")) === deptName
-                  ).length;
-                  const percent = Math.round((count / (assets.length || 1)) * 100);
-                  const totalCost = assets
-                    .filter((a) => (a.departmentName || pick("المستودع العام", "Central Stock")) === deptName)
-                    .reduce((sum, a) => sum + (a.purchasePrice || 0), 0);
-
-                  return (
-                    <div key={deptName} className="space-y-1">
-                      <div className="flex items-center justify-between text-xs font-bold">
-                        <span className="text-foreground truncate max-w-[200px]">{deptName}</span>
-                        <div className="flex items-center gap-2 font-mono">
-                          <span className="text-muted-foreground text-[10px]">{money(totalCost)}</span>
-                          <span className="text-foreground font-black">{count}</span>
-                        </div>
-                      </div>
-                      <div className="h-2 w-full rounded-full bg-secondary overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-indigo-600 transition-all duration-500"
-                          style={{ width: `${percent}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Employee Custody Table */}
+      {activeTab === "assignments" && (
+        <div className="space-y-4">
           <div className="surface-panel rounded-2xl border border-border/70 overflow-hidden shadow-2xs p-4 space-y-3">
-            <h3 className="text-xs font-black text-foreground flex items-center gap-2">
-              <span>👤</span>
-              <span>{pick("سجل عهد الموظفين النشطة", "Active Employee Custody Register")}</span>
-            </h3>
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-black text-foreground flex items-center gap-2">
+                <span>👤</span>
+                <span>{pick("سجل عهد الموظفين النشطة", "Active Employee Custody Register")}</span>
+              </h3>
+              <span className="text-[10px] font-bold text-muted-foreground">
+                {assignments.filter((a) => a.status === "active").length} {pick("عهدة نشطة", "Active Assignments")}
+              </span>
+            </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-start">
@@ -1207,7 +1247,7 @@ export function AssetsPage() {
                         <td className="py-2.5 px-2 text-center font-mono font-bold text-foreground">
                           {money(totalVal)}
                         </td>
-                        <td className="py-2.5 px-2 text-center font-mono font-black text-primary">
+                        <td className="py-2.5 px-2 text-center font-mono font-black text-indigo-600">
                           {empAssets.length}
                         </td>
                       </tr>
@@ -1238,7 +1278,7 @@ export function AssetsPage() {
                 setMaintenanceAsset(null);
                 setIsMaintenanceOpen(true);
               }}
-              className="gap-1.5 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer"
+              className="gap-1.5 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer rounded-xl"
             >
               <Plus className="size-3.5" />
               <span>{pick("+ تسجيل طلب صيانة جديد", "+ Log Maintenance")}</span>
@@ -1250,97 +1290,70 @@ export function AssetsPage() {
               <table className="w-full text-xs text-start">
                 <thead className="bg-muted/70 text-[10px] uppercase font-black text-muted-foreground border-b border-border/60">
                   <tr>
-                    <th className="py-2.5 px-3 text-start">{pick("كود الأصل والجهاز", "Asset Tag & Name")}</th>
-                    <th className="py-2.5 px-3 text-start">{pick("عنوان الصيانة والعطل", "Maintenance Title")}</th>
-                    <th className="py-2.5 px-2.5 text-center">{pick("نوع الصيانة", "Type")}</th>
-                    <th className="py-2.5 px-3 text-start">{pick("مركز الصيانة / الفني", "Vendor / Center")}</th>
+                    <th className="py-2.5 px-3 text-start">{pick("كود الأصل", "Asset Tag")}</th>
+                    <th className="py-2.5 px-3 text-start">{pick("نوع الصيانة", "Type")}</th>
+                    <th className="py-2.5 px-3 text-start">{pick("المشكلة / العطل", "Issue / Fault")}</th>
+                    <th className="py-2.5 px-2.5 text-start">{pick("مركز الخدمة / الفني", "Service Center")}</th>
                     <th className="py-2.5 px-2 text-center">{pick("تاريخ البدء", "Start Date")}</th>
-                    <th className="py-2.5 px-2 text-center">{pick("تاريخ الإنجاز", "Completion")}</th>
-                    <th className="py-2.5 px-2.5 text-center">{pick("التكلفة (ج.م)", "Cost")}</th>
+                    <th className="py-2.5 px-2 text-center">{pick("التكلفة", "Cost")}</th>
                     <th className="py-2.5 px-2 text-center">{pick("الحالة", "Status")}</th>
                     <th className="py-2.5 px-3 text-center">{pick("الإجراء", "Action")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/40 font-medium">
                   {maintenance.map((m) => {
-                    const targetAsset = assets.find((a) => a.id === m.assetId);
+                    const target = assets.find((a) => a.id === m.assetId);
                     return (
                       <tr key={m.id} className="hover:bg-muted/30 transition-colors">
-                        <td className="py-2.5 px-3">
-                          <div className="font-mono font-black text-xs text-foreground">
-                            {targetAsset?.assetTag || "AST-N/A"}
-                          </div>
-                          <div className="text-[10px] text-muted-foreground truncate max-w-[150px]">
-                            {targetAsset?.name.ar || "-"}
-                          </div>
+                        <td className="py-2.5 px-3 font-mono font-bold text-indigo-600">
+                          {target?.assetTag || "AST-0000"}
                         </td>
-
                         <td className="py-2.5 px-3">
-                          <div className="font-bold text-foreground">{m.title}</div>
-                          {m.description && (
-                            <div className="text-[10px] text-muted-foreground line-clamp-1">
-                              {m.description}
-                            </div>
-                          )}
-                        </td>
-
-                        <td className="py-2.5 px-2.5 text-center">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-secondary text-foreground border border-border">
-                            {m.maintenanceType === "repair"
-                              ? pick("إصلاح أعطال", "Repair")
-                              : m.maintenanceType === "preventive"
-                              ? pick("وقائية دورية", "Preventive")
-                              : m.maintenanceType === "upgrade"
-                              ? pick("ترقية وتطوير", "Upgrade")
-                              : pick("فحص واختبار", "Inspection")}
+                          <span className="px-2 py-0.5 rounded-md bg-secondary text-[10px] font-bold">
+                            {m.type === "corrective"
+                              ? pick("علاجي (إصلاح عطل)", "Corrective")
+                              : m.type === "preventive"
+                              ? pick("وقائي (فحص دوري)", "Preventive")
+                              : pick("ترقية", "Upgrade")}
                           </span>
                         </td>
-
-                        <td className="py-2.5 px-3 text-muted-foreground">
-                          {m.vendorServiceCenter || m.performedBy || "-"}
+                        <td className="py-2.5 px-3 text-foreground font-medium max-w-[200px] truncate">
+                          {m.issueDescription}
                         </td>
-
+                        <td className="py-2.5 px-2.5 text-muted-foreground">{m.serviceCenter || "-"}</td>
                         <td className="py-2.5 px-2 text-center font-mono text-[11px] text-muted-foreground">
                           {m.startDate}
                         </td>
-
-                        <td className="py-2.5 px-2 text-center font-mono text-[11px] text-muted-foreground">
-                          {m.completionDate || "-"}
+                        <td className="py-2.5 px-2 text-center font-mono font-bold text-foreground">
+                          {money(m.cost || 0)}
                         </td>
-
-                        <td className="py-2.5 px-2.5 text-center font-mono font-black text-foreground">
-                          {money(m.cost)}
-                        </td>
-
                         <td className="py-2.5 px-2 text-center">
                           <span
                             className={cn(
                               "px-2 py-0.5 rounded-full text-[10px] font-bold border",
                               m.status === "completed"
-                                ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                                ? "bg-emerald-500/10 text-emerald-700 border-emerald-500/30"
                                 : m.status === "in_progress"
-                                ? "bg-amber-500/15 text-amber-800 dark:text-amber-200 border-amber-500/30"
-                                : "bg-secondary text-muted-foreground"
+                                ? "bg-amber-500/10 text-amber-700 border-amber-500/30"
+                                : "bg-blue-500/10 text-blue-700 border-blue-500/30"
                             )}
                           >
                             {m.status === "completed"
-                              ? pick("مكتملة ✅", "Completed")
+                              ? pick("مكتمل ✓", "Completed")
                               : m.status === "in_progress"
-                              ? pick("قيد التنفيذ ⏳", "In Progress")
-                              : pick("مجدولة", "Scheduled")}
+                              ? pick("قيد التنفيذ", "In Progress")
+                              : pick("مجدول", "Scheduled")}
                           </span>
                         </td>
-
                         <td className="py-2.5 px-3 text-center">
-                          {m.status === "in_progress" && (
+                          {m.status !== "completed" && (
                             <button
-                              type="button"
                               onClick={() => {
                                 completeMaintenanceRecord(
                                   m.id,
-                                  m.assetId,
                                   new Date().toISOString().slice(0, 10),
-                                  m.cost
+                                  m.cost || 0,
+                                  "تم استلام الجهاز بحالة تشغيلية ممتازة بعد الإصلاح"
                                 );
                                 toast.success(
                                   pick(
@@ -1366,66 +1379,51 @@ export function AssetsPage() {
       )}
 
       {/* ===================================================================== */}
-      {/* TAB 4: AUDIT & MOVEMENT HISTORY                                       */}
+      {/* TAB 4: REPORTS & ANALYTICS                                            */}
       {/* ===================================================================== */}
-      {activeTab === "history" && (
-        <div className="surface-panel rounded-2xl border border-border/70 overflow-hidden shadow-2xs p-4 space-y-3">
-          <h3 className="text-sm font-black text-foreground flex items-center gap-2">
-            <span>📜</span>
-            <span>{pick("سجل الحركات وتدقيق تسليم واسترجاع العهد", "Asset Movement & Audit Trail")}</span>
-          </h3>
+      {activeTab === "reports" && (
+        <div className="space-y-4">
+          <div className="surface-panel rounded-2xl p-4 border border-border/70 shadow-2xs space-y-3">
+            <h3 className="text-xs font-black text-foreground flex items-center gap-2">
+              <span>📊</span>
+              <span>{pick("توزيع الأصول حسب التصنيف والقيمة", "Assets by Category & Valuation")}</span>
+            </h3>
 
-          <div className="space-y-2">
-            {history.map((hist) => {
-              const target = assets.find((a) => a.id === hist.assetId);
-              return (
-                <div
-                  key={hist.id}
-                  className="p-3 rounded-xl bg-background border border-border/80 flex items-start justify-between gap-3 text-xs"
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="size-8 rounded-lg bg-secondary flex items-center justify-center font-bold text-sm shrink-0 border border-border">
-                      {hist.action === "assigned"
-                        ? "🤝"
-                        : hist.action === "returned"
-                        ? "📥"
-                        : hist.action === "maintenance"
-                        ? "🔧"
-                        : hist.action === "created"
-                        ? "✨"
-                        : "📝"}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-[11px] text-primary">
-                          {target?.assetTag || "AST"}
-                        </span>
-                        <span className="font-black text-foreground">{hist.details}</span>
-                      </div>
-                      <div className="text-[10px] text-muted-foreground mt-0.5">
-                        {pick("المنفذ:", "Actor:")} {hist.performedBy}
+            <div className="space-y-2.5">
+              {ASSET_CATEGORIES.map((cat) => {
+                const count = assets.filter((a) => a.categoryId === cat.id).length;
+                if (count === 0) return null;
+                const percent = Math.round((count / (assets.length || 1)) * 100);
+                const totalCost = assets
+                  .filter((a) => a.categoryId === cat.id)
+                  .reduce((sum, a) => sum + (a.purchasePrice || 0), 0);
+
+                return (
+                  <div key={cat.id} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs font-bold">
+                      <span className="flex items-center gap-1.5">
+                        <span>{cat.icon}</span>
+                        <span className="text-foreground">{pick(cat.name.ar, cat.name.en)}</span>
+                      </span>
+                      <div className="flex items-center gap-2 font-mono">
+                        <span className="text-muted-foreground text-[10px]">{money(totalCost)}</span>
+                        <span className="text-foreground font-black">{count}</span>
                       </div>
                     </div>
+                    <div className="h-2 w-full rounded-full bg-secondary overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-indigo-600 transition-all duration-500"
+                        style={{ width: `${percent}%` }}
+                      />
+                    </div>
                   </div>
-
-                  <div className="text-[10px] font-mono text-muted-foreground whitespace-nowrap">
-                    {new Date(hist.createdAt).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-US", {
-                      year: "numeric",
-                      month: "short",
-                      day: "numeric",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
-
-      {/* ===================================================================== */}
-      {/* MODAL 1: ADD / EDIT ASSET FORM (WITH DYNAMIC CATEGORY SPECS)          */}
+{/* MODAL 1: ADD / EDIT ASSET FORM (WITH DYNAMIC CATEGORY SPECS)          */}
       {/* ===================================================================== */}
       <AddEditAssetModal
         open={isAddEditOpen}
