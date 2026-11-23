@@ -33,7 +33,7 @@ pos-offline/
 ├── screenshots/                  # لقطات وتصاميم الشاشات المعتمدة (UI/UX)
 ├── POS_OFFLINE_ONLINE_ARCHITECTURE_PLAN.md # المخطط المعماري الكامل
 ├── BRANCHES_SETUP_AND_TOOLS_GUIDE.md       # دليل التجهيز الميداني وقائمة العتاد
-└── preview.html                  # صفحة المعاينة التفاعلية للشاشات
+└── index.html                    # نظام نقطة البيع المعتمد للكاشير (Offline POS Terminal)
 ```
 
 ---

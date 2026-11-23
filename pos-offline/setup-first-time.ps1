@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # سكريبت الإعداد والتهيئة لأول مرة — نقطة بيع سلسلة حلويات وزير الحلو
 # First-Time Setup & Prerequisites Auto-Installer for Wazeer El-Helw Offline POS
 # ==============================================================================
@@ -130,7 +130,7 @@ Write-Host ""
 Write-Host "📦 [3/5] فحص ملفات تشغيل النظام المستقل (Standalone Offline POS)..." -ForegroundColor Yellow
 
 $requiredOfflineFiles = @(
-    "preview.html",
+    "index.html",
     "wazeer-brand-pos.ico",
     "real-products.json",
     "START-POS-OFFLINE.bat"
