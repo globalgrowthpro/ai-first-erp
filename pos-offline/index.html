@@ -5405,6 +5405,100 @@
       }
     ];
 
+
+    // Toast Notification System
+    function showToast(message, type = "info") {
+      let toastContainer = document.getElementById("wazeer-pos-toast-container");
+      if (!toastContainer) {
+        toastContainer = document.createElement("div");
+        toastContainer.id = "wazeer-pos-toast-container";
+        toastContainer.className = "fixed bottom-5 end-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none";
+        document.body.appendChild(toastContainer);
+      }
+      const toast = document.createElement("div");
+      const bg = type === "success" 
+        ? "bg-emerald-600 text-white" 
+        : type === "warning" 
+        ? "bg-amber-600 text-white" 
+        : type === "error" 
+        ? "bg-rose-600 text-white" 
+        : "bg-slate-800 text-white";
+      toast.className = `${bg} px-4 py-2.5 rounded-xl shadow-xl text-xs font-bold transition-all duration-300 transform translate-y-2 opacity-0 pointer-events-auto flex items-center gap-2`;
+      toast.textContent = message;
+      toastContainer.appendChild(toast);
+      requestAnimationFrame(() => {
+        toast.classList.remove("translate-y-2", "opacity-0");
+      });
+      setTimeout(() => {
+        toast.classList.add("translate-y-2", "opacity-0");
+        setTimeout(() => toast.remove(), 300);
+      }, 3500);
+    }
+
+    // Orders Persistence (LocalStorage)
+    function loadPersistedOrders() {
+      try {
+        const raw = localStorage.getItem("wazeer_pos_offline_orders");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            MY_ORDERS = parsed;
+          }
+        }
+      } catch (err) {
+        console.warn("Failed to load persisted orders:", err);
+      }
+    }
+
+    function saveOrdersToStorage() {
+      try {
+        localStorage.setItem("wazeer_pos_offline_orders", JSON.stringify(MY_ORDERS));
+      } catch (err) {
+        console.warn("Failed to persist orders:", err);
+      }
+    }
+
+    // Auto-Sync Pending Offline Orders to Supabase
+    async function syncPendingOrdersToDatabase(silent = false) {
+      if (!isOnline && typeof navigator !== "undefined" && !navigator.onLine) return;
+      try {
+        const unsynced = MY_ORDERS.filter(o => !o.isSynced);
+        if (unsynced.length === 0) return;
+
+        for (const order of unsynced) {
+          const payload = {
+            order_number: order.id,
+            branch_name: currentBranchName,
+            customer_name: "Walk-in Customer",
+            subtotal: order.subtotal,
+            discount_amount: 0,
+            vat_amount: 0,
+            total: order.total,
+            payment_method: order.payMethod,
+            cashier_name: order.cashier,
+            created_at: new Date().toISOString()
+          };
+          const res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_orders`, {
+            method: "POST",
+            headers: {
+              "apikey": SUPABASE_CONFIG.anonKey,
+              "Authorization": `Bearer ${SUPABASE_CONFIG.anonKey}`,
+              "Content-Type": "application/json",
+              "Prefer": "return=representation"
+            },
+            body: JSON.stringify(payload)
+          });
+          if (res.ok) {
+            order.isSynced = true;
+          }
+        }
+        saveOrdersToStorage();
+        if (typeof populateSyncTable === "function") populateSyncTable();
+      } catch (err) {
+        console.warn("Sync to database notice:", err);
+      }
+    }
+
     // Initialize UI on load
     document.addEventListener("DOMContentLoaded", () => {
       initTheme();
