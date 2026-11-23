@@ -947,6 +947,7 @@ export function PosPage() {
             next[s.cashier_id] = {
               shiftNumber: s.shift_number,
               openedAt: new Date(s.opened_at).toLocaleTimeString("en-US", {
+                timeZone: "Africa/Cairo",
                 hour: "2-digit",
                 minute: "2-digit",
               }),
@@ -1053,6 +1054,7 @@ export function PosPage() {
       const activeCashierDisplayName = pick(activeCashier.name.ar, activeCashier.name.en);
       const branchDisplayName = pick(selectedBranch.ar, selectedBranch.en);
       const nowTimeStr = new Date().toLocaleTimeString("ar-EG", {
+        timeZone: "Africa/Cairo",
         hour: "2-digit",
         minute: "2-digit",
       });
@@ -1249,6 +1251,7 @@ export function PosPage() {
       : selectedBranch.id.slice(0, 4).toUpperCase();
     const newShiftNumber = `SHIFT-${branchPrefix}-${activeCashier.code}-${Date.now().toString(36).slice(-4).toUpperCase()}`;
     const newOpenedAt = new Date().toLocaleTimeString("ar-EG", {
+      timeZone: "Africa/Cairo",
       hour: "2-digit",
       minute: "2-digit",
     });
@@ -1923,6 +1926,7 @@ export function PosPage() {
       id: `HELD-${Date.now()}`,
       orderNumber: `#POS-${Date.now().toString().slice(-4)}`,
       timestamp: new Date().toLocaleTimeString("en-US", {
+        timeZone: "Africa/Cairo",
         hour: "2-digit",
         minute: "2-digit",
       }),

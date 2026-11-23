@@ -124,17 +124,29 @@ export function formatOrderDateTimeEnglish(rawDate?: string | Date | number): st
         .replace(/ص/g, "AM");
     }
 
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    let hours = d.getHours();
-    const minutes = String(d.getMinutes()).padStart(2, "0");
-    const ampm = hours >= 12 ? "PM" : "AM";
-    hours = hours % 12;
-    hours = hours ? hours : 12;
-    const strHours = String(hours).padStart(2, "0");
+    // Strictly format according to Africa/Cairo timezone (Egypt Local Time)
+    const formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Africa/Cairo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    });
 
-    return `${year}/${month}/${day}, ${strHours}:${minutes} ${ampm}`;
+    const parts = formatter.formatToParts(d);
+    let year = "", month = "", day = "", hour = "", minute = "", dayPeriod = "";
+    for (const part of parts) {
+      if (part.type === "year") year = part.value;
+      if (part.type === "month") month = part.value;
+      if (part.type === "day") day = part.value;
+      if (part.type === "hour") hour = part.value;
+      if (part.type === "minute") minute = part.value;
+      if (part.type === "dayPeriod") dayPeriod = part.value.toUpperCase();
+    }
+
+    return `${year}/${month}/${day}, ${hour}:${minute} ${dayPeriod}`;
   } catch {
     return String(rawDate || "");
   }

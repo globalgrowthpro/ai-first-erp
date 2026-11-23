@@ -371,6 +371,10 @@ function AdminPosOrdersInner() {
       }
 
       return true;
+    }).sort((a, b) => {
+      const timeA = new Date(a.createdAt || a.formattedDate || 0).getTime();
+      const timeB = new Date(b.createdAt || b.formattedDate || 0).getTime();
+      return timeB - timeA;
     });
   }, [
     orders,
