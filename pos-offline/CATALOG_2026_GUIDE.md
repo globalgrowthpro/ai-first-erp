@@ -237,7 +237,7 @@
 
 ## ⚙️ 3. كيفية تطبيق التحديثات على الأجهزة والفروع
 1. **في نقاط البيع الحالية (POS Offline):**
-   - تم تحديث ملف [`real-products.json`](file:///e:/Ahmad%20Faizan%20UI-UX/ai-first-erp/pos-offline/real-products.json) وملف [`seed-offline-data.ts`](file:///e:/Ahmad%20Faizan%20UI-UX/ai-first-erp/pos-offline/db/seed-offline-data.ts) وملف العرض [`preview.html`](file:///e:/Ahmad%20Faizan%20UI-UX/ai-first-erp/pos-offline/preview.html).
+   - تم تحديث ملف [`real-products.json`](file:///e:/Ahmad%20Faizan%20UI-UX/ai-first-erp/pos-offline/real-products.json) وملف [`seed-offline-data.ts`](file:///e:/Ahmad%20Faizan%20UI-UX/ai-first-erp/pos-offline/db/seed-offline-data.ts) وملف النظام المعتمد [`index.html`](file:///e:/Ahmad%20Faizan%20UI-UX/ai-first-erp/pos-offline/index.html).
    - بمجرد فتح نقطة البيع أو الضغط على «إعادة تهيئة الكتالوج»، تظهر الأصناف والأسعار الجديدة فوراً.
 2. **في قاعدة البيانات المركزية (Supabase / ERP Cloud):**
    - يتوفر ملف المزامنة البرمجية [`wazeer_2026_products_seed.sql`](file:///e:/Ahmad%20Faizan%20UI-UX/ai-first-erp/pos-offline/data/wazeer_2026_products_seed.sql) لتطبيق التحديث في ثوانٍ.
