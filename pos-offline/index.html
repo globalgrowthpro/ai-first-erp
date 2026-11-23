@@ -58,6 +58,59 @@
     }
   </script>
   <style>
+    /* ========================================================================= */
+    /* DARK MODE STYLING                                                         */
+    /* ========================================================================= */
+    html.dark {
+      color-scheme: dark;
+    }
+    html.dark body {
+      background-color: #0b1120 !important;
+      color: #f1f5f9 !important;
+    }
+    html.dark * {
+      border-color: #334155;
+    }
+    html.dark header {
+      background-color: #0f172a !important;
+      border-color: #1e293b !important;
+    }
+    html.dark .bg-white {
+      background-color: #1e293b !important;
+      color: #f1f5f9 !important;
+    }
+    html.dark .bg-slate-50, html.dark .bg-slate-100 {
+      background-color: #0f172a !important;
+      color: #e2e8f0 !important;
+    }
+    html.dark .border-slate-200, html.dark .border-slate-100 {
+      border-color: #334155 !important;
+    }
+    html.dark .text-slate-900, html.dark .text-slate-800, html.dark .text-slate-700 {
+      color: #f8fafc !important;
+    }
+    html.dark .text-slate-600, html.dark .text-slate-500 {
+      color: #94a3b8 !important;
+    }
+    html.dark input, html.dark select, html.dark textarea {
+      background-color: #1e293b !important;
+      color: #f8fafc !important;
+      border-color: #334155 !important;
+    }
+    html.dark .hover\:bg-slate-50:hover, html.dark .hover\:bg-slate-100:hover {
+      background-color: #334155 !important;
+    }
+    html.dark .bg-white\/80 {
+      background-color: rgba(30, 41, 59, 0.8) !important;
+    }
+    html.dark .bg-white\/90 {
+      background-color: rgba(30, 41, 59, 0.9) !important;
+    }
+    html.dark #receipt-modal .bg-white, html.dark #sync-queue-modal .bg-white, html.dark #my-orders-modal .bg-white, html.dark #product-options-modal .bg-white, html.dark #cashier-modal .bg-white {
+      background-color: #1e293b !important;
+      color: #f8fafc !important;
+    }
+
     * { border-color: #E2E8F0; }
     body {
       font-family: 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif;
@@ -307,6 +360,13 @@
         <span id="header-pending-count" class="font-mono text-xs font-black text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded-md">
           14 فواتير
         </span>
+      </button>
+
+      
+      <!-- Dark Mode Theme Toggle -->
+      <button type="button" onclick="toggleTheme()" id="theme-toggle-btn" class="size-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-amber-400 transition-all shadow-2xs flex items-center justify-center cursor-pointer" title="التبديل بين الوضع الليلي والفاتح">
+        <svg id="theme-icon-moon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+        <svg id="theme-icon-sun" class="w-4 h-4 hidden text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
       </button>
 
       <!-- Fullscreen Kiosk Toggle -->
@@ -4966,6 +5026,35 @@
       anonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpwZG9rb3l0eHFwd2N0ZXNqZnllIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg5Njg0MjksImV4cCI6MjEwNDU0NDQyOX0.wbMPbhP-leo8IpGGlsdrnJRXwOrOwDg4owQN9-_hKhU"
     };
 
+    
+    // =========================================================================
+    // THEME MANAGEMENT (DARK / LIGHT MODE)
+    // =========================================================================
+    function initTheme() {
+      const saved = localStorage.getItem("wazeer_pos_theme") || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      applyTheme(saved);
+    }
+
+    function applyTheme(theme) {
+      const moonIcon = document.getElementById("theme-icon-moon");
+      const sunIcon = document.getElementById("theme-icon-sun");
+      if (theme === "dark") {
+        document.documentElement.classList.add("dark");
+        if (moonIcon) moonIcon.classList.add("hidden");
+        if (sunIcon) sunIcon.classList.remove("hidden");
+      } else {
+        document.documentElement.classList.remove("dark");
+        if (moonIcon) moonIcon.classList.remove("hidden");
+        if (sunIcon) sunIcon.classList.add("hidden");
+      }
+      localStorage.setItem("wazeer_pos_theme", theme);
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.contains("dark");
+      applyTheme(isDark ? "light" : "dark");
+    }
+
     let currentLanguage = localStorage.getItem("wazeer_pos_lang") || "ar";
 
     // Toggle Language (AR / EN)
@@ -5318,6 +5407,8 @@
 
     // Initialize UI on load
     document.addEventListener("DOMContentLoaded", () => {
+      initTheme();
+      loadPersistedOrders();
       updatePosBranchUI(currentBranchName);
       renderProducts();
       renderCart();
@@ -6101,6 +6192,11 @@
 
       // Add to beginning of shift orders
       MY_ORDERS.unshift(newOrder);
+      saveOrdersToStorage();
+      saveInvoiceToLocalDisk(newOrder);
+      if (isOnline) {
+        syncPendingOrdersToDatabase(true);
+      }
 
       // Populate Receipt
       document.getElementById("rcpt-order-id").textContent = orderNumber;
@@ -6444,7 +6540,53 @@
       document.getElementById("receipt-modal").classList.remove("hidden");
     }
 
-    function exportCashierOrdersToExcel() {
+    
+    // =========================================================================
+    // LOCAL INVOICE & SHIFT STORAGE: Wazeer-Cashier-Shift-Invoices
+    // =========================================================================
+    async function saveInvoiceToLocalDisk(order) {
+      try {
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const filename = `invoice_${order.id}_${todayStr}.txt`;
+        
+        let txt = "==================================================\r\n";
+        txt += "           سلسلة حلويات وزير الحلو              \r\n";
+        txt += "         فاتورة مبيعات - نظام الكاشير           \r\n";
+        txt += "==================================================\r\n";
+        txt += `رقم الفاتورة: ${order.id}\r\n`;
+        txt += `التاريخ والوقت: ${new Date().toLocaleString("en-US", { timeZone: "Africa/Cairo", hour12: false })}\r\n`;
+        txt += `الكاشير: ${order.cashier || (activeCashier && activeCashier.name)}\r\n`;
+        txt += `طريقة الدفع: ${order.payMethodLabel || (order.payMethod === "cash" ? "كاش" : "فيزا")}\r\n`;
+        txt += "--------------------------------------------------\r\n";
+        txt += "الأصناف:\r\n";
+        if (order.items && order.items.length > 0) {
+          order.items.forEach((it, idx) => {
+            const lineTotal = (Number(it.unitPrice) * Number(it.quantity)).toFixed(2);
+            txt += `${idx + 1}. ${it.nameAr || it.name} x ${it.quantity} = ${lineTotal} ج.م\r\n`;
+          });
+        } else {
+          txt += `${order.itemsSummary || "أصناف متنوعة"}\r\n`;
+        }
+        txt += "--------------------------------------------------\r\n";
+        txt += `الإجمالي: ${(Number(order.total) || 0).toFixed(2)} ج.م\r\n`;
+        txt += `حالة المزامنة: ${order.isSynced ? "متزامن سحابياً 🟢" : "محفوظ محلياً 🟠"}\r\n`;
+        txt += "==================================================\r\n";
+
+        fetch("http://localhost:8099/api/save-invoice", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filename: filename,
+            content: txt,
+            isShiftReport: false
+          })
+        }).catch(() => {});
+      } catch (err) {
+        console.warn("Notice: Per-order local save error:", err);
+      }
+    }
+
+    async function exportCashierOrdersToExcel() {
       if (!MY_ORDERS || MY_ORDERS.length === 0) {
         alert("لا توجد فواتير مسجلة في الوردية الحالية للتصدير!");
         return;
@@ -6452,11 +6594,11 @@
 
       const todayStr = new Date().toISOString().slice(0, 10);
       const cleanCashier = (activeCashier.name || "كاشير").replace(/[\/\\:*?"<>|\s]/g, "_");
-      const filename = `وردية_${cleanCashier}_${todayStr}.csv`;
+      const filename = `shift_${cleanCashier}_${todayStr}.csv`;
 
       // Build CSV with UTF-8 BOM so Microsoft Excel opens Arabic text in perfect alignment
       let csvContent = "\uFEFF";
-      csvContent += "م,اسم الكاشير,رقم الفاتورة,الوقت,الأصناف المباعة,الكمية,المبلغ (ج.م),طريقة الدفع,حالة السداد والمزامنة\r\n";
+      csvContent += "م,اسم الكاشير,رقم الفاتورة,الوقت (توقيت القاهرة),الأصناف المباعة,الكمية,المبلغ (ج.م),طريقة الدفع,حالة السداد والمزامنة\r\n";
 
       let totalSales = 0;
       let totalCash = 0;
@@ -6483,6 +6625,26 @@
       // Shift Totals row
       csvContent += `"===","=== إجمالي الوردية ===","${MY_ORDERS.length} فاتورة","-","كاش: ${totalCash.toFixed(2)} ج.م | فيزا: ${totalCard.toFixed(2)} ج.م","${totalPcs}","${totalSales.toFixed(2)}","-","خزينة مطابقة ومغلقة"\r\n`;
 
+      // 1. Direct Save to Wazeer-Cashier-Shift-Invoices on Desktop via local server
+      let savedToDesktop = false;
+      try {
+        const resp = await fetch("http://localhost:8099/api/save-invoice", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filename: filename,
+            content: csvContent,
+            isShiftReport: true
+          })
+        });
+        if (resp && resp.ok) {
+          savedToDesktop = true;
+        }
+      } catch (err) {
+        console.warn("Local server invoice save notice:", err);
+      }
+
+      // 2. Trigger browser download as dual backup
       const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -6495,8 +6657,13 @@
         URL.revokeObjectURL(url);
       }, 200);
 
-      alert(`✅ تم تصدير شيت إكسيل الوردية بنجاح!\nاسم الملف: ${filename}\nإجمالي الفواتير: ${MY_ORDERS.length}\nإجمالي المبيعات: ${totalSales.toLocaleString()} ج.م`);
+      const desktopNote = savedToDesktop 
+        ? "\n📁 تم حفظ نسخة الشيت تلقائياً داخل مجلد [Wazeer-Cashier-Shift-Invoices] على سطح المكتب!"
+        : "\n📁 تم تنزيل الملف وحفظه محلياً.";
+
+      alert(`✅ تم تصدير شيت إكسيل الوردية بنجاح!${desktopNote}\nاسم الملف: ${filename}\nإجمالي الفواتير: ${MY_ORDERS.length}\nإجمالي المبيعات: ${totalSales.toLocaleString()} ج.م`);
     }
+
 
     function switchViewTab(tab) {
       if (tab === "screen-orders") {

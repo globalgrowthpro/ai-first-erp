@@ -65,6 +65,8 @@ import {
   Languages,
   LayoutDashboard,
   BadgePercent,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -676,6 +678,27 @@ export function PosPage() {
 
   // Fullscreen Kiosk Mode
   const [isKioskMode, setIsKioskMode] = useState(false);
+
+  // Dark Mode Theme Management
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      return (
+        document.documentElement.classList.contains("dark") ||
+        localStorage.getItem("wazeer_theme") === "dark"
+      );
+    }
+    return false;
+  });
+
+  useEffect(() => {
+    if (isDarkMode) {
+      document.documentElement.classList.add("dark");
+      localStorage.setItem("wazeer_theme", "dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+      localStorage.setItem("wazeer_theme", "light");
+    }
+  }, [isDarkMode]);
 
   // Live Inventory Store (branches, products, categories, boms all from DB)
   const {
@@ -2417,6 +2440,28 @@ export function PosPage() {
           >
             <Languages className="w-3.5 h-3.5 text-muted-foreground" />
             <span className="text-[11px] font-black uppercase font-mono">{lang === "ar" ? "EN" : "عربي"}</span>
+          </button>
+
+          {/* Dark Mode Toggle */}
+          <button
+            type="button"
+            onClick={() => setIsDarkMode((prev) => !prev)}
+            className="size-10 rounded-xl border border-border/70 bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition-all shadow-2xs flex items-center justify-center cursor-pointer"
+            title={
+              isDarkMode
+                ? lang === "ar"
+                  ? "التبديل إلى الوضع الفاتح"
+                  : "Switch to Light Mode"
+                : lang === "ar"
+                ? "التبديل إلى الوضع الليلي (الداكن)"
+                : "Switch to Dark Mode"
+            }
+          >
+            {isDarkMode ? (
+              <Sun className="w-4 h-4 text-amber-400" />
+            ) : (
+              <Moon className="w-4 h-4 text-slate-600 dark:text-slate-300" />
+            )}
           </button>
 
           {/* Fullscreen Kiosk Toggle */}
