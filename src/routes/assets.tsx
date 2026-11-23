@@ -348,6 +348,125 @@ export function AssetsPage() {
   }, [assets]);
 
   // Export to Excel
+    // Dynamic Assets by Type (Donut & Legend)
+  const assetsByType = useMemo(() => {
+    const total = assets.length;
+    if (total === 0) return { donutData: [], legend: [] };
+
+    const colors: Record<string, { hex: string; bg: string }> = {
+      laptop: { hex: "#8b5cf6", bg: "bg-purple-500" },
+      pc_desktop: { hex: "#3b82f6", bg: "bg-blue-500" },
+      mobile_phone: { hex: "#f59e0b", bg: "bg-amber-500" },
+      sim_card: { hex: "#ef4444", bg: "bg-rose-500" },
+      printer_scanner: { hex: "#06b6d4", bg: "bg-cyan-500" },
+      monitor: { hex: "#6366f1", bg: "bg-indigo-500" },
+      server: { hex: "#10b981", bg: "bg-emerald-500" },
+      network_device: { hex: "#14b8a6", bg: "bg-teal-500" },
+      tablet: { hex: "#ec4899", bg: "bg-pink-500" },
+      other: { hex: "#94a3b8", bg: "bg-slate-400" },
+    };
+
+    const counts: Record<string, number> = {};
+    assets.forEach((a) => {
+      counts[a.categoryId] = (counts[a.categoryId] || 0) + 1;
+    });
+
+    const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    const donutData = entries.map(([catId, count]) => {
+      const cat = ASSET_CATEGORIES.find((c) => c.id === catId);
+      const percent = Math.round((count / total) * 100);
+      return {
+        label: cat?.name.en || catId,
+        value: count,
+        percent,
+        color: colors[catId]?.hex || "#94a3b8",
+      };
+    });
+
+    const legend = entries.map(([catId, count]) => {
+      const cat = ASSET_CATEGORIES.find((c) => c.id === catId);
+      const percent = Math.round((count / total) * 100);
+      return {
+        name: pick(cat?.name.ar || catId, cat?.name.en || catId),
+        count,
+        percent: `${percent}%`,
+        color: colors[catId]?.bg || "bg-slate-400",
+      };
+    });
+
+    return { donutData, legend };
+  }, [assets, pick]);
+
+  // Dynamic Assets by Status (Donut & Legend)
+  const assetsByStatus = useMemo(() => {
+    const total = assets.length;
+    if (total === 0) return { donutData: [], legend: [] };
+
+    const statusConfig: Record<string, { label: { ar: string; en: string }; hex: string; bg: string }> = {
+      assigned: { label: { ar: "معهود لموظفين", en: "Assigned" }, hex: "#10b981", bg: "bg-emerald-500" },
+      available: { label: { ar: "متاح بالمخزن", en: "Available" }, hex: "#3b82f6", bg: "bg-blue-500" },
+      under_maintenance: { label: { ar: "تحت الصيانة", en: "Under Maintenance" }, hex: "#f59e0b", bg: "bg-amber-500" },
+      damaged: { label: { ar: "معطل / تالف", en: "Damaged" }, hex: "#ef4444", bg: "bg-rose-500" },
+      lost: { label: { ar: "مفقود", en: "Lost" }, hex: "#e11d48", bg: "bg-rose-600" },
+      retired: { label: { ar: "مكّهن", en: "Retired" }, hex: "#8b5cf6", bg: "bg-purple-500" },
+    };
+
+    const counts: Record<string, number> = {};
+    assets.forEach((a) => {
+      counts[a.status] = (counts[a.status] || 0) + 1;
+    });
+
+    const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    const donutData = entries.map(([statusId, count]) => {
+      const cfg = statusConfig[statusId] || { label: { ar: statusId, en: statusId }, hex: "#94a3b8" };
+      const percent = Math.round((count / total) * 100);
+      return {
+        label: cfg.label.en,
+        value: count,
+        percent,
+        color: cfg.hex,
+      };
+    });
+
+    const legend = entries.map(([statusId, count]) => {
+      const cfg = statusConfig[statusId] || { label: { ar: statusId, en: statusId }, bg: "bg-slate-400" };
+      const percent = Math.round((count / total) * 100);
+      return {
+        name: pick(cfg.label.ar, cfg.label.en),
+        count,
+        percent: `${percent}%`,
+        color: cfg.bg,
+      };
+    });
+
+    return { donutData, legend };
+  }, [assets, pick]);
+
+  // Dynamic Warranty Expiring Soon
+  const expiringAssets = useMemo(() => {
+    const now = new Date();
+    return assets
+      .filter((a) => {
+        if (!a.warrantyExpiry) return false;
+        const expiry = new Date(a.warrantyExpiry);
+        const diffDays = Math.ceil((expiry.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+        return diffDays >= 0 && diffDays <= 60;
+      })
+      .map((a) => {
+        const diffDays = Math.ceil(
+          (new Date(a.warrantyExpiry!).getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
+        );
+        return {
+          id: a.assetTag,
+          model: `${a.brand || ""} ${a.model || ""}`.trim() || pick(a.name.ar, a.name.en || a.name.ar),
+          days: diffDays,
+          categoryId: a.categoryId,
+        };
+      })
+      .sort((a, b) => a.days - b.days)
+      .slice(0, 5);
+  }, [assets, pick]);
+
   const handleExportExcel = () => {
     const rows = filteredAssets.map((a, idx) => ({
       "#": idx + 1,
@@ -506,7 +625,7 @@ export function AssetsPage() {
                   {pick("إجمالي الأصول", "Total Assets")}
                 </div>
                 <div className="text-2xl font-mono font-black text-foreground">
-                  {n(kpis.totalCount || 342)}
+                  {n(kpis.totalCount)}
                 </div>
               </div>
               <div className="size-10 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
@@ -521,7 +640,7 @@ export function AssetsPage() {
                   {pick("متاح بالمخزن", "Available")}
                 </div>
                 <div className="text-2xl font-mono font-black text-emerald-600 dark:text-emerald-400">
-                  {n(kpis.availableCount || 128)}
+                  {n(kpis.availableCount)}
                 </div>
               </div>
               <div className="size-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
@@ -536,7 +655,7 @@ export function AssetsPage() {
                   {pick("معهود لموظفين", "Assigned")}
                 </div>
                 <div className="text-2xl font-mono font-black text-blue-600 dark:text-blue-400">
-                  {n(kpis.assignedCount || 176)}
+                  {n(kpis.assignedCount)}
                 </div>
               </div>
               <div className="size-10 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
@@ -551,7 +670,7 @@ export function AssetsPage() {
                   {pick("تحت الصيانة", "Under Maintenance")}
                 </div>
                 <div className="text-2xl font-mono font-black text-amber-600 dark:text-amber-400">
-                  {n(kpis.maintenanceCount || 18)}
+                  {n(kpis.maintenanceCount)}
                 </div>
               </div>
               <div className="size-10 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
@@ -566,7 +685,7 @@ export function AssetsPage() {
                   {pick("معطل / مفقود", "Damaged / Lost")}
                 </div>
                 <div className="text-2xl font-mono font-black text-rose-600 dark:text-rose-400">
-                  {n(kpis.damagedLostCount || 7)}
+                  {n(kpis.damagedLostCount)}
                 </div>
               </div>
               <div className="size-10 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
@@ -581,7 +700,7 @@ export function AssetsPage() {
                   {pick("مكّهن / خردة", "Retired")}
                 </div>
                 <div className="text-2xl font-mono font-black text-slate-600 dark:text-slate-400">
-                  {n(kpis.retiredCount || 13)}
+                  {n(kpis.retiredCount)}
                 </div>
               </div>
               <div className="size-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 flex items-center justify-center shrink-0">
@@ -1032,8 +1151,8 @@ export function AssetsPage() {
             <div className="p-3 bg-muted/20 border-t border-border/60 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
               <div className="text-muted-foreground font-medium">
                 {pick(
-                  `عرض 1–${paginatedAssets.length} من إجمالي ${n(kpis.totalCount || 342)} أصل`,
-                  `Showing 1–${paginatedAssets.length} of ${n(kpis.totalCount || 342)} assets`
+                  `عرض 1–${paginatedAssets.length} من إجمالي ${n(kpis.totalCount)} أصل`,
+                  `Showing 1–${paginatedAssets.length} of ${n(kpis.totalCount)} assets`
                 )}
               </div>
               <div className="flex items-center gap-3">
@@ -1060,46 +1179,38 @@ export function AssetsPage() {
             </div>
           </div>
 
-          {/* ── Bottom Analytics Widgets Row (3 Cards Matching Exact Mockup) ── */}
+          {/* ── Bottom Analytics Widgets Row (100% Dynamic from Assets) ── */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
             {/* Card 1: Assets by Type */}
             <div className="surface-panel rounded-2xl p-4 border border-border/70 shadow-2xs space-y-3">
               <h3 className="text-xs font-black text-foreground">
                 {pick("الأصول حسب النوع", "Assets by Type")}
               </h3>
-              <div className="flex items-center gap-4">
-                <DonutChart
-                  total={kpis.totalCount || 342}
-                  data={[
-                    { label: "Laptops", value: 107, percent: 31, color: "#8b5cf6" },
-                    { label: "PCs", value: 65, percent: 19, color: "#3b82f6" },
-                    { label: "Phones", value: 41, percent: 12, color: "#f59e0b" },
-                    { label: "SIM Cards", value: 30, percent: 9, color: "#ef4444" },
-                    { label: "Printers", value: 24, percent: 7, color: "#06b6d4" },
-                    { label: "Others", value: 75, percent: 22, color: "#94a3b8" },
-                  ]}
-                  label={pick("إجمالي", "Total")}
-                />
-
-                <div className="flex-1 space-y-1 text-xs font-bold">
-                  {[
-                    { name: pick("Laptops", "Laptops"), percent: "31%", count: 107, color: "bg-purple-500" },
-                    { name: pick("PCs", "PCs"), percent: "19%", count: 65, color: "bg-blue-500" },
-                    { name: pick("Phones", "Phones"), percent: "12%", count: 41, color: "bg-amber-500" },
-                    { name: pick("SIM Cards", "SIM Cards"), percent: "9%", count: 30, color: "bg-rose-500" },
-                    { name: pick("Printers", "Printers"), percent: "7%", count: 24, color: "bg-cyan-500" },
-                    { name: pick("Others", "Others"), percent: "22%", count: 75, color: "bg-slate-400" },
-                  ].map((item, idx) => (
-                    <div key={idx} className="flex items-center justify-between text-[11px]">
-                      <div className="flex items-center gap-1.5">
-                        <span className={cn("size-2 rounded-full shrink-0", item.color)}></span>
-                        <span className="text-muted-foreground">{item.name}</span>
-                      </div>
-                      <span className="font-mono text-foreground font-black">{item.percent} ({item.count})</span>
-                    </div>
-                  ))}
+              {assets.length === 0 ? (
+                <div className="py-8 text-center text-xs text-muted-foreground">
+                  {pick("لا توجد أصول مسجلة بعد", "No assets registered yet")}
                 </div>
-              </div>
+              ) : (
+                <div className="flex items-center gap-4">
+                  <DonutChart
+                    total={assets.length}
+                    data={assetsByType.donutData}
+                    label={pick("إجمالي", "Total")}
+                  />
+
+                  <div className="flex-1 space-y-1 text-xs font-bold max-h-36 overflow-y-auto pr-1">
+                    {assetsByType.legend.map((item, idx) => (
+                      <div key={idx} className="flex items-center justify-between text-[11px]">
+                        <div className="flex items-center gap-1.5 truncate">
+                          <span className={cn("size-2 rounded-full shrink-0", item.color)}></span>
+                          <span className="text-muted-foreground truncate">{item.name}</span>
+                        </div>
+                        <span className="font-mono text-foreground font-black whitespace-nowrap">{item.percent} ({item.count})</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Card 2: Assets by Status */}
@@ -1107,37 +1218,31 @@ export function AssetsPage() {
               <h3 className="text-xs font-black text-foreground">
                 {pick("الأصول حسب الحالة", "Assets by Status")}
               </h3>
-              <div className="flex items-center gap-4">
-                <DonutChart
-                  total={kpis.totalCount || 342}
-                  data={[
-                    { label: "Assigned", value: 176, percent: 51, color: "#10b981" },
-                    { label: "Available", value: 128, percent: 37, color: "#3b82f6" },
-                    { label: "Under Maintenance", value: 18, percent: 5, color: "#f59e0b" },
-                    { label: "Damaged / Lost", value: 7, percent: 2, color: "#ef4444" },
-                    { label: "Retired", value: 13, percent: 4, color: "#8b5cf6" },
-                  ]}
-                  label={pick("إجمالي", "Total")}
-                />
-
-                <div className="flex-1 space-y-1 text-xs font-bold">
-                  {[
-                    { name: pick("Assigned", "Assigned"), percent: "51%", count: 176, color: "bg-emerald-500" },
-                    { name: pick("Available", "Available"), percent: "37%", count: 128, color: "bg-blue-500" },
-                    { name: pick("Under Maintenance", "Under Maintenance"), percent: "5%", count: 18, color: "bg-amber-500" },
-                    { name: pick("Damaged / Lost", "Damaged / Lost"), percent: "2%", count: 7, color: "bg-rose-500" },
-                    { name: pick("Retired", "Retired"), percent: "4%", count: 13, color: "bg-purple-500" },
-                  ].map((item, idx) => (
-                    <div key={idx} className="flex items-center justify-between text-[11px]">
-                      <div className="flex items-center gap-1.5">
-                        <span className={cn("size-2 rounded-full shrink-0", item.color)}></span>
-                        <span className="text-muted-foreground">{item.name}</span>
-                      </div>
-                      <span className="font-mono text-foreground font-black">{item.percent} ({item.count})</span>
-                    </div>
-                  ))}
+              {assets.length === 0 ? (
+                <div className="py-8 text-center text-xs text-muted-foreground">
+                  {pick("لا توجد أصول مسجلة بعد", "No assets registered yet")}
                 </div>
-              </div>
+              ) : (
+                <div className="flex items-center gap-4">
+                  <DonutChart
+                    total={assets.length}
+                    data={assetsByStatus.donutData}
+                    label={pick("إجمالي", "Total")}
+                  />
+
+                  <div className="flex-1 space-y-1 text-xs font-bold max-h-36 overflow-y-auto pr-1">
+                    {assetsByStatus.legend.map((item, idx) => (
+                      <div key={idx} className="flex items-center justify-between text-[11px]">
+                        <div className="flex items-center gap-1.5 truncate">
+                          <span className={cn("size-2 rounded-full shrink-0", item.color)}></span>
+                          <span className="text-muted-foreground truncate">{item.name}</span>
+                        </div>
+                        <span className="font-mono text-foreground font-black whitespace-nowrap">{item.percent} ({item.count})</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Card 3: Warranty Expiring Soon */}
@@ -1147,42 +1252,47 @@ export function AssetsPage() {
                   <Calendar className="size-4 text-muted-foreground" />
                   <span>{pick("أجهزة يوشك ضمانها على الانتهاء", "Warranty Expiring Soon")}</span>
                 </h3>
-                <button
-                  onClick={() => setSelectedWarranty("expiring")}
-                  className="text-[11px] font-bold text-indigo-600 hover:text-indigo-700 hover:underline cursor-pointer"
-                >
-                  {pick("عرض الكل", "View All")}
-                </button>
+                {expiringAssets.length > 0 && (
+                  <button
+                    onClick={() => setSelectedWarranty("expiring")}
+                    className="text-[11px] font-bold text-indigo-600 hover:text-indigo-700 hover:underline cursor-pointer"
+                  >
+                    {pick("عرض الكل", "View All")}
+                  </button>
+                )}
               </div>
 
-              <div className="space-y-2 pt-0.5">
-                {[
-                  { id: "AST-0031", model: "Dell Latitude 5430", days: 15, icon: Laptop },
-                  { id: "AST-0074", model: "HP LaserJet M404", days: 22, icon: Printer },
-                  { id: "AST-0102", model: "iPhone 14", days: 28, icon: Smartphone },
-                ].map((item, idx) => {
-                  const ItemIcon = item.icon;
-                  return (
-                    <div
-                      key={idx}
-                      className="flex items-center justify-between p-2.5 rounded-xl border border-border/60 bg-secondary/30 hover:bg-secondary/60 transition"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className="size-7 rounded-lg bg-background border border-border/60 flex items-center justify-center text-muted-foreground shrink-0">
-                          <ItemIcon className="size-3.5" />
+              {expiringAssets.length === 0 ? (
+                <div className="py-8 text-center text-xs text-muted-foreground">
+                  {pick("لا توجد أجهزة ينتهي ضمانها قريباً (جميع الأجهزة سليمة)", "No assets expiring soon (All healthy)")}
+                </div>
+              ) : (
+                <div className="space-y-2 pt-0.5">
+                  {expiringAssets.map((item, idx) => {
+                    const typeInfo = getCategoryBadge(item.categoryId);
+                    const ItemIcon = typeInfo.icon;
+                    return (
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between p-2.5 rounded-xl border border-border/60 bg-secondary/30 hover:bg-secondary/60 transition"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="size-7 rounded-lg bg-background border border-border/60 flex items-center justify-center text-muted-foreground shrink-0">
+                            <ItemIcon className="size-3.5" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-mono font-bold text-xs text-foreground">{item.id}</div>
+                            <div className="text-[11px] text-muted-foreground truncate max-w-[130px]">{item.model}</div>
+                          </div>
                         </div>
-                        <div>
-                          <div className="font-mono font-bold text-xs text-foreground">{item.id}</div>
-                          <div className="text-[11px] text-muted-foreground truncate max-w-[120px]">{item.model}</div>
-                        </div>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-50 text-rose-600 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900 shrink-0">
+                          {pick(`خلال ${item.days} يوم`, `In ${item.days} days`)}
+                        </span>
                       </div>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-50 text-rose-600 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900">
-                        {pick(`خلال ${item.days} يوم`, `In ${item.days} days`)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         </div>

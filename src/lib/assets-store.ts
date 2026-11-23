@@ -1124,22 +1124,22 @@ async function fetchAssetsFromDatabase() {
 
     let changed = false;
 
-    if (assetsRes.status === "fulfilled" && assetsRes.value.data && assetsRes.value.data.length > 0) {
+    if (assetsRes.status === "fulfilled" && !assetsRes.value.error && Array.isArray(assetsRes.value.data)) {
       sharedAssets = assetsRes.value.data.map(mapDbAsset);
       changed = true;
     }
 
-    if (asgRes.status === "fulfilled" && asgRes.value.data && asgRes.value.data.length > 0) {
+    if (asgRes.status === "fulfilled" && !asgRes.value.error && Array.isArray(asgRes.value.data)) {
       sharedAssignments = asgRes.value.data.map(mapDbAssignment);
       changed = true;
     }
 
-    if (mntRes.status === "fulfilled" && mntRes.value.data && mntRes.value.data.length > 0) {
+    if (mntRes.status === "fulfilled" && !mntRes.value.error && Array.isArray(mntRes.value.data)) {
       sharedMaintenance = mntRes.value.data.map(mapDbMaintenance);
       changed = true;
     }
 
-    if (histRes.status === "fulfilled" && histRes.value.data && histRes.value.data.length > 0) {
+    if (histRes.status === "fulfilled" && !histRes.value.error && Array.isArray(histRes.value.data)) {
       sharedHistory = histRes.value.data.map(mapDbHistory);
       changed = true;
     }
