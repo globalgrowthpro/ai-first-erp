@@ -1649,6 +1649,7 @@ function AddEditAssetModal({
 
   const [nameAr, setNameAr] = useState("");
   const [nameEn, setNameEn] = useState("");
+  const [customAssetTag, setCustomAssetTag] = useState("");
   const [categoryId, setCategoryId] = useState<AssetCategory>("laptop");
   const [brand, setBrand] = useState("");
   const [model, setModel] = useState("");
@@ -1662,15 +1663,19 @@ function AddEditAssetModal({
   const [departmentName, setDepartmentName] = useState("");
   const [condition, setCondition] = useState<AssetCondition>("good");
   const [status, setStatus] = useState<AssetStatus>("available");
+  const [assignedEmployeeId, setAssignedEmployeeId] = useState("");
+  const [assignedEmployeeName, setAssignedEmployeeName] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [notes, setNotes] = useState("");
   const [customSpecs, setCustomSpecs] = useState<CustomSpecs>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Sync state on open / edit
   useEffect(() => {
     if (editingAsset) {
       setNameAr(editingAsset.name.ar);
       setNameEn(editingAsset.name.en || "");
+      setCustomAssetTag(editingAsset.assetTag);
       setCategoryId(editingAsset.categoryId);
       setBrand(editingAsset.brand);
       setModel(editingAsset.model);
@@ -1684,12 +1689,15 @@ function AddEditAssetModal({
       setDepartmentName(editingAsset.departmentName || "");
       setCondition(editingAsset.condition);
       setStatus(editingAsset.status);
+      setAssignedEmployeeId(editingAsset.assignedEmployeeId || "");
+      setAssignedEmployeeName(editingAsset.assignedEmployeeName || "");
       setImageUrl(editingAsset.imageUrl || "");
       setNotes(editingAsset.notes || "");
       setCustomSpecs(editingAsset.customSpecs || {});
     } else {
       setNameAr("");
       setNameEn("");
+      setCustomAssetTag("");
       setCategoryId("laptop");
       setBrand("");
       setModel("");
@@ -1703,6 +1711,8 @@ function AddEditAssetModal({
       setDepartmentName("");
       setCondition("new");
       setStatus("available");
+      setAssignedEmployeeId("");
+      setAssignedEmployeeName("");
       setImageUrl("");
       setNotes("");
       setCustomSpecs({});
@@ -1716,57 +1726,80 @@ function AddEditAssetModal({
       return;
     }
 
-    await onSave({
-      name: { ar: nameAr.trim(), en: nameEn.trim() || nameAr.trim() },
-      categoryId,
-      brand: brand.trim(),
-      model: model.trim(),
-      serialNumber: serialNumber.trim() || undefined,
-      imei: imei.trim() || undefined,
-      purchasePrice: Number(purchasePrice || 0),
-      purchaseDate: purchaseDate || undefined,
-      warrantyExpiry: warrantyExpiry || undefined,
-      supplier: supplier.trim() || undefined,
-      locationName: locationName.trim() || undefined,
-      departmentName: departmentName.trim() || undefined,
-      condition,
-      status,
-      imageUrl: imageUrl.trim() || undefined,
-      notes: notes.trim() || undefined,
-      customSpecs,
-    });
+    setIsSubmitting(true);
+    try {
+      await onSave({
+        name: { ar: nameAr.trim(), en: nameEn.trim() || nameAr.trim() },
+        customAssetTag: customAssetTag.trim() || undefined,
+        categoryId,
+        brand: brand.trim(),
+        model: model.trim(),
+        serialNumber: serialNumber.trim() || undefined,
+        imei: imei.trim() || undefined,
+        purchasePrice: Number(purchasePrice || 0),
+        purchaseDate: purchaseDate || undefined,
+        warrantyExpiry: warrantyExpiry || undefined,
+        supplier: supplier.trim() || undefined,
+        locationName: locationName.trim() || undefined,
+        departmentName: departmentName.trim() || undefined,
+        condition,
+        status,
+        assignedEmployeeId: status === "assigned" ? assignedEmployeeId || undefined : undefined,
+        assignedEmployeeName: status === "assigned" ? assignedEmployeeName || undefined : undefined,
+        imageUrl: imageUrl.trim() || undefined,
+        notes: notes.trim() || undefined,
+        customSpecs,
+      });
+      onOpenChange(false);
+    } catch (err) {
+      console.error(err);
+      toast.error(lang === "ar" ? "حدث خطأ أثناء حفظ الأصل" : "Failed to save asset");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-2xl border border-border">
+      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto p-0 rounded-2xl border border-border shadow-2xl">
         <form onSubmit={handleSubmit}>
-          <div className="p-4 sm:p-5 bg-gradient-to-r from-primary/10 via-secondary/20 to-background border-b border-border/60">
+          {/* Header */}
+          <div className="p-4 sm:p-5 bg-gradient-to-r from-indigo-500/10 via-primary/10 to-background border-b border-border/70 sticky top-0 bg-background/95 backdrop-blur-md z-10">
             <DialogHeader>
-              <DialogTitle className="text-base font-black text-foreground flex items-center gap-2">
-                <span>{editingAsset ? "✏️" : "✨"}</span>
-                <span>
-                  {editingAsset
-                    ? pick("تعديل بيانات الأصل والمواصفات", "Edit Asset Details")
-                    : pick("تسجيل أصل جديد في النظام", "Register New Company Asset")}
+              <DialogTitle className="text-base font-black text-foreground flex items-center justify-between">
+                <span className="flex items-center gap-2">
+                  <span>{editingAsset ? "✏️" : "✨"}</span>
+                  <span>
+                    {editingAsset
+                      ? pick(`تعديل الأصل (${editingAsset.assetTag})`, `Edit Asset (${editingAsset.assetTag})`)
+                      : pick("تسجيل وإضافة أصل جديد للشركة", "Register New Company Asset")}
+                  </span>
                 </span>
+                {editingAsset && (
+                  <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300 border border-indigo-200">
+                    {editingAsset.assetTag}
+                  </span>
+                )}
               </DialogTitle>
             </DialogHeader>
             <p className="text-xs text-muted-foreground mt-1">
               {pick(
-                "أدخل تفاصيل ومواصفات الجهاز أو الأصل التقني/المكتبي لحفظه في قاعدة البيانات المركزية.",
-                "Enter hardware specifications, warranty and inventory details."
+                "أدخل كافة تفاصيل الجهاز والمواصفات الفنية، الضمان، المورد، وحالة العهدة للمزامنة مع قاعدة البيانات.",
+                "Fill in all technical specifications, warranty, vendor, and custody assignment details."
               )}
             </p>
           </div>
 
           <div className="p-4 sm:p-6 space-y-4 text-xs">
-            {/* Category Select */}
+            {/* Category Select Pills */}
             <div>
-              <label className="block text-xs font-bold text-foreground mb-1.5">
-                {pick("تصنيف الأصل الرئيسي *", "Asset Category *")}
+              <label className="block text-xs font-bold text-foreground mb-1.5 flex items-center justify-between">
+                <span>{pick("تصنيف الأصل الرئيسي *", "Asset Category *")}</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {pick("المواصفات الفنية تتغير ديناميكياً حسب التصنيف", "Specs update dynamically per category")}
+                </span>
               </label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2">
                 {ASSET_CATEGORIES.map((cat) => (
                   <button
                     key={cat.id}
@@ -1775,8 +1808,8 @@ function AddEditAssetModal({
                     className={cn(
                       "p-2 rounded-xl border text-start flex items-center gap-2 transition-all cursor-pointer",
                       categoryId === cat.id
-                        ? "bg-primary/15 border-primary text-primary font-black shadow-2xs"
-                        : "bg-background border-border text-muted-foreground hover:bg-secondary"
+                        ? "bg-indigo-600 text-white border-indigo-600 font-black shadow-xs scale-102"
+                        : "bg-background border-border text-muted-foreground hover:bg-secondary hover:text-foreground"
                     )}
                   >
                     <span className="text-base">{cat.icon}</span>
@@ -1786,8 +1819,20 @@ function AddEditAssetModal({
               </div>
             </div>
 
-            {/* Asset Names */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Asset Tag & Names */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block font-bold text-foreground mb-1">
+                  {pick("كود الأصل (ID Tag)", "Asset ID / Tag")}
+                </label>
+                <input
+                  type="text"
+                  value={customAssetTag}
+                  onChange={(e) => setCustomAssetTag(e.target.value)}
+                  placeholder={editingAsset ? editingAsset.assetTag : pick("تلقائي (مثل AST-1001)", "Auto (e.g. AST-1001)")}
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono font-bold"
+                />
+              </div>
               <div>
                 <label className="block font-bold text-foreground mb-1">
                   {pick("اسم الأصل (عربي) *", "Asset Name (Arabic) *")}
@@ -1798,7 +1843,7 @@ function AddEditAssetModal({
                   value={nameAr}
                   onChange={(e) => setNameAr(e.target.value)}
                   placeholder="مثال: لابتوب ديل لاتيتيود 5540"
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary font-medium"
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-indigo-500 font-bold"
                 />
               </div>
               <div>
@@ -1811,87 +1856,95 @@ function AddEditAssetModal({
                   onChange={(e) => setNameEn(e.target.value)}
                   placeholder="e.g. Dell Latitude 5540 Laptop"
                   dir="ltr"
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary font-medium"
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-indigo-500 font-medium"
                 />
               </div>
             </div>
 
-            {/* Brand, Model, Serial, IMEI */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Brand, Model, Serial Number, IMEI */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
               <div>
                 <label className="block font-bold text-foreground mb-1">
-                  {pick("الماركة / الشركة المصنعة", "Brand / Manufacturer")}
+                  {pick("الماركة / المصنع", "Brand")}
                 </label>
                 <input
                   type="text"
                   value={brand}
                   onChange={(e) => setBrand(e.target.value)}
-                  placeholder="Dell, HP, Apple, Samsung, Epson..."
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary font-medium"
+                  placeholder="Dell, HP, Apple, Epson..."
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-indigo-500 font-medium"
                 />
               </div>
               <div>
                 <label className="block font-bold text-foreground mb-1">
-                  {pick("الموديل / الطراز", "Model Number")}
+                  {pick("الموديل / الطراز", "Model")}
                 </label>
                 <input
                   type="text"
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
-                  placeholder="Latitude 5540, TM-T88VI, S23..."
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary font-medium"
+                  placeholder="Latitude 5540, TM-T88VI..."
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-indigo-500 font-medium"
                 />
               </div>
               <div>
                 <label className="block font-bold text-foreground mb-1">
-                  {pick("الرقم التسلسلي (Serial Number S/N)", "Serial Number S/N")}
+                  {pick("الرقم التسلسلي S/N", "Serial Number")}
                 </label>
                 <input
                   type="text"
                   value={serialNumber}
                   onChange={(e) => setSerialNumber(e.target.value)}
-                  placeholder="SN-123456789"
+                  placeholder="DL5540-9K3B7"
                   dir="ltr"
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary font-mono"
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono"
                 />
               </div>
               <div>
                 <label className="block font-bold text-foreground mb-1">
-                  {pick("معرف IMEI (للهواتف والتابلت)", "IMEI (For Phones/Tablets)")}
+                  {pick("معرف IMEI / ICCID", "IMEI / ICCID")}
                 </label>
                 <input
                   type="text"
                   value={imei}
                   onChange={(e) => setImei(e.target.value)}
-                  placeholder="358992019948211"
+                  placeholder="356781234567890"
                   dir="ltr"
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary font-mono"
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono"
                 />
               </div>
             </div>
 
-            {/* Dynamic Category Specs Box */}
-            <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3.5 space-y-3">
-              <h4 className="font-black text-indigo-700 dark:text-indigo-300 text-xs flex items-center gap-1.5">
-                <span>⚙️</span>
-                <span>{pick("المواصفات الفنية المتقدمة (حسب التصنيف)", "Dynamic Technical Specifications")}</span>
+            {/* Dynamic Category Specifications Box */}
+            <div className="rounded-2xl border border-indigo-500/30 bg-gradient-to-r from-indigo-500/5 via-indigo-500/10 to-transparent p-4 space-y-3">
+              <h4 className="font-black text-indigo-700 dark:text-indigo-300 text-xs flex items-center justify-between">
+                <span className="flex items-center gap-2">
+                  <span>⚙️</span>
+                  <span>
+                    {pick(
+                      `المواصفات الفنية التفصيلية — تصنيف (${ASSET_CATEGORIES.find((c) => c.id === categoryId)?.name.ar || categoryId})`,
+                      `Technical Specifications — (${ASSET_CATEGORIES.find((c) => c.id === categoryId)?.name.en || categoryId})`
+                    )}
+                  </span>
+                </span>
+                <span className="text-[10px] text-indigo-600 font-mono">Dynamic Fields</span>
               </h4>
 
-              {/* PC & Laptop */}
+              {/* PC & Laptop: CPU, RAM, Storage, OS, Graphics */}
               {(categoryId === "pc_desktop" || categoryId === "laptop") && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5">
                   <div>
                     <label className="block text-[11px] font-bold text-foreground mb-0.5">المعالج (CPU)</label>
                     <input
                       type="text"
-                      placeholder="e.g. Intel Core i7-13700H"
+                      placeholder="e.g. Intel Core i7-1365U"
                       value={customSpecs.cpu || ""}
                       onChange={(e) => setCustomSpecs({ ...customSpecs, cpu: e.target.value })}
                       className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs font-mono"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-foreground mb-0.5">الذاكرة العشوائية (RAM)</label>
+                    <label className="block text-[11px] font-bold text-foreground mb-0.5">الذاكرة (RAM)</label>
                     <input
                       type="text"
                       placeholder="e.g. 16 GB DDR5"
@@ -1901,7 +1954,7 @@ function AddEditAssetModal({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-foreground mb-0.5">سعة التخزين (Storage)</label>
+                    <label className="block text-[11px] font-bold text-foreground mb-0.5">سعة التخزين (SSD/HDD)</label>
                     <input
                       type="text"
                       placeholder="e.g. 512 GB NVMe SSD"
@@ -1923,9 +1976,9 @@ function AddEditAssetModal({
                 </div>
               )}
 
-              {/* Mobile & Tablet */}
+              {/* Mobile & Tablet: Phone number, Storage, Color */}
               {(categoryId === "mobile_phone" || categoryId === "tablet") && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
                     <label className="block text-[11px] font-bold text-foreground mb-0.5">رقم الهاتف المرتبط</label>
                     <input
@@ -1937,21 +1990,31 @@ function AddEditAssetModal({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-foreground mb-0.5">سعة التخزين واللون</label>
+                    <label className="block text-[11px] font-bold text-foreground mb-0.5">سعة التخزين</label>
                     <input
                       type="text"
-                      placeholder="256GB - Phantom Black"
+                      placeholder="256 GB"
                       value={customSpecs.storage || ""}
                       onChange={(e) => setCustomSpecs({ ...customSpecs, storage: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-foreground mb-0.5">اللون والمظهر</label>
+                    <input
+                      type="text"
+                      placeholder="Black / Titanium"
+                      value={customSpecs.color || ""}
+                      onChange={(e) => setCustomSpecs({ ...customSpecs, color: e.target.value })}
                       className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs"
                     />
                   </div>
                 </div>
               )}
 
-              {/* SIM Card */}
+              {/* SIM Card: Carrier, Phone, ICCID, Package */}
               {categoryId === "sim_card" && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5">
                   <div>
                     <label className="block text-[11px] font-bold text-foreground mb-0.5">الشركة المزودة (Carrier)</label>
                     <input
@@ -1963,7 +2026,7 @@ function AddEditAssetModal({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-foreground mb-0.5">رقم خط الشريحة (Phone No)</label>
+                    <label className="block text-[11px] font-bold text-foreground mb-0.5">رقم خط الشريحة</label>
                     <input
                       type="text"
                       placeholder="010xxxxxxxx"
@@ -1976,7 +2039,7 @@ function AddEditAssetModal({
                     <label className="block text-[11px] font-bold text-foreground mb-0.5">كود الشريحة (ICCID)</label>
                     <input
                       type="text"
-                      placeholder="89200..."
+                      placeholder="8920023412345678901"
                       value={customSpecs.iccid || ""}
                       onChange={(e) => setCustomSpecs({ ...customSpecs, iccid: e.target.value })}
                       className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs font-mono"
@@ -1986,7 +2049,7 @@ function AddEditAssetModal({
                     <label className="block text-[11px] font-bold text-foreground mb-0.5">نوع الباقة الشهرية</label>
                     <input
                       type="text"
-                      placeholder="باقة أعمال 40 جيجا"
+                      placeholder="باقة أعمال 50 جيجا"
                       value={customSpecs.packagePlan || ""}
                       onChange={(e) => setCustomSpecs({ ...customSpecs, packagePlan: e.target.value })}
                       className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs"
@@ -1995,24 +2058,24 @@ function AddEditAssetModal({
                 </div>
               )}
 
-              {/* Printer / Scanner */}
+              {/* Printer / Scanner: IP, Cartridge */}
               {categoryId === "printer_scanner" && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-[11px] font-bold text-foreground mb-0.5">عنوان الشبكة (IP Address)</label>
                     <input
                       type="text"
-                      placeholder="192.168.1.120"
+                      placeholder="192.168.1.150"
                       value={customSpecs.ipAddress || ""}
                       onChange={(e) => setCustomSpecs({ ...customSpecs, ipAddress: e.target.value })}
                       className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs font-mono"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-foreground mb-0.5">موديل الحبر / الخرطوشة (Cartridge)</label>
+                    <label className="block text-[11px] font-bold text-foreground mb-0.5">موديل الحبر أو الورق (Cartridge)</label>
                     <input
                       type="text"
-                      placeholder="HP 107A Black / ورق حراري 80مم"
+                      placeholder="HP 58A / ورق حراري 80 مم"
                       value={customSpecs.cartridgeType || ""}
                       onChange={(e) => setCustomSpecs({ ...customSpecs, cartridgeType: e.target.value })}
                       className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs"
@@ -2025,7 +2088,7 @@ function AddEditAssetModal({
               {(categoryId === "network_router" || categoryId === "server") && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-[11px] font-bold text-foreground mb-0.5">عنوان الـ IP</label>
+                    <label className="block text-[11px] font-bold text-foreground mb-0.5">عنوان الشبكة (IP Address)</label>
                     <input
                       type="text"
                       placeholder="192.168.1.1"
@@ -2035,7 +2098,7 @@ function AddEditAssetModal({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-foreground mb-0.5">عنوان الماك (MAC Address) أو الدور</label>
+                    <label className="block text-[11px] font-bold text-foreground mb-0.5">عنوان الماك (MAC) أو الدور</label>
                     <input
                       type="text"
                       placeholder="00:1B:44:11:3A:B7 / Database Server"
@@ -2047,7 +2110,43 @@ function AddEditAssetModal({
                 </div>
               )}
 
-              {/* Fallback for other categories */}
+              {/* Monitor */}
+              {categoryId === "monitor" && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-foreground mb-0.5">دقة العرض (Resolution)</label>
+                    <input
+                      type="text"
+                      placeholder="2560 x 1440 QHD 2K"
+                      value={customSpecs.resolution || ""}
+                      onChange={(e) => setCustomSpecs({ ...customSpecs, resolution: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-foreground mb-0.5">معدل التحديث (Refresh Rate)</label>
+                    <input
+                      type="text"
+                      placeholder="75Hz IPS"
+                      value={customSpecs.refreshRate || ""}
+                      onChange={(e) => setCustomSpecs({ ...customSpecs, refreshRate: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-foreground mb-0.5">المنافذ (Ports)</label>
+                    <input
+                      type="text"
+                      placeholder="HDMI, DP, USB-C"
+                      value={customSpecs.ports || ""}
+                      onChange={(e) => setCustomSpecs({ ...customSpecs, ports: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Other Accessories */}
               {categoryId !== "pc_desktop" &&
                 categoryId !== "laptop" &&
                 categoryId !== "mobile_phone" &&
@@ -2055,12 +2154,13 @@ function AddEditAssetModal({
                 categoryId !== "sim_card" &&
                 categoryId !== "printer_scanner" &&
                 categoryId !== "network_router" &&
-                categoryId !== "server" && (
+                categoryId !== "server" &&
+                categoryId !== "monitor" && (
                   <div>
-                    <label className="block text-[11px] font-bold text-foreground mb-0.5">مواصفات إضافية</label>
+                    <label className="block text-[11px] font-bold text-foreground mb-0.5">المواصفات الفنية المرفقة</label>
                     <input
                       type="text"
-                      placeholder="الحجم، الدقة، الملحقات المرفقة..."
+                      placeholder="الحجم، السعة، الملحقات الإضافية..."
                       value={customSpecs.notes || ""}
                       onChange={(e) => setCustomSpecs({ ...customSpecs, notes: e.target.value })}
                       className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs"
@@ -2081,8 +2181,8 @@ function AddEditAssetModal({
                   step="any"
                   value={purchasePrice || ""}
                   onChange={(e) => setPurchasePrice(Number(e.target.value))}
-                  placeholder="0"
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary font-mono font-bold"
+                  placeholder="0.00"
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono font-bold"
                 />
               </div>
 
@@ -2094,7 +2194,7 @@ function AddEditAssetModal({
                   type="date"
                   value={purchaseDate}
                   onChange={(e) => setPurchaseDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary font-mono text-xs"
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono text-xs"
                 />
               </div>
 
@@ -2106,12 +2206,12 @@ function AddEditAssetModal({
                   type="date"
                   value={warrantyExpiry}
                   onChange={(e) => setWarrantyExpiry(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary font-mono text-xs"
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono text-xs"
                 />
               </div>
             </div>
 
-            {/* Location & Department */}
+            {/* Location & Department with Auto-suggestions */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-bold text-foreground mb-1">
@@ -2119,11 +2219,24 @@ function AddEditAssetModal({
                 </label>
                 <input
                   type="text"
+                  list="locations-datalist"
                   value={locationName}
                   onChange={(e) => setLocationName(e.target.value)}
-                  placeholder="المقر الرئيسي، فرع الكوربة، المصنع..."
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary font-medium"
+                  placeholder="اختر أو اكتب الموقع (المقر الرئيسي، فرع الكوربة...)"
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-indigo-500 font-medium"
                 />
+                <datalist id="locations-datalist">
+                  {locations.map((loc: any, i: number) => (
+                    <option key={i} value={loc.name?.ar || loc.name || loc.branchNameAr} />
+                  ))}
+                  <option value="المقر الرئيسي — القاهرة" />
+                  <option value="فرع الكوربة — مصر الجديدة" />
+                  <option value="فرع عباس العقاد — مدينة نصر" />
+                  <option value="فرع الحلمية" />
+                  <option value="فرع حدائق أكتوبر" />
+                  <option value="المخزن والمصنع المركزي" />
+                  <option value="Storage" />
+                </datalist>
               </div>
 
               <div>
@@ -2132,11 +2245,24 @@ function AddEditAssetModal({
                 </label>
                 <input
                   type="text"
+                  list="departments-datalist"
                   value={departmentName}
                   onChange={(e) => setDepartmentName(e.target.value)}
-                  placeholder="تقنية المعلومات، المالية، المبيعات..."
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary font-medium"
+                  placeholder="اختر أو اكتب الإدارة (تقنية المعلومات، المبيعات...)"
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-indigo-500 font-medium"
                 />
+                <datalist id="departments-datalist">
+                  {departments.map((dept: any, i: number) => (
+                    <option key={i} value={dept.name?.ar || dept.name} />
+                  ))}
+                  <option value="IT" />
+                  <option value="Operations" />
+                  <option value="Sales" />
+                  <option value="HR" />
+                  <option value="Finance" />
+                  <option value="الإدارة العامة" />
+                  <option value="الحركة والأسطول" />
+                </datalist>
               </div>
             </div>
 
@@ -2149,7 +2275,7 @@ function AddEditAssetModal({
                 <select
                   value={condition}
                   onChange={(e) => setCondition(e.target.value as AssetCondition)}
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary font-bold cursor-pointer"
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-indigo-500 font-bold cursor-pointer"
                 >
                   {ASSET_CONDITIONS.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -2166,7 +2292,7 @@ function AddEditAssetModal({
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as AssetStatus)}
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary font-bold cursor-pointer"
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-indigo-500 font-bold cursor-pointer"
                 >
                   {ASSET_STATUSES.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -2176,6 +2302,44 @@ function AddEditAssetModal({
                 </select>
               </div>
             </div>
+
+            {/* If Status is Assigned, select Employee */}
+            {status === "assigned" && (
+              <div className="p-3.5 rounded-2xl border border-blue-500/30 bg-blue-500/5 space-y-2 animate-in fade-in">
+                <label className="block font-black text-blue-700 dark:text-blue-300 text-xs flex items-center gap-1.5">
+                  <UserCheck className="size-4" />
+                  <span>{pick("الموظف المستلم للعهدة *", "Assigned Custody Employee *")}</span>
+                </label>
+                <select
+                  value={assignedEmployeeId}
+                  onChange={(e) => {
+                    const empId = e.target.value;
+                    setAssignedEmployeeId(empId);
+                    const emp = employees.find((x: any) => x.id === empId);
+                    if (emp) {
+                      const name = emp.name?.ar || emp.name || emp.fullName || "";
+                      setAssignedEmployeeName(name);
+                      if (emp.department && !departmentName) {
+                        setDepartmentName(emp.department?.ar || emp.department || "");
+                      }
+                    }
+                  }}
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-blue-500 font-bold cursor-pointer text-xs"
+                >
+                  <option value="">{pick("-- اختر الموظف المستلم --", "-- Select Assigned Employee --")}</option>
+                  {employees.map((emp: any) => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.name?.ar || emp.name || emp.fullName} — ({emp.position?.ar || emp.position || "موظف"})
+                    </option>
+                  ))}
+                  {assignedEmployeeName && !employees.some((e: any) => e.id === assignedEmployeeId) && (
+                    <option value={assignedEmployeeId || "custom"}>
+                      {assignedEmployeeName} (حالي)
+                    </option>
+                  )}
+                </select>
+              </div>
+            )}
 
             {/* Supplier & Image URL */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2187,8 +2351,8 @@ function AddEditAssetModal({
                   type="text"
                   value={supplier}
                   onChange={(e) => setSupplier(e.target.value)}
-                  placeholder="راية للتوزيع، تريدلاين، مترو..."
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                  placeholder="راية للتوزيع، تريد لاين، مترو..."
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
 
@@ -2202,7 +2366,7 @@ function AddEditAssetModal({
                   onChange={(e) => setImageUrl(e.target.value)}
                   placeholder="https://..."
                   dir="ltr"
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
             </div>
@@ -2210,25 +2374,27 @@ function AddEditAssetModal({
             {/* Notes */}
             <div>
               <label className="block font-bold text-foreground mb-1">
-                {pick("ملاحظات إضافية وتفاصيل العهدة", "Notes & Details")}
+                {pick("ملاحظات إضافية وتفاصيل المشتملات", "Notes & Accessories")}
               </label>
               <textarea
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="أي ملحقات إضافية (شاحن، كابلات، شنطة، شريحة)..."
-                className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary resize-none"
+                placeholder="الملحقات المرفقة، حالة الضمان، الشاحن، الكابلات، الشنطة..."
+                className="w-full px-3 py-2 rounded-xl border border-border bg-background focus:outline-none focus:ring-1 focus:ring-indigo-500 resize-none font-medium"
               />
             </div>
           </div>
 
-          <div className="p-4 bg-muted/30 border-t border-border flex items-center justify-end gap-2">
+          {/* Footer Actions */}
+          <div className="p-4 bg-muted/30 border-t border-border flex items-center justify-end gap-2 sticky bottom-0 bg-background/95 backdrop-blur-md">
             <Btn
               type="button"
               variant="outline"
               size="sm"
               onClick={() => onOpenChange(false)}
-              className="text-xs"
+              className="text-xs font-bold rounded-xl cursor-pointer"
+              disabled={isSubmitting}
             >
               {pick("إلغاء", "Cancel")}
             </Btn>
@@ -2236,10 +2402,17 @@ function AddEditAssetModal({
               type="submit"
               variant="solid"
               size="sm"
-              className="text-xs font-bold bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5 px-4"
+              disabled={isSubmitting}
+              className="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5 px-5 rounded-xl cursor-pointer shadow-md"
             >
               <Check className="size-3.5" />
-              <span>{editingAsset ? pick("حفظ التعديلات", "Save Changes") : pick("تسجيل الأصل", "Create Asset")}</span>
+              <span>
+                {isSubmitting
+                  ? pick("جاري الحفظ...", "Saving...")
+                  : editingAsset
+                  ? pick("حفظ التعديلات", "Save Changes")
+                  : pick("تسجيل الأصل", "Create Asset")}
+              </span>
             </Btn>
           </div>
         </form>
@@ -2247,7 +2420,6 @@ function AddEditAssetModal({
     </Dialog>
   );
 }
-
 // =============================================================================
 // SUB-COMPONENT: ASSIGN ASSET MODAL (تسليم العهدة لموظف)
 // =============================================================================
