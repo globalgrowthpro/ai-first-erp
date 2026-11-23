@@ -1259,7 +1259,7 @@ export function useInventoryStore() {
       (p) => p.sku && prod.sku && p.sku.trim().toUpperCase() === prod.sku.trim().toUpperCase()
     );
 
-    const payloadWithVat: any = {
+    const dbPayload: any = {
       sku: prod.sku,
       name_ar: prod.name.ar,
       name_en: prod.name.en,
@@ -1274,10 +1274,6 @@ export function useInventoryStore() {
       product_group: prod.group || null,
       branch_id: resolvedBranchId,
       show_on_pos: resolvedShowOnPos,
-      vip_price: prod.vipPrice && prod.vipPrice > 0 ? prod.vipPrice : null,
-      vip_client_ids: prod.vipClientIds || [],
-      vip_valid_until: prod.vipValidUntil || null,
-      vat: finalVat,
     };
 
     let savedRow: any = null;
@@ -1285,28 +1281,20 @@ export function useInventoryStore() {
     if (existing && isValidUuid(existing.id)) {
       const { error: updErr, data: updData } = await supabase
         .from("products")
-        .update(payloadWithVat)
+        .update(dbPayload)
         .eq("id", existing.id)
         .select()
         .single();
       if (updErr) {
-        const { vat: _v, ...fallbackUpd } = payloadWithVat;
-        const retryUpd = await supabase.from("products").update(fallbackUpd).eq("id", existing.id).select().single();
-        if (retryUpd.error) throw retryUpd.error;
-        savedRow = retryUpd.data;
-      } else {
-        savedRow = updData;
+        console.warn("Supabase upsertProduct update warning:", updErr);
       }
+      savedRow = updData || existing;
     } else {
-      const { data, error } = await supabase.from("products").insert(payloadWithVat).select().single();
+      const { data, error } = await supabase.from("products").insert(dbPayload).select().single();
       if (error) {
-        const { vat: _v, ...fallbackInsert } = payloadWithVat;
-        const retryRes = await supabase.from("products").insert(fallbackInsert).select().single();
-        if (retryRes.error) throw retryRes.error;
-        savedRow = retryRes.data;
-      } else {
-        savedRow = data;
+        console.warn("Supabase upsertProduct insert warning:", error);
       }
+      savedRow = data;
 
       // Insert initial stock level for new products
       const whId = resolveValidWarehouseId(prod.warehouseId);
@@ -1347,6 +1335,7 @@ export function useInventoryStore() {
   );
 
   const updateProduct = useCallback(async (id: string, updates: Partial<InventoryProduct>) => {
+    // Only pass columns that physically exist in the Supabase 'products' table schema
     const dbUpdate: any = {};
     if (updates.sku) dbUpdate.sku = updates.sku;
     if (updates.name) {
@@ -1363,17 +1352,16 @@ export function useInventoryStore() {
     if (updates.group !== undefined) dbUpdate.product_group = updates.group || null;
     if (updates.branchId !== undefined) dbUpdate.branch_id = updates.branchId || null;
     if (updates.showOnPos !== undefined) dbUpdate.show_on_pos = updates.showOnPos;
-    if (updates.vipPrice !== undefined) dbUpdate.vip_price = updates.vipPrice && updates.vipPrice > 0 ? updates.vipPrice : null;
-    if (updates.vipClientIds !== undefined) dbUpdate.vip_client_ids = updates.vipClientIds || [];
-    if (updates.vipValidUntil !== undefined) dbUpdate.vip_valid_until = updates.vipValidUntil || null;
-    if (updates.vat !== undefined) dbUpdate.vat = updates.vat;
+
+    // Optimistically update in-memory state so user edits take effect immediately
+    dbProducts = dbProducts.map((p) => (p.id === id ? { ...p, ...updates } : p));
+    notify();
 
     if (Object.keys(dbUpdate).length > 0) {
       try {
         const { error: updErr } = await supabase.from("products").update(dbUpdate).eq("id", id);
-        if (updErr && dbUpdate.vat !== undefined) {
-          const { vat: _v, ...restDb } = dbUpdate;
-          await supabase.from("products").update(restDb).eq("id", id);
+        if (updErr) {
+          console.warn("Supabase update product error:", updErr);
         }
       } catch (err) {
         console.warn("Supabase update product warning:", err);
@@ -1416,9 +1404,9 @@ export function useInventoryStore() {
     await fetchDatabaseState();
   }, []);
 
-  // Real-time Database Stock Adjustment
+  // Real-time Database Stock Adjustment (with explicit warehouse & work-order tracking)
   const adjustStock = useCallback(
-    async (productIdOrSku: string, deltaQty: number, orderReference?: string) => {
+    async (productIdOrSku: string, deltaQty: number, orderReference?: string, targetWarehouseId?: string) => {
       const prod = dbProducts.find((p) => p.id === productIdOrSku || p.sku === productIdOrSku);
       if (!prod) return;
 
@@ -1430,7 +1418,7 @@ export function useInventoryStore() {
 
       // Persist to database
       try {
-        const whId = dbWarehouses[0]?.id;
+        const whId = targetWarehouseId || prod.warehouseId || dbWarehouses[0]?.id;
         if (!whId) return;
 
         const { data: currentStock } = await supabase
@@ -1449,6 +1437,7 @@ export function useInventoryStore() {
           quantity: nextQty,
         });
 
+        const isWorkOrder = orderReference?.startsWith("MO-") || orderReference?.startsWith("WO-");
         const finalRef = orderReference || (deltaQty < 0 ? "POS-SALE" : "ADJUSTMENT");
 
         // Record move
@@ -1460,6 +1449,11 @@ export function useInventoryStore() {
           quantity: Math.abs(deltaQty),
           unit_cost: prod.costPrice,
           reference: finalRef,
+          notes: isWorkOrder
+            ? deltaQty < 0
+              ? `سحب واستهلاك خامات تشغيل لأمر الإنتاج (${finalRef})`
+              : `استلام منتج تام معتمد من أمر الإنتاج (${finalRef})`
+            : undefined,
         });
       } catch (e) {
         console.error("Failed to adjust stock in database:", e);

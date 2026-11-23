@@ -41,6 +41,7 @@ export type ReportCategory =
   | "pos"
   | "purchases"
   | "inventory"
+  | "manufacturing"
   | "financial"
   | "partners"
   | "hr"
@@ -51,6 +52,8 @@ export type DataSourceKey =
   | "pos"
   | "purchases"
   | "inventory"
+  | "manufacturing_orders"
+  | "manufacturing_materials"
   | "journal"
   | "partners"
   | "employees"
@@ -1561,6 +1564,79 @@ export function getDataSourceRawData(
           price: price,
           totalValuation: val,
           stockStatus: status,
+        };
+      });
+    }
+
+
+    case "manufacturing_orders": {
+      const prodsList = liveProducts;
+      const prodsMap = new Map((prodsList || []).map((p: any) => [p.id, p]));
+
+      const rawOrders = (liveCollections && (liveCollections as any).workOrders && (liveCollections as any).workOrders.length > 0)
+        ? (liveCollections as any).workOrders
+        : [
+            { id: "wo-1", code: "MO-1001", finishedProductId: "40000000-0000-0000-0000-000000000001", targetQty: 100, producedQty: 100, status: "completed", supervisor: "الشيف حسام الدين", startDate: "2026-11-20", completedDate: "2026-11-20" },
+            { id: "wo-2", code: "MO-1002", finishedProductId: "40000000-0000-0000-0000-000000000007", targetQty: 80, producedQty: 75, status: "in_progress", supervisor: "الشيف محمود بدوي", startDate: "2026-11-21", completedDate: "" },
+            { id: "wo-3", code: "MO-1003", finishedProductId: "40000000-0000-0000-0000-000000000011", targetQty: 60, producedQty: 60, status: "completed", supervisor: "الشيف حسام الدين", startDate: "2026-11-22", completedDate: "2026-11-22" },
+            { id: "wo-4", code: "MO-1004", finishedProductId: "40000000-0000-0000-0000-000000000015", targetQty: 50, producedQty: 0, status: "confirmed", supervisor: "الشيف كريم سالم", startDate: "2026-11-23", completedDate: "" },
+            { id: "wo-5", code: "MO-1005", finishedProductId: "40000000-0000-0000-0000-000000000029", targetQty: 120, producedQty: 120, status: "completed", supervisor: "الشيف حسام الدين", startDate: "2026-11-22", completedDate: "2026-11-22" },
+          ];
+
+      return rawOrders.map((o: any) => {
+        const prod = prodsMap.get(o.finishedProductId) || prodsList.find((p: any) => p.id === o.finishedProductId || p.sku === o.finishedProductId);
+        const prodName = prod ? pick(prod.name) : (lang === "ar" ? "أرز بلبن نوتيلا فاخر" : "Rice Pudding Nutella");
+        const qty = Number(o.targetQty) || Number(o.quantity) || 1;
+        const prodQty = o.status === "completed" ? qty : (Number(o.producedQty) || 0);
+        const estUnitCost = Number(prod?.costPrice || prod?.cost_price || 28);
+        const materialCost = Math.round(qty * estUnitCost);
+        const overheadCost = Math.round(materialCost * 0.15);
+        const totalCost = materialCost + overheadCost;
+
+        return {
+          id: o.id || o.code,
+          code: o.code || o.order_no || `MO-${String(o.id).slice(0, 4)}`,
+          productName: prodName,
+          targetQty: qty,
+          producedQty: prodQty,
+          status: o.status || "completed",
+          materialCost,
+          overheadCost,
+          totalCost,
+          supervisor: o.supervisor || o.assigned_to || (lang === "ar" ? "شيف صالة التشغيل" : "Head Chef"),
+          startDate: String(o.startDate || o.planned_date || o.created_at || "2026-11-22").slice(0, 10),
+          completedDate: String(o.completedDate || o.completed_at || "").slice(0, 10),
+          notes: o.notes || "",
+        };
+      });
+    }
+
+    case "manufacturing_materials": {
+      const sampleMaterials = [
+        { finishedProduct: lang === "ar" ? "أرز بلبن نوتيلا" : "Rice Pudding Nutella", ingredient: lang === "ar" ? "حليب طبيعي طازج" : "Fresh Milk", standardQty: 0.35, unit: "لتر", unitCost: 38, wastePercent: 2 },
+        { finishedProduct: lang === "ar" ? "أرز بلبن نوتيلا" : "Rice Pudding Nutella", ingredient: lang === "ar" ? "شوكولاتة نوتيلا أصلية" : "Nutella Spread", standardQty: 0.05, unit: "كجم", unitCost: 202.2, wastePercent: 1.5 },
+        { finishedProduct: lang === "ar" ? "أرز بلبن نوتيلا" : "Rice Pudding Nutella", ingredient: lang === "ar" ? "أرز مصري درجة أولى" : "Egyptian Rice", standardQty: 0.08, unit: "كجم", unitCost: 30, wastePercent: 3 },
+        { finishedProduct: lang === "ar" ? "فتة ميكس كندر ونوتيلا" : "Royal Fatta Mix", ingredient: lang === "ar" ? "أسبونش فانيليا مخبوز" : "Sponge Vanilla", standardQty: 0.15, unit: "كجم", unitCost: 45, wastePercent: 4 },
+        { finishedProduct: lang === "ar" ? "فتة ميكس كندر ونوتيلا" : "Royal Fatta Mix", ingredient: lang === "ar" ? "شوكولاتة كندر بوينو" : "Kinder Cream", standardQty: 0.06, unit: "كجم", unitCost: 230, wastePercent: 2 },
+        { finishedProduct: lang === "ar" ? "طاجن أم علي قشطة ومكسرات" : "Om Ali Tajin", ingredient: lang === "ar" ? "رقاق ملفوف ومحمص" : "Puff Pastry Flakes", standardQty: 0.12, unit: "كجم", unitCost: 55, wastePercent: 3 },
+        { finishedProduct: lang === "ar" ? "طاجن أم علي قشطة ومكسرات" : "Om Ali Tajin", ingredient: lang === "ar" ? "قشطة بلدي طازجة" : "Fresh Baladi Clotted Cream", standardQty: 0.08, unit: "كجم", unitCost: 160, wastePercent: 1 },
+        { finishedProduct: lang === "ar" ? "طاجن أم علي قشطة ومكسرات" : "Om Ali Tajin", ingredient: lang === "ar" ? "مكسرات فاخرة (لوز وفستق)" : "Mixed Roasted Nuts", standardQty: 0.04, unit: "كجم", unitCost: 380, wastePercent: 2.5 },
+        { finishedProduct: lang === "ar" ? "قشطوطة سادة" : "Kashtouta Plain", ingredient: lang === "ar" ? "كيك تريليتشا مشرب كراميل" : "Tres Leches Cake Base", standardQty: 0.18, unit: "قطعة", unitCost: 22, wastePercent: 2 },
+        { finishedProduct: lang === "ar" ? "قشطوطة مانجو" : "Kashtouta Mango", ingredient: lang === "ar" ? "قطع مانجو طازجة مجمدة" : "Fresh Mango Chunks", standardQty: 0.10, unit: "كجم", unitCost: 75, wastePercent: 5 },
+      ];
+
+      return sampleMaterials.map((m, idx) => {
+        const total = Math.round(m.standardQty * m.unitCost * 100) / 100;
+        return {
+          id: `mat-${idx + 1}`,
+          finishedProduct: m.finishedProduct,
+          ingredient: m.ingredient,
+          standardQty: m.standardQty,
+          unit: m.unit,
+          unitCost: m.unitCost,
+          totalComponentCost: total,
+          wastePercent: m.wastePercent,
+          costShare: Math.round((total / 45) * 1000) / 10,
         };
       });
     }

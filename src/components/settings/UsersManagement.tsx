@@ -63,6 +63,8 @@ export const AVAILABLE_ROLES = [
   { value: "branch_manager", ar: "Branch Manager (مدير فرع ونقاط بيع)", en: "Branch Manager (Retail)" },
   { value: "manager", ar: "Manager (مدير إدارة / تشغيل)", en: "Manager (Operations)" },
   { value: "chef", ar: "Chef (شيف تصنيع وحلويات)", en: "Chef (Kitchen & Pastry)" },
+  { value: "production_manager", ar: "Production Manager (مدير الإنتاج والتصنيع)", en: "Production Manager (Factory Ops)" },
+  { value: "kitchen_supervisor", ar: "Kitchen Supervisor (مشرف صالة تشغيل / شيف قسم)", en: "Kitchen Supervisor" },
   { value: "sales", ar: "Sales (مبيعات وكاشير)", en: "Sales (Cashier & Rep)" },
   { value: "warehouse", ar: "Warehouse (مخازن وسلاسل إمداد)", en: "Warehouse (Stock & Supply)" },
   { value: "driver", ar: "Driver (سائق وتوزيع أسطول)", en: "Driver (Delivery & Fleet)" },
@@ -94,6 +96,10 @@ export function getRoleBadgeClass(role: string): string {
     case "manager":
     case "kitchen":
       return "bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30";
+    case "production_manager":
+      return "bg-amber-600/15 text-amber-700 dark:text-amber-300 border-amber-500/30";
+    case "kitchen_supervisor":
+      return "bg-orange-600/15 text-orange-700 dark:text-orange-300 border-orange-500/30";
     case "chef":
       return "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30";
     case "sales":
@@ -2674,6 +2680,18 @@ function UserFormModal({
       setFormData((prev) => ({
         ...prev,
         allowedPages: ["/dashboard", "/accounting", "/sales", "/purchases", "/inventory", "/reports"],
+      }));
+    } else if (role === "production_manager") {
+      setFormData((prev) => ({
+        ...prev,
+        allowedPages: ["/", "/manufacturing", "/inventory", "/dispatch", "/reports", "/todo"],
+        allowedActions: ["stock.adjust", "stock.transfer", "reports.export"],
+      }));
+    } else if (role === "kitchen_supervisor" || role === "chef") {
+      setFormData((prev) => ({
+        ...prev,
+        allowedPages: ["/", "/manufacturing", "/inventory", "/todo"],
+        allowedActions: ["stock.adjust"],
       }));
     } else if (role === "branch_manager") {
       setFormData((prev) => ({

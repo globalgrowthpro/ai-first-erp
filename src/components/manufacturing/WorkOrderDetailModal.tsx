@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import {
   Factory,
   ChefHat,
@@ -61,6 +62,7 @@ export function WorkOrderDetailModal({
 
   const [qcNotes, setQcNotes] = useState("");
   const [isSuccessToast, setIsSuccessToast] = useState(false);
+  const [isMaterialsDrawn, setIsMaterialsDrawn] = useState(false);
 
   if (!order) return null;
 
@@ -68,23 +70,40 @@ export function WorkOrderDetailModal({
   const sourceWh = warehouses.find((w) => w.id === order.sourceWarehouseId);
   const destWh = warehouses.find((w) => w.id === order.destWarehouseId);
 
+  const handleIssueMaterialsEarly = () => {
+    order.componentsRequired.forEach((comp) => {
+      if (comp.productId && comp.requiredQty > 0) {
+        adjustStock(comp.productId, -comp.requiredQty, order.code, order.sourceWarehouseId);
+      }
+    });
+    setIsMaterialsDrawn(true);
+    toast.success(
+      pick(
+        `تم تسجيل إذن صرف الخامات وسحبها من المستودع بنجاح لأمر الإنتاج (${order.code})`,
+        `Materials successfully drawn and issued for (${order.code})`
+      )
+    );
+  };
+
   const handleNextStage = () => {
     if (currentStageIndex < 0 || currentStageIndex >= STAGES.length - 1) return;
     const nextStageObj = STAGES[currentStageIndex + 1];
     if (!nextStageObj) return;
     const next = nextStageObj.key;
 
-    // If transitioning to completed, simulate stock movement
+    // If transitioning to completed, record accurate stock movement with warehouse & reference
     if (next === "completed") {
-      // 1. Deduct raw materials from source warehouse
-      order.componentsRequired.forEach((comp) => {
-        if (comp.productId && comp.requiredQty > 0) {
-          adjustStock(comp.productId, -comp.requiredQty);
-        }
-      });
+      // 1. Deduct raw materials from source warehouse if not already drawn early
+      if (!isMaterialsDrawn) {
+        order.componentsRequired.forEach((comp) => {
+          if (comp.productId && comp.requiredQty > 0) {
+            adjustStock(comp.productId, -comp.requiredQty, order.code, order.sourceWarehouseId);
+          }
+        });
+      }
       // 2. Add finished goods to dest warehouse
       if (order.finishedProductId && order.targetQty > 0) {
-        adjustStock(order.finishedProductId, order.targetQty);
+        adjustStock(order.finishedProductId, order.targetQty, order.code, order.destWarehouseId);
       }
     }
 
@@ -327,12 +346,38 @@ export function WorkOrderDetailModal({
 
           {/* Raw Materials & Components Consumption Table */}
           <div className="space-y-2">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Boxes className="size-3.5 text-primary" />
-              <span>
-                {pick("مكونات الوصفة المسحوبة من المطبخ المركزي", "Batch Ingredients Consumed")}
-              </span>
-            </h4>
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                <Boxes className="size-3.5 text-primary" />
+                <span>
+                  {pick(
+                    `مكونات الوصفة وخامات التشغيل (${sourceWh ? pick(sourceWh.name.ar, sourceWh.name.en) : pick("مخزن خامات المصنع", "Raw Materials Store")})`,
+                    `Recipe Ingredients & Raw Materials (${sourceWh ? pick(sourceWh.name.ar, sourceWh.name.en) : "Raw Store"})`
+                  )}
+                </span>
+              </h4>
+
+              {order.status !== "completed" && order.status !== "cancelled" && (
+                <button
+                  type="button"
+                  onClick={handleIssueMaterialsEarly}
+                  disabled={isMaterialsDrawn}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    isMaterialsDrawn
+                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+                      : "bg-primary text-primary-foreground hover:bg-primary/90 shadow-2xs"
+                  }`}
+                  title={pick("تسجيل إذن صرف وسحب الخامات من المستودع لأمر التشغيل", "Issue materials and deduct from inventory")}
+                >
+                  <Check className="size-3.5" />
+                  <span>
+                    {isMaterialsDrawn
+                      ? pick("تم سحب وصرف الخامات", "Materials Issued")
+                      : pick("إذن صرف خامات مبكر", "Issue Materials Now")}
+                  </span>
+                </button>
+              )}
+            </div>
 
             <div className="rounded-xl border border-border/70 overflow-hidden bg-card text-xs">
               <table className="w-full text-start border-collapse">
