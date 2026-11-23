@@ -2,37 +2,40 @@
 TITLE Wazeer El-Helw - POS Terminal
 COLOR 0A
 
+SET "SCRIPT_DIR=%~dp0"
+IF "%SCRIPT_DIR:~-1%"=="\" SET "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
+CD /D "%SCRIPT_DIR%"
+
 ECHO ==============================================================================
 ECHO   [Wazeer El-Helw Confectionery - POS Terminal]
 ECHO   Launching Cashier Terminal in Kiosk Mode with Silent Printing...
 ECHO ==============================================================================
 ECHO.
 
-SET "SCRIPT_DIR=%~dp0"
 SET "POS_DATA_DIR=C:\Hafez_POS_Profile"
-SET "TARGET_URL=http://localhost:8080/index.html"
+SET "TARGET_URL=http://localhost:8099/index.html"
 
 REM Ensure dedicated POS profile exists to safeguard cashier IndexedDB
 IF NOT EXIST "%POS_DATA_DIR%" MKDIR "%POS_DATA_DIR%" >nul 2>&1
 
 REM 1. Check if main ERP server is already running on port 3000
-powershell -NoProfile -Command "$c = New-Object System.Net.Sockets.TcpClient; try { $c.Connect('127.0.0.1', 3000); exit 0 } catch { exit 1 }" >nul 2>&1
+powershell -NoProfile -Command "try { if ((Invoke-WebRequest -Uri 'http://127.0.0.1:3000/pos' -UseBasicParsing -TimeoutSec 1).StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
 IF %ERRORLEVEL% EQU 0 (
     ECHO [STATUS] Main ERP server detected on port 3000. Connecting...
     SET "TARGET_URL=http://localhost:3000/pos"
     GOTO LAUNCH_BROWSER
 )
 
-REM 2. Ensure local high-speed offline HTTP server is running on port 8080
-powershell -NoProfile -Command "$c = New-Object System.Net.Sockets.TcpClient; try { $c.Connect('127.0.0.1', 8080); exit 0 } catch { exit 1 }" >nul 2>&1
+REM 2. Ensure local high-speed offline HTTP server is running on port 8099
+powershell -NoProfile -Command "try { if ((Invoke-WebRequest -Uri 'http://127.0.0.1:8099/index.html' -UseBasicParsing -TimeoutSec 1).StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
 IF %ERRORLEVEL% NEQ 0 (
-    ECHO [STATUS] Starting local offline web server on port 8080...
-    START /MIN "WazeerPOSServer" powershell -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%server.ps1" -Port 8080
-    powershell -NoProfile -Command "Start-Sleep -Milliseconds 400" >nul 2>&1
+    ECHO [STATUS] Starting local offline web server on port 8099...
+    START /MIN "WazeerPOSServer" powershell -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%\server.ps1" -Port 8099 -RootDirectory "%SCRIPT_DIR%"
+    powershell -NoProfile -Command "Start-Sleep -Milliseconds 600" >nul 2>&1
 )
 
-ECHO [STATUS] Connected to Local POS Web Server: http://localhost:8080
-SET "TARGET_URL=http://localhost:8080/index.html"
+ECHO [STATUS] Connected to Local POS Web Server: http://localhost:8099
+SET "TARGET_URL=http://localhost:8099/index.html"
 
 :LAUNCH_BROWSER
 REM Locate Chrome or Edge

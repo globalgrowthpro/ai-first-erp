@@ -1,12 +1,19 @@
 param(
-    [int]$Port = 8080,
-    [string]$RootDirectory = $PSScriptRoot
+    [int]$Port = 8099,
+    [string]$RootDirectory = ""
 )
 
 $ErrorActionPreference = "SilentlyContinue"
 
-if (-not $RootDirectory) {
-    $RootDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path
+# Reliably resolve script directory
+if ([string]::IsNullOrWhiteSpace($RootDirectory) -or -not (Test-Path $RootDirectory)) {
+    if ($PSScriptRoot -and (Test-Path $PSScriptRoot)) {
+        $RootDirectory = $PSScriptRoot
+    } elseif ($MyInvocation.MyCommand.Path) {
+        $RootDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path
+    } else {
+        $RootDirectory = (Get-Location).Path
+    }
 }
 
 $listener = New-Object System.Net.HttpListener
@@ -16,7 +23,7 @@ $listener.Prefixes.Add("http://localhost:$Port/")
 try {
     $listener.Start()
 } catch {
-    # Port already occupied or listener running
+    # Port already active or another instance listening
     exit 0
 }
 
@@ -26,12 +33,21 @@ while ($listener.IsListening) {
         $request = $context.Request
         $response = $context.Response
 
-        $relPath = $request.Url.LocalPath.TrimStart('/')
-        if ([string]::IsNullOrWhiteSpace($relPath) -or $relPath -eq "/") {
-            $relPath = "index.html"
+        $rawPath = [System.Uri]::UnescapeDataString($request.Url.LocalPath.TrimStart('/'))
+        if ([string]::IsNullOrWhiteSpace($rawPath) -or $rawPath -eq "/" -or $rawPath -eq "pos" -or $rawPath -eq "pos.html") {
+            $rawPath = "index.html"
         }
-        $relPath = $relPath.Replace('/', [System.IO.Path]::DirectorySeparatorChar)
+
+        $relPath = $rawPath.Replace('/', [System.IO.Path]::DirectorySeparatorChar)
         $fullPath = Join-Path $RootDirectory $relPath
+
+        # If static file not found, fallback to index.html (SPA Fallback - never 404 on app)
+        if (-not (Test-Path $fullPath -PathType Leaf)) {
+            $candidateIndex = Join-Path $RootDirectory "index.html"
+            if (Test-Path $candidateIndex -PathType Leaf) {
+                $fullPath = $candidateIndex
+            }
+        }
 
         if (Test-Path $fullPath -PathType Leaf) {
             $ext = [System.IO.Path]::GetExtension($fullPath).ToLower()
@@ -59,6 +75,6 @@ while ($listener.IsListening) {
         }
         $response.OutputStream.Close()
     } catch {
-        # Continue loop on request error
+        # Keep server alive on socket exceptions
     }
 }

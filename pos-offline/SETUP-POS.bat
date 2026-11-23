@@ -6,7 +6,7 @@ SET "SCRIPT_DIR=%~dp0"
 IF "%SCRIPT_DIR:~-1%"=="\" SET "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
 
 ECHO ==============================================================================
-ECHO   [Wazeer El-Helw Confectionery - POS Auto-Setup]
+ECHO   [Wazeer El-Helw Confectionery - POS Auto-Setup Developer Mr.Hafez Rahim]  
 ECHO ==============================================================================
 ECHO.
 
