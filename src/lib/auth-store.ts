@@ -6,7 +6,17 @@ export interface AppUser {
   name: { ar: string; en: string };
   email: string;
   role:
-    "admin" | "cfo" | "kitchen" | "sales" | "warehouse" | "ai" | "user" | "pos_cashier" | string;
+    | "admin"
+    | "cfo"
+    | "kitchen"
+    | "sales"
+    | "warehouse"
+    | "ai"
+    | "user"
+    | "pos_cashier"
+    | "production_manager"
+    | "kitchen_supervisor"
+    | string;
   roleLabel: { ar: string; en: string };
   department: { ar: string; en: string };
   position: { ar: string; en: string };
@@ -700,6 +710,10 @@ export function useAuthStore() {
           ? DEFAULT_USER.allowedPages
           : effectiveRole === "pos_cashier"
           ? ["/pos"]
+          : effectiveRole === "production_manager"
+          ? ["/", "/manufacturing", "/inventory", "/dispatch", "/reports", "/todo"]
+          : effectiveRole === "kitchen_supervisor" || effectiveRole === "chef"
+          ? ["/", "/manufacturing", "/inventory", "/todo"]
           : ["/pos"];
 
       const resolvedNameAr =
@@ -738,6 +752,8 @@ export function useAuthStore() {
           true,
         );
       } else {
+        const isProdRole =
+          effectiveRole === "production_manager" || effectiveRole === "kitchen_supervisor";
         persistSession(
           {
             ...DEFAULT_USER,
@@ -745,8 +761,26 @@ export function useAuthStore() {
             email: cleanEmail,
             role: effectiveRole as any,
             roleLabel: {
-              ar: effectiveRole === "helpdesk" ? "مسؤول الدعم الفني" : "موظف معتمد",
-              en: effectiveRole === "helpdesk" ? "Help Desk Technician" : "Staff Member",
+              ar:
+                effectiveRole === "production_manager"
+                  ? "مدير الإنتاج والتصنيع"
+                  : effectiveRole === "kitchen_supervisor"
+                  ? "مشرف صالة تشغيل / شيف قسم"
+                  : effectiveRole === "helpdesk"
+                  ? "مسؤول الدعم الفني"
+                  : "موظف معتمد",
+              en:
+                effectiveRole === "production_manager"
+                  ? "Production Manager"
+                  : effectiveRole === "kitchen_supervisor"
+                  ? "Kitchen & Production Supervisor"
+                  : effectiveRole === "helpdesk"
+                  ? "Help Desk Technician"
+                  : "Staff Member",
+            },
+            department: {
+              ar: isProdRole ? "إدارة الإنتاج والمصنع المركزي" : DEFAULT_USER.department.ar,
+              en: isProdRole ? "Central Factory & Production" : DEFAULT_USER.department.en,
             },
             allowedPages: resolvedPages,
             allowedActions: userAllowedActions,

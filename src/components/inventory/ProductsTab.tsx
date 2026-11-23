@@ -673,6 +673,11 @@ export function ProductsTab({
     }
 
     setIsFormModalOpen(false);
+    toast.success(
+      editingProduct
+        ? pick("تم حفظ وتحديث بيانات الصنف بنجاح", "Product updated successfully")
+        : pick("تمت إضافة الصنف الجديد بنجاح", "Product added successfully")
+    );
   };
 
   // Unique groups from products list

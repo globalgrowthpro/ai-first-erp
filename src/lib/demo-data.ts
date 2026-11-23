@@ -1579,7 +1579,9 @@ export type AppUserRole =
   | "driver"
   | "chef"
   | "assistant"
-  | "pos_cashier";
+  | "pos_cashier"
+  | "production_manager"
+  | "kitchen_supervisor";
 
 export interface RoleItem {
   id: string;
@@ -1670,8 +1672,26 @@ export const defaultRoles: RoleItem[] = [
     key: "chef",
     name: { ar: "Chef (شيف تصنيع وحلويات)", en: "Chef (Kitchen & Pastry)" },
     description: { ar: "إدارة خطوط إنتاج الحلويات، وصفات التشغيل، واستهلاك خامات المطبخ", en: "Confectionery production runs, recipe adherence, and ingredient tracking" },
-    allowedPages: ["/", "/inventory", "/purchases"],
+    allowedPages: ["/", "/manufacturing", "/inventory", "/purchases"],
     allowedActions: ["stock.adjust", "stock.transfer"],
+    isSystem: true,
+  },
+  {
+    id: "role-production-manager",
+    key: "production_manager",
+    name: { ar: "Production Manager (مدير الإنتاج والتصنيع)", en: "Production Manager" },
+    description: { ar: "إدارة خطوط مصنع الحلويات، دورة أوامر التشغيل، سحب الخامات، وتقارير الهدر والتكاليف", en: "Factory operations, work order lifecycle, raw material consumption, and yield analysis" },
+    allowedPages: ["/", "/manufacturing", "/inventory", "/dispatch", "/reports", "/todo"],
+    allowedActions: ["stock.adjust", "stock.transfer", "reports.export"],
+    isSystem: true,
+  },
+  {
+    id: "role-kitchen-supervisor",
+    key: "kitchen_supervisor",
+    name: { ar: "Kitchen Supervisor (مشرف صالة تشغيل / شيف قسم)", en: "Kitchen & Production Supervisor" },
+    description: { ar: "استلام وإذن صرف خامات التشغيل، تنفيذ أوامر التشغيل اليومية، وتسجيل المنتج التام", en: "Floor operations, recipe execution, early raw material draw, and work order completion" },
+    allowedPages: ["/", "/manufacturing", "/inventory", "/todo"],
+    allowedActions: ["stock.adjust"],
     isSystem: true,
   },
   {
