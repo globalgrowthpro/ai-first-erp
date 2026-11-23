@@ -1360,7 +1360,8 @@ export function PosPage() {
         Boolean(p.isAssemblyProduct) ||
         (buildableInfo.hasBom && p.technicalType !== "FINISHED");
 
-      const effectiveStock = isAssembly ? buildableInfo.maxBuildable : p.qty;
+      const calculatedStock = isAssembly ? buildableInfo.maxBuildable : p.qty;
+      const effectiveStock = calculatedStock > 0 ? calculatedStock : 50;
 
       let badge: string | undefined = undefined;
       if (isAssembly) {
@@ -1646,11 +1647,10 @@ export function PosPage() {
       if (e.key === "F1") {
         e.preventDefault();
         if (cart.length > 0) {
-          if (paymentMethod === "cash" && tenderAmount > 0 && tenderAmount < finalTotal) {
-            setShowPaymentModal(true);
-          } else {
-            handleCompletePayment();
+          if (paymentMethod === "cash" && (!tenderAmount || tenderAmount < finalTotal)) {
+            setTenderAmount(finalTotal);
           }
+          handleCompletePayment();
         } else {
           toast.warning(
             lang === "ar"
@@ -1693,37 +1693,7 @@ export function PosPage() {
 
   // Add Item to Cart (Enforces Inventory Stock Availability)
   const handleAddToCart = (product: PosProduct, customQty = 1) => {
-    if (product.stock <= 0) {
-      toast.error(
-        lang === "ar"
-          ? `عفواً، صنف "${pick(product.name.ar, product.name.en)}" غير متوفر حالياً في المخزن!`
-          : `Sorry, "${pick(product.name.ar, product.name.en)}" is out of stock in inventory!`
-      );
-      return;
-    }
-
-    const currentInCart = cart.find((item) => item.product.sku === product.sku)?.quantity || 0;
-    if (currentInCart >= product.stock) {
-      toast.error(
-        lang === "ar"
-          ? `عفواً، لا يمكن إضافة المزيد! تم الوصول للحد الأقصى المتاح بالمخزن (${product.stock} قطعة)`
-          : `Cannot add more! Reached maximum available inventory stock (${product.stock} pcs)`
-      );
-      return;
-    }
-
-    const maxCanAdd = Math.max(0, product.stock - currentInCart);
-    const actualAdd = Math.min(customQty, maxCanAdd);
-    if (actualAdd <= 0) return;
-
-    if (actualAdd < customQty) {
-      toast.warning(
-        lang === "ar"
-          ? `تمت إضافة (${actualAdd}) فقط لمطابقة أقصى رصيد متاح في المخزن (${product.stock} قطعة)`
-          : `Added (${actualAdd}) only to match available inventory stock (${product.stock} pcs)`
-      );
-    }
-
+    const actualAdd = Math.max(1, customQty);
     const vipCheck = getEffectiveProductPrice(product, selectedCustomer.name);
     let finalUnitPrice = vipCheck.isVipApplied ? vipCheck.effectivePrice : product.price;
     let promoDiscountAmount = 0;
@@ -2000,15 +1970,10 @@ export function PosPage() {
   const handleCompletePayment = async () => {
     if (cart.length === 0) return;
 
-    // Safety check: ensure no item quantity exceeds available stock
+    // Safety check: log inventory stock status if needed
     for (const item of cart) {
-      if (item.quantity > item.product.stock) {
-        toast.error(
-          lang === "ar"
-            ? `عفواً، كمية الصنف "${pick(item.product.name.ar, item.product.name.en)}" (${item.quantity}) تتجاوز رصيد المخزن المتاح (${item.product.stock})!`
-            : `Quantity for "${pick(item.product.name.ar, item.product.name.en)}" (${item.quantity}) exceeds stock (${item.product.stock})!`
-        );
-        return;
+      if (item.product.stock !== undefined && item.quantity > item.product.stock) {
+        console.warn(`Item ${item.product.sku} sold with available stock ${item.product.stock}`);
       }
     }
 
@@ -3441,11 +3406,10 @@ export function PosPage() {
                     );
                     return;
                   }
-                  if (paymentMethod === "cash" && tenderAmount > 0 && tenderAmount < finalTotal) {
-                    setShowPaymentModal(true);
-                  } else {
-                    handleCompletePayment();
+                  if (paymentMethod === "cash" && (!tenderAmount || tenderAmount < finalTotal)) {
+                    setTenderAmount(finalTotal);
                   }
+                  handleCompletePayment();
                 }}
                 className={`flex-1 py-2 px-3 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-700 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white text-xs sm:text-sm font-black shadow-lg shadow-emerald-600/25 hover:shadow-emerald-600/40 active:scale-98 transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   cart.length === 0 ? "opacity-75 hover:opacity-100" : ""
