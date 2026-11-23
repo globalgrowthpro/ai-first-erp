@@ -110,6 +110,33 @@
   --shadow-soft: 0 12px 32px -18px oklch(0.19 0.03 275 / 0.25);
 }
 
+.dark {
+  --background: oklch(0.14 0.02 260);
+  --foreground: oklch(0.96 0.01 260);
+  --card: oklch(0.18 0.02 260);
+  --card-foreground: oklch(0.96 0.01 260);
+  --popover: oklch(0.18 0.02 260);
+  --popover-foreground: oklch(0.96 0.01 260);
+
+  --secondary: oklch(0.22 0.02 260);
+  --secondary-foreground: oklch(0.96 0.01 260);
+  --muted: oklch(0.22 0.02 260);
+  --muted-foreground: oklch(0.68 0.02 260);
+  --accent: oklch(0.25 0.04 250);
+  --accent-foreground: oklch(0.96 0.01 260);
+
+  --ink: oklch(0.1 0.02 260);
+  --ink-foreground: oklch(0.98 0 0);
+
+  --border: oklch(0.28 0.02 260);
+  --input: oklch(0.28 0.02 260);
+  --ring: oklch(0.53 0.23 5.5);
+
+  --shadow-hard: 0 10px 25px -5px rgb(0 0 0 / 0.4), 0 8px 10px -6px rgb(0 0 0 / 0.3);
+  --shadow-hard-sm: 0 1px 3px 0 rgb(0 0 0 / 0.3), 0 1px 2px -1px rgb(0 0 0 / 0.3);
+  --shadow-soft: 0 12px 32px -18px rgb(0 0 0 / 0.5);
+}
+
 @layer base {
   * {
     border-color: var(--color-border);
