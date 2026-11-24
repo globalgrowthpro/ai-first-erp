@@ -392,6 +392,21 @@ export function useTreasuryStore() {
     };
   }, [safes, transactions]);
 
+  const seedDefaultSafes = useCallback(async () => {
+    const defaults = [
+      { code: "SAFE-MAIN", name_ar: "الخزينة الرئيسية — الإدارة", name_en: "Main Cash Safe — HQ", safe_type: "cash", account_code: "1111", opening_balance: 0, current_balance: 0, is_active: true },
+      { code: "SAFE-KORBA", name_ar: "خزينة فرع الكوربة", name_en: "Korba Branch Safe", safe_type: "branch_safe", account_code: "1112", opening_balance: 0, current_balance: 0, is_active: true },
+      { code: "BANK-CIB", name_ar: "حساب البنك التجاري الدولي (CIB)", name_en: "CIB Bank Account", safe_type: "bank", account_code: "1113", opening_balance: 0, current_balance: 0, is_active: true },
+      { code: "BANK-NBE", name_ar: "حساب البنك الأهلي المصري (NBE)", name_en: "National Bank of Egypt (NBE)", safe_type: "bank", account_code: "1114", opening_balance: 0, current_balance: 0, is_active: true },
+      { code: "WALLET-INSTA", name_ar: "محفظة إنستاباي وفودافون كاش", name_en: "InstaPay & Vodafone Cash Wallet", safe_type: "wallet", account_code: "1115", opening_balance: 0, current_balance: 0, is_active: true },
+    ];
+    const { error: upErr } = await (supabase as any)
+      .from("treasury_safes")
+      .upsert(defaults, { onConflict: "code", ignoreDuplicates: true });
+    if (upErr) throw new Error(upErr.message);
+    await fetchTreasury();
+  }, [fetchTreasury]);
+
   return {
     safes,
     transactions,
@@ -401,6 +416,7 @@ export function useTreasuryStore() {
     refresh: fetchTreasury,
     createSafe,
     deleteSafe,
+    seedDefaultSafes,
     recordTransaction,
   };
 }

@@ -57,7 +57,7 @@ DROP POLICY IF EXISTS "Allow all on treasury_transactions" ON public.treasury_tr
 CREATE POLICY "Allow all on treasury_transactions" ON public.treasury_transactions
   FOR ALL USING (true) WITH CHECK (true);
 
--- 4. Enable Supabase Realtime for live treasury updates
+-- 4. Enable Supabase Realtime
 DO $$
 DECLARE
   t text;
@@ -71,3 +71,13 @@ BEGIN
     END;
   END LOOP;
 END $$;
+
+-- 5. Default Safes & Bank Accounts (Starting at 0.00 Balance)
+INSERT INTO public.treasury_safes (code, name_ar, name_en, safe_type, account_code, opening_balance, current_balance)
+VALUES
+  ('SAFE-MAIN', 'الخزينة الرئيسية — الإدارة', 'Main Cash Safe — HQ', 'cash', '1111', 0, 0),
+  ('SAFE-KORBA', 'خزينة فرع الكوربة', 'Korba Branch Safe', 'branch_safe', '1112', 0, 0),
+  ('BANK-CIB', 'حساب البنك التجاري الدولي (CIB)', 'CIB Bank Account', 'bank', '1113', 0, 0),
+  ('BANK-NBE', 'حساب البنك الأهلي المصري (NBE)', 'National Bank of Egypt (NBE)', 'bank', '1114', 0, 0),
+  ('WALLET-INSTA', 'محفظة إنستاباي وفودافون كاش', 'InstaPay & Vodafone Cash Wallet', 'wallet', '1115', 0, 0)
+ON CONFLICT (code) DO NOTHING;
