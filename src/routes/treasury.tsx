@@ -96,6 +96,7 @@ function TreasuryPage() {
   const [txParty, setTxParty] = useState("");
   const [txCounterAcc, setTxCounterAcc] = useState("");
   const [txMethod, setTxMethod] = useState("cash");
+  const [txDate, setTxDate] = useState(() => new Date().toISOString().slice(0, 16));
   const [txRef, setTxRef] = useState("");
   const [txNotes, setTxNotes] = useState("");
   const [submittingTx, setSubmittingTx] = useState(false);
@@ -126,17 +127,13 @@ function TreasuryPage() {
   const { currentPage: page, setCurrentPage: setPage, paginatedData: paginatedItems } = usePagination(filteredTx, 25);
 
   const openTxModal = (mode: "receipt" | "payment" | "transfer") => {
-    if (safes.length === 0) {
-      toast.warning(pick("يرجى إضافة خزنة أو حساب بنكي أولاً", "Please add a safe or bank account first"));
-      setIsAddSafeOpen(true);
-      return;
-    }
     setTxSafeId(selectedSafeId !== "all" ? selectedSafeId : (safes[0]?.id || ""));
     setTxTargetSafeId(safes[1]?.id || "");
     setTxAmount("");
     setTxParty("");
-    setTxCounterAcc(mode === "receipt" ? "1121" : "5200");
+    setTxCounterAcc(mode === "receipt" ? "1121" : mode === "payment" ? "5200" : "");
     setTxMethod("cash");
+    setTxDate(new Date().toISOString().slice(0, 16));
     setTxRef("");
     setTxNotes("");
     setTxModalMode(mode);
@@ -189,6 +186,7 @@ function TreasuryPage() {
         partyName: txParty,
         counterAccountCode: txCounterAcc,
         paymentMethod: txMethod,
+        txDate: txDate ? new Date(txDate).toISOString() : undefined,
         reference: txRef,
         notes: txNotes,
       });
@@ -546,121 +544,243 @@ function TreasuryPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Receipt / Payment / Transfer Modal */}
+      {/* Receipt / Payment / Transfer Modal (Distinct tailored fields per operation) */}
       <Dialog open={txModalMode !== null} onOpenChange={(o) => !o && setTxModalMode(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>
-              {txModalMode === "receipt" && pick("إصدار سند قبض نقدي / بنكي", "New Receipt Voucher")}
-              {txModalMode === "payment" && pick("إصدار سند صرف نقدي / بنكي", "New Payment Voucher")}
-              {txModalMode === "transfer" && pick("تحويل بين الخزائن والبنوك", "Safe-to-Safe / Bank Transfer")}
+            <DialogTitle className="flex items-center gap-2">
+              {txModalMode === "receipt" && (
+                <>
+                  <ArrowDownLeft className="size-4 text-emerald-600" />
+                  <span>{pick("إصدار سند قبض نقدي / بنكي", "New Receipt Voucher")}</span>
+                </>
+              )}
+              {txModalMode === "payment" && (
+                <>
+                  <ArrowUpRight className="size-4 text-rose-600" />
+                  <span>{pick("إصدار سند صرف نقدي / بنكي", "New Payment Voucher")}</span>
+                </>
+              )}
+              {txModalMode === "transfer" && (
+                <>
+                  <ArrowLeftRight className="size-4 text-blue-600" />
+                  <span>{pick("تحويل بين الخزائن والبنوك", "Safe-to-Safe / Bank Transfer")}</span>
+                </>
+              )}
             </DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleRecordTx} className="space-y-3 text-xs">
-            <div>
-              <label className="font-bold block mb-1">
-                {txModalMode === "transfer" ? pick("من خزنة / بنك", "From Safe / Bank") : pick("الخزنة / البنك", "Safe / Bank")}
-              </label>
-              <select
-                value={txSafeId}
-                onChange={(e) => setTxSafeId(e.target.value)}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 font-bold"
-              >
-                {safes.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {pick(s.nameAr, s.nameEn)} ({money(s.currentBalance)})
-                  </option>
-                ))}
-              </select>
-            </div>
 
-            {txModalMode === "transfer" && (
+          {safes.length === 0 ? (
+            <div className="p-4 rounded-xl border border-amber-500/40 bg-amber-500/10 text-xs space-y-3">
+              <p className="font-bold text-amber-800 dark:text-amber-200">
+                {pick(
+                  "لا توجد خزائن أو حسابات بنكية مسجلة حالياً لتنفيذ هذه الحركة.",
+                  "No safes or bank accounts exist yet to record this movement."
+                )}
+              </p>
+              <div className="flex justify-end gap-2">
+                <Btn type="button" variant="outline" onClick={() => setTxModalMode(null)}>
+                  {pick("إغلاق", "Close")}
+                </Btn>
+                <Btn
+                  type="button"
+                  onClick={() => {
+                    setTxModalMode(null);
+                    setIsAddSafeOpen(true);
+                  }}
+                >
+                  <Plus className="size-3.5" />
+                  {pick("إضافة خزنة / بنك الآن", "Add Safe / Bank Now")}
+                </Btn>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleRecordTx} className="space-y-3 text-xs">
               <div>
-                <label className="font-bold block mb-1">{pick("إلى خزنة / بنك", "To Safe / Bank")}</label>
+                <label className="font-bold block mb-1">
+                  {txModalMode === "receipt"
+                    ? pick("الخزنة / البنك المستلم", "Receiving Safe / Bank")
+                    : txModalMode === "payment"
+                    ? pick("الخزنة / البنك المنصرف منه", "Source Safe / Bank")
+                    : pick("من خزنة / بنك (المصدر)", "From Safe / Bank")}
+                </label>
                 <select
-                  value={txTargetSafeId}
-                  onChange={(e) => setTxTargetSafeId(e.target.value)}
+                  value={txSafeId}
+                  onChange={(e) => setTxSafeId(e.target.value)}
                   className="w-full rounded-lg border border-border bg-background px-3 py-2 font-bold"
                 >
-                  {safes
-                    .filter((s) => s.id !== txSafeId)
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {pick(s.nameAr, s.nameEn)} ({money(s.currentBalance)})
-                      </option>
-                    ))}
+                  {safes.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {pick(s.nameAr, s.nameEn)} ({money(s.currentBalance)})
+                    </option>
+                  ))}
                 </select>
               </div>
-            )}
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="font-bold block mb-1">{pick("المبلغ (ج.م)", "Amount (EGP)")}</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  required
-                  value={txAmount}
-                  onChange={(e) => setTxAmount(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono font-bold"
-                />
-              </div>
-              <div>
-                <label className="font-bold block mb-1">{pick("المرجع / رقم الشيك", "Reference")}</label>
-                <input
-                  type="text"
-                  value={txRef}
-                  onChange={(e) => setTxRef(e.target.value)}
-                  placeholder="REF-001"
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono"
-                />
-              </div>
-            </div>
+              {txModalMode === "transfer" && (
+                <div>
+                  <label className="font-bold block mb-1">{pick("إلى خزنة / بنك (المستلم)", "To Safe / Bank")}</label>
+                  <select
+                    value={txTargetSafeId}
+                    onChange={(e) => setTxTargetSafeId(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 font-bold"
+                  >
+                    {safes
+                      .filter((s) => s.id !== txSafeId)
+                      .map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {pick(s.nameAr, s.nameEn)} ({money(s.currentBalance)})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
 
-            {txModalMode !== "transfer" && (
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="font-bold block mb-1">{pick("الجهة / العميل / المورد", "Party Name")}</label>
+                  <label className="font-bold block mb-1">{pick("المبلغ (ج.م)", "Amount (EGP)")}</label>
                   <input
-                    type="text"
-                    value={txParty}
-                    onChange={(e) => setTxParty(e.target.value)}
-                    placeholder={pick("اسم العميل أو المورد", "Customer / Supplier")}
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    required
+                    value={txAmount}
+                    onChange={(e) => setTxAmount(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono font-bold"
                   />
                 </div>
                 <div>
-                  <label className="font-bold block mb-1">{pick("الحساب المقابل", "Counter Account")}</label>
+                  <label className="font-bold block mb-1">{pick("تاريخ ووقت الحركة", "Date & Time")}</label>
                   <input
-                    type="text"
-                    value={txCounterAcc}
-                    onChange={(e) => setTxCounterAcc(e.target.value)}
+                    type="datetime-local"
+                    value={txDate}
+                    onChange={(e) => setTxDate(e.target.value)}
                     className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono"
                   />
                 </div>
               </div>
-            )}
 
-            <div>
-              <label className="font-bold block mb-1">{pick("البيان / الملاحظات", "Notes")}</label>
-              <textarea
-                rows={2}
-                value={txNotes}
-                onChange={(e) => setTxNotes(e.target.value)}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2"
-              />
-            </div>
+              {txModalMode === "receipt" && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-bold block mb-1">{pick("استلمنا من (العميل / الجهة)", "Received From")}</label>
+                    <input
+                      type="text"
+                      required
+                      value={txParty}
+                      onChange={(e) => setTxParty(e.target.value)}
+                      placeholder={pick("اسم العميل أو الفرع", "Customer or Branch")}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold block mb-1">{pick("بند / حساب القبض", "Receipt Category")}</label>
+                    <select
+                      value={txCounterAcc}
+                      onChange={(e) => setTxCounterAcc(e.target.value)}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2 font-bold"
+                    >
+                      <option value="1121">{pick("تحصيل مديونية عميل (1121)", "Customer Collection (1121)")}</option>
+                      <option value="4100">{pick("إيرادات مبيعات (4100)", "Sales Revenue (4100)")}</option>
+                      <option value="1115">{pick("تصفية وردية كاشير (1115)", "Cashier Shift Settlement (1115)")}</option>
+                      <option value="4200">{pick("إيرادات أخرى (4200)", "Other Income (4200)")}</option>
+                    </select>
+                  </div>
+                </div>
+              )}
 
-            <div className="flex justify-end gap-2 pt-2">
-              <Btn type="button" variant="outline" onClick={() => setTxModalMode(null)}>
-                {pick("إلغاء", "Cancel")}
-              </Btn>
-              <Btn type="submit" disabled={submittingTx}>
-                {submittingTx ? pick("جاري التنفيذ...", "Processing...") : pick("اعتماد وترحيل السند", "Post Voucher")}
-              </Btn>
-            </div>
-          </form>
+              {txModalMode === "payment" && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-bold block mb-1">{pick("يصرف إلى (المورد / المستفيد)", "Paid To")}</label>
+                    <input
+                      type="text"
+                      required
+                      value={txParty}
+                      onChange={(e) => setTxParty(e.target.value)}
+                      placeholder={pick("اسم المورد أو الموظف", "Supplier or Payee")}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold block mb-1">{pick("بند / حساب الصرف", "Expense / Account")}</label>
+                    <select
+                      value={txCounterAcc}
+                      onChange={(e) => setTxCounterAcc(e.target.value)}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2 font-bold"
+                    >
+                      <option value="2111">{pick("سداد فاتورة مورد (2111)", "Supplier Payment (2111)")}</option>
+                      <option value="5200">{pick("مصروفات تشغيلية عامة (5200)", "Operating Expenses (5200)")}</option>
+                      <option value="5210">{pick("رواتب وأجور (5210)", "Salaries & Wages (5210)")}</option>
+                      <option value="5220">{pick("إيجار وكهرباء ومرافق (5220)", "Rent & Utilities (5220)")}</option>
+                      <option value="1140">{pick("عهد وسلف موظفين (1140)", "Employee Advances (1140)")}</option>
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold block mb-1">{pick("طريقة السداد / التحويل", "Method")}</label>
+                  <select
+                    value={txMethod}
+                    onChange={(e) => setTxMethod(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 font-bold"
+                  >
+                    <option value="cash">{pick("نقدي (كاش)", "Cash")}</option>
+                    <option value="bank_transfer">{pick("تحويل بنكي", "Bank Transfer")}</option>
+                    <option value="cheque">{pick("شيك", "Cheque")}</option>
+                    <option value="instapay">{pick("إنستاباي / محفظة", "InstaPay / Wallet")}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-bold block mb-1">{pick("المرجع / رقم الشيك", "Reference / Check #")}</label>
+                  <input
+                    type="text"
+                    value={txRef}
+                    onChange={(e) => setTxRef(e.target.value)}
+                    placeholder="REF-001"
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold block mb-1">{pick("البيان / الملاحظات", "Notes")}</label>
+                <textarea
+                  rows={2}
+                  value={txNotes}
+                  onChange={(e) => setTxNotes(e.target.value)}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Btn type="button" variant="outline" onClick={() => setTxModalMode(null)}>
+                  {pick("إلغاء", "Cancel")}
+                </Btn>
+                <Btn
+                  type="submit"
+                  disabled={submittingTx}
+                  className={
+                    txModalMode === "receipt"
+                      ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                      : txModalMode === "payment"
+                      ? "bg-rose-600 hover:bg-rose-700 text-white"
+                      : ""
+                  }
+                >
+                  {submittingTx
+                    ? pick("جاري التنفيذ...", "Processing...")
+                    : txModalMode === "receipt"
+                    ? pick("اعتماد سند القبض", "Post Receipt")
+                    : txModalMode === "payment"
+                    ? pick("اعتماد سند الصرف", "Post Payment")
+                    : pick("تنفيذ التحويل", "Execute Transfer")}
+                </Btn>
+              </div>
+            </form>
+          )}
         </DialogContent>
       </Dialog>
 
