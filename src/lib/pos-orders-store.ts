@@ -255,18 +255,52 @@ export function generateRealisticPosSeedOrders(): AdminPosOrder[] {
 
   let orderSeq = 101;
 
+  // Extract current Cairo local hour and minute to ensure today's seed orders never exist in the future
+  const cairoParts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Africa/Cairo",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(now);
+  const cairoH = Number(cairoParts.find((p) => p.type === "hour")?.value || 0);
+  const cairoM = Number(cairoParts.find((p) => p.type === "minute")?.value || 0);
+  const currentCairoMinutes = cairoH * 60 + cairoM;
+  const storeOpenMinutes = 8 * 60 + 30; // 08:30 AM store opening
+
   for (let daysAgo = 6; daysAgo >= 0; daysAgo--) {
-    const ordersPerDay = daysAgo === 0 ? 18 : (12 + (daysAgo % 5));
-    for (let j = 0; j < ordersPerDay; j++) {
+    let ordersForThisDay = daysAgo === 0 ? 18 : (12 + (daysAgo % 5));
+    let elapsedTodayMinutes = 0;
+
+    if (daysAgo === 0) {
+      if (currentCairoMinutes <= storeOpenMinutes) {
+        ordersForThisDay = 0; // Store has not opened yet today
+      } else {
+        elapsedTodayMinutes = currentCairoMinutes - storeOpenMinutes;
+        // Generate realistic pacing up to the current minute (e.g. 1 order every 12-15 minutes)
+        ordersForThisDay = Math.min(18, Math.max(1, Math.floor(elapsedTodayMinutes / 12)));
+      }
+    }
+
+    for (let j = 0; j < ordersForThisDay; j++) {
       const br = branches[(daysAgo + j) % branches.length];
       const preset = menuPresets[(daysAgo * 3 + j) % menuPresets.length];
       
       const orderDate = new Date(now);
       orderDate.setDate(orderDate.getDate() - daysAgo);
-      // Realistic daytime hours 10am to 11pm
-      const hour = 10 + Math.floor((j / ordersPerDay) * 13);
-      const minute = (j * 17) % 60;
-      orderDate.setHours(hour, minute, 0, 0);
+
+      if (daysAgo === 0) {
+        // Today: distribute strictly in the past between 08:30 AM and current Cairo time (up to 2 minutes ago)
+        const offset = Math.floor((j / Math.max(1, ordersForThisDay - 1)) * Math.max(1, elapsedTodayMinutes - 2));
+        const ordMin = storeOpenMinutes + offset;
+        const h = Math.floor(ordMin / 60);
+        const m = ordMin % 60;
+        orderDate.setHours(h, m, Math.floor(Math.random() * 59), 0);
+      } else {
+        // Past days: realistic operating hours 09:00 AM to 11:30 PM
+        const hour = 9 + Math.floor((j / ordersForThisDay) * 14);
+        const minute = (j * 17) % 60;
+        orderDate.setHours(hour, minute, Math.floor(Math.random() * 59), 0);
+      }
 
       const dStr = orderDate.toISOString();
       const orderNum = `ORD-${orderDate.getFullYear()}${String(orderDate.getMonth() + 1).padStart(2, "0")}${String(orderDate.getDate()).padStart(2, "0")}-${orderSeq++}`;
