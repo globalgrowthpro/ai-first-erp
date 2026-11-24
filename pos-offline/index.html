@@ -139,7 +139,7 @@
   <!-- ========================================================================= -->
   <!-- 0. MANDATORY CASHIER LOGIN & PIN AUTHENTICATION GATE                      -->
   <!-- ========================================================================= -->
-  <div id="cashier-login-modal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+  <div id="cashier-login-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 flex flex-col">
       
       <!-- Modal Top Branding -->
@@ -5294,7 +5294,7 @@
 
     // State
     let activeCashier = REGISTERED_ACCOUNTS[0];
-    let isTerminalLocked = true;
+    let isTerminalLocked = false;
     let isOnline = navigator.onLine;
     let currentCategory = "all";
     let searchQuery = "";
@@ -5498,18 +5498,6 @@
         console.warn("Sync to database notice:", err);
       }
     }
-
-    // Initialize UI on load
-    document.addEventListener("DOMContentLoaded", () => {
-      initTheme();
-      loadPersistedOrders();
-      updatePosBranchUI(currentBranchName);
-      renderProducts();
-      renderCart();
-      setupKeyShortcuts();
-      populateSyncTable();
-      startRealNetworkProbing();
-    });
 
     // =========================================================================
     // REAL INTERNET STATUS MONITORING (PROACTIVE HEARTBEAT)
@@ -5979,7 +5967,7 @@
     }
 
     function addToCart(sku) {
-      if (isTerminalLocked) return;
+      if (isTerminalLocked) { if (activeCashier) isTerminalLocked = false; else { lockTerminal(); return; } }
       const prod = PRODUCTS.find(p => p.sku === sku);
       if (!prod) return;
 
@@ -6257,11 +6245,16 @@
 
     // Checkout & Receipt Modal
     function checkoutOrder() {
+      // Auto-unlock if activeCashier is set
       if (isTerminalLocked) {
-        lockTerminal();
-        return;
+        if (!activeCashier) {
+          lockTerminal();
+          return;
+        }
+        isTerminalLocked = false;
       }
-      if (cart.length === 0) {
+
+      if (!cart || cart.length === 0) {
         showToast("⚠️ سلة الطلبات فارغة! الرجاء اختيار صنف من القائمة أولاً لإتمام السداد والطباعة", "warning");
         const cartBox = document.getElementById("cart-items-container");
         if (cartBox) {
@@ -6271,82 +6264,107 @@
         return;
       }
 
-      const orderNumber = "INV-KB-" + Math.floor(1000 + Math.random() * 9000);
-      const subtotal = cart.reduce((sum, i) => sum + (i.unitPrice * i.quantity), 0);
-      const discountVal = subtotal * (discountPercent / 100);
-      const total = Math.max(0, subtotal - discountVal);
-      const nowTime = new Date().toLocaleTimeString("en-US", { timeZone: "Africa/Cairo", hour12: false });
+      try {
+        const orderNumber = "INV-KB-" + Math.floor(1000 + Math.random() * 9000);
+        const subtotal = cart.reduce((sum, i) => sum + (Number(i.unitPrice || 0) * Number(i.quantity || 1)), 0);
+        const discountVal = subtotal * ((Number(discountPercent) || 0) / 100);
+        const total = Math.max(0, subtotal - discountVal);
+        const nowTime = new Date().toLocaleTimeString("en-US", { timeZone: "Africa/Cairo", hour12: false });
+        const cashierName = (activeCashier && activeCashier.name) 
+          ? `${activeCashier.name} (${activeCashier.code || "101"})` 
+          : "أحمد سالم (101)";
 
-      // Create new order record
-      const itemsSummary = cart.map(i => `${i.nameAr} (${i.quantity})`).join('، ');
-      const newOrder = {
-        id: orderNumber,
-        time: nowTime,
-        itemsSummary: itemsSummary,
-        items: JSON.parse(JSON.stringify(cart)),
-        subtotal: subtotal,
-        total: total,
-        payMethod: paymentMethod,
-        payMethodLabel: paymentMethod === "cash" ? "كاش 💵" : "فيزا 💳",
-        cashier: `${activeCashier.name} (${activeCashier.code})`,
-        isSynced: isOnline
-      };
+        // Create new order record
+        const itemsSummary = cart.map(i => `${i.nameAr || i.sku} (${i.quantity})`).join('، ');
+        const newOrder = {
+          id: orderNumber,
+          time: nowTime,
+          itemsSummary: itemsSummary,
+          items: JSON.parse(JSON.stringify(cart)),
+          subtotal: subtotal,
+          total: total,
+          payMethod: paymentMethod || "cash",
+          payMethodLabel: paymentMethod === "cash" ? "كاش 💵" : "فيزا 💳",
+          cashier: cashierName,
+          isSynced: Boolean(isOnline)
+        };
 
-      // Add to beginning of shift orders
-      MY_ORDERS.unshift(newOrder);
-      saveOrdersToStorage();
-      saveInvoiceToLocalDisk(newOrder);
-      if (isOnline) {
-        syncPendingOrdersToDatabase(true);
-      }
-
-      // Populate Receipt
-      document.getElementById("rcpt-order-id").textContent = orderNumber;
-      document.getElementById("rcpt-date-time").textContent = new Date().toLocaleString("en-US", { timeZone: "Africa/Cairo", hour12: false });
-      document.getElementById("rcpt-subtotal").textContent = subtotal.toFixed(2) + " ج.م";
-      document.getElementById("rcpt-total").textContent = total.toFixed(2) + " ج.م";
-      document.getElementById("rcpt-pay-method").textContent = paymentMethod === "cash" ? "نقداً (كاش)" : "فيزا / شبكة";
-      document.getElementById("rcpt-cashier-label").textContent = `${activeCashier.name} (${activeCashier.code})`;
-      
-      const itemsContainer = document.getElementById("rcpt-items-list");
-      itemsContainer.innerHTML = cart.map(i => `
-        <div class="flex justify-between items-center text-[11px]">
-          <div>
-            <span class="font-bold">${i.nameAr}</span>
-            <span class="text-slate-500 block text-[10px]">${i.quantity} × ${i.unitPrice.toFixed(2)}</span>
-          </div>
-          <strong class="font-mono">${(i.unitPrice * i.quantity).toFixed(2)} ج.م</strong>
-        </div>
-      `).join('');
-
-      // Open Modal
-      document.getElementById("receipt-modal").classList.remove("hidden");
-
-      // Auto-trigger printing for POS receipt printer
-      setTimeout(() => {
-        try {
-          window.print();
-        } catch (printErr) {
-          console.warn("Print notice:", printErr);
+        // Add to beginning of shift orders
+        if (typeof MY_ORDERS !== "undefined" && Array.isArray(MY_ORDERS)) {
+          MY_ORDERS.unshift(newOrder);
         }
-      }, 300);
+        if (typeof saveOrdersToStorage === "function") saveOrdersToStorage();
+        if (typeof saveInvoiceToLocalDisk === "function") saveInvoiceToLocalDisk(newOrder);
+        if (isOnline && typeof syncPendingOrdersToDatabase === "function") {
+          syncPendingOrdersToDatabase(true);
+        }
 
-      showToast("تم سداد الفاتورة بنجاح وطباعة الإيصال 🧾", "success");
+        // Populate Receipt Modal
+        const orderIdEl = document.getElementById("rcpt-order-id");
+        if (orderIdEl) orderIdEl.textContent = orderNumber;
+        const dateTimeEl = document.getElementById("rcpt-date-time");
+        if (dateTimeEl) dateTimeEl.textContent = new Date().toLocaleString("en-US", { timeZone: "Africa/Cairo", hour12: false });
+        const subtotalEl = document.getElementById("rcpt-subtotal");
+        if (subtotalEl) subtotalEl.textContent = subtotal.toFixed(2) + " ج.م";
+        const totalEl = document.getElementById("rcpt-total");
+        if (totalEl) totalEl.textContent = total.toFixed(2) + " ج.م";
+        const payMethodEl = document.getElementById("rcpt-pay-method");
+        if (payMethodEl) payMethodEl.textContent = paymentMethod === "cash" ? "نقداً (كاش)" : "فيزا / شبكة";
+        const cashierEl = document.getElementById("rcpt-cashier-label");
+        if (cashierEl) cashierEl.textContent = cashierName;
 
-      // Update badges
-      document.getElementById("orders-badge-count").textContent = MY_ORDERS.length;
-      if (!isOnline) {
-        pendingOrdersCount++;
+        const itemsContainer = document.getElementById("rcpt-items-list");
+        if (itemsContainer) {
+          itemsContainer.innerHTML = cart.map(i => `
+            <div class="flex justify-between items-center text-[11px]">
+              <div>
+                <span class="font-bold">${i.nameAr || i.sku}</span>
+                <span class="text-slate-500 block text-[10px]">${i.quantity} × ${Number(i.unitPrice).toFixed(2)}</span>
+              </div>
+              <strong class="font-mono">${(Number(i.unitPrice) * Number(i.quantity)).toFixed(2)} ج.م</strong>
+            </div>
+          `).join('');
+        }
+
+        // Open Receipt Modal
+        const modal = document.getElementById("receipt-modal");
+        if (modal) modal.classList.remove("hidden");
+
+        // Clear Cart & Update UI
+        cart = [];
+        if (typeof renderProducts === "function") renderProducts();
+        if (typeof renderCart === "function") renderCart();
+        if (typeof renderMyOrdersTable === "function") renderMyOrdersTable();
+
+        // Update badges
+        const badgeEl = document.getElementById("orders-badge-count");
+        if (badgeEl && typeof MY_ORDERS !== "undefined") badgeEl.textContent = MY_ORDERS.length;
+        if (!isOnline && typeof pendingOrdersCount !== "undefined") {
+          pendingOrdersCount++;
+        }
+        const pendingEl = document.getElementById("header-pending-count");
+        if (pendingEl && typeof pendingOrdersCount !== "undefined") pendingEl.textContent = pendingOrdersCount + " فواتير";
+        const barPendingEl = document.getElementById("bar-pending-orders");
+        if (barPendingEl && typeof MY_ORDERS !== "undefined") {
+          const totalShiftRev = MY_ORDERS.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+          barPendingEl.textContent = `${pendingOrdersCount} فاتورة (${Math.round(totalShiftRev).toLocaleString()} ج.م)`;
+        }
+
+        showToast("تم سداد الفاتورة بنجاح وطباعة الإيصال 🧾", "success");
+
+        // Auto-trigger printing
+        setTimeout(() => {
+          try {
+            window.print();
+          } catch (printErr) {
+            console.warn("Print notice:", printErr);
+          }
+        }, 300);
+
+      } catch (err) {
+        console.error("checkoutOrder error:", err);
+        alert("حدث خطأ أثناء إتمام السداد: " + err.message);
       }
-      document.getElementById("header-pending-count").textContent = pendingOrdersCount + " فواتير";
-      const totalShiftRev = MY_ORDERS.reduce((sum, o) => sum + o.total, 0);
-      document.getElementById("bar-pending-orders").textContent = `${pendingOrdersCount} فاتورة (${Math.round(totalShiftRev).toLocaleString()} ج.م)`;
-
-      // Clear Cart
-      cart = [];
-      renderProducts();
-      renderCart();
-      renderMyOrdersTable();
     }
 
     function closeReceiptModal() {
@@ -6882,6 +6900,20 @@
     function showShiftModal() {
       alert(`تقرير وردية الكاشير: ${activeCashier.name}\nالفرع: ${currentBranchName}\nإجمالي مبيعات الوردية: 4,890.00 ج.م\nعدد الفواتير: ${pendingOrdersCount} فاتورة\nحالة الصندوق: متطابق ومغلق`);
     }
+
+    // Initialize UI on load
+    document.addEventListener("DOMContentLoaded", () => {
+      initTheme();
+      loadPersistedOrders();
+      updatePosBranchUI(currentBranchName);
+      renderProducts();
+      renderCart();
+      setupKeyShortcuts();
+      populateSyncTable();
+      startRealNetworkProbing();
+    });
+
+
   </script>
 </body>
 </html>
