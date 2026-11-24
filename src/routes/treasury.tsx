@@ -1,0 +1,710 @@
+import { useState, useMemo } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import {
+  Landmark,
+  Plus,
+  ArrowDownLeft,
+  ArrowUpRight,
+  ArrowLeftRight,
+  RefreshCw,
+  FileSpreadsheet,
+  Search,
+  Wallet,
+  Building2,
+  Trash2,
+  Printer,
+  AlertTriangle,
+} from "lucide-react";
+import * as XLSX from "xlsx";
+import { useI18n } from "@/lib/i18n";
+import {
+  PageHeader,
+  KpiCard,
+  Panel,
+  DataTable,
+  Td,
+  Btn,
+  TablePagination,
+  usePagination,
+} from "@/components/kit";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { safeDownloadWorkbook } from "@/lib/excel-utils";
+import {
+  useTreasuryStore,
+  formatCairoDateTime,
+  type SafeType,
+  type TreasurySafe,
+  type TreasuryTransaction,
+} from "@/lib/treasury-store";
+import { toast } from "sonner";
+
+export const Route = createFileRoute("/treasury")({
+  head: () => ({
+    meta: [
+      { title: "Treasury & Cash Movements — Hafez ERP" },
+      {
+        name: "description",
+        content: "Live safes, bank accounts, receipt/payment vouchers and safe-to-safe transfers.",
+      },
+    ],
+  }),
+  component: TreasuryPage,
+});
+
+function TreasuryPage() {
+  const { t, pick, money, n } = useI18n();
+  const {
+    safes,
+    transactions,
+    loading,
+    error,
+    metrics,
+    refresh,
+    createSafe,
+    deleteSafe,
+    recordTransaction,
+  } = useTreasuryStore();
+
+  // Filters
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedSafeId, setSelectedSafeId] = useState<string>("all");
+  const [selectedTxType, setSelectedTxType] = useState<string>("all");
+
+  // Modals
+  const [isAddSafeOpen, setIsAddSafeOpen] = useState(false);
+  const [txModalMode, setTxModalMode] = useState<"receipt" | "payment" | "transfer" | null>(null);
+  const [activeVoucher, setActiveVoucher] = useState<TreasuryTransaction | null>(null);
+
+  // Add Safe Form
+  const [safeCode, setSafeCode] = useState("");
+  const [safeNameAr, setSafeNameAr] = useState("");
+  const [safeNameEn, setSafeNameEn] = useState("");
+  const [safeType, setSafeType] = useState<SafeType>("cash");
+  const [safeAccountCode, setSafeAccountCode] = useState("1111");
+  const [safeOpeningBalance, setSafeOpeningBalance] = useState("0");
+  const [submittingSafe, setSubmittingSafe] = useState(false);
+
+  // Transaction Form
+  const [txSafeId, setTxSafeId] = useState("");
+  const [txTargetSafeId, setTxTargetSafeId] = useState("");
+  const [txAmount, setTxAmount] = useState("");
+  const [txParty, setTxParty] = useState("");
+  const [txCounterAcc, setTxCounterAcc] = useState("");
+  const [txMethod, setTxMethod] = useState("cash");
+  const [txRef, setTxRef] = useState("");
+  const [txNotes, setTxNotes] = useState("");
+  const [submittingTx, setSubmittingTx] = useState(false);
+
+  const safeMap = useMemo(() => {
+    const m = new Map<string, TreasurySafe>();
+    safes.forEach((s) => m.set(s.id, s));
+    return m;
+  }, [safes]);
+
+  const filteredTx = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return transactions.filter((tx) => {
+      if (selectedSafeId !== "all" && tx.safeId !== selectedSafeId) return false;
+      if (selectedTxType !== "all" && tx.txType !== selectedTxType) return false;
+      if (!q) return true;
+      const safeName = safeMap.get(tx.safeId)?.nameAr || "";
+      return (
+        tx.voucherNo.toLowerCase().includes(q) ||
+        tx.partyName.toLowerCase().includes(q) ||
+        tx.reference.toLowerCase().includes(q) ||
+        tx.notes.toLowerCase().includes(q) ||
+        safeName.toLowerCase().includes(q)
+      );
+    });
+  }, [transactions, selectedSafeId, selectedTxType, searchQuery, safeMap]);
+
+  const { page, setPage, paginatedItems } = usePagination(filteredTx, 25);
+
+  const openTxModal = (mode: "receipt" | "payment" | "transfer") => {
+    if (safes.length === 0) {
+      toast.warning(pick("يرجى إضافة خزنة أو حساب بنكي أولاً", "Please add a safe or bank account first"));
+      setIsAddSafeOpen(true);
+      return;
+    }
+    setTxSafeId(selectedSafeId !== "all" ? selectedSafeId : safes[0].id);
+    setTxTargetSafeId(safes.length > 1 ? safes[1].id : "");
+    setTxAmount("");
+    setTxParty("");
+    setTxCounterAcc(mode === "receipt" ? "1121" : "5200");
+    setTxMethod("cash");
+    setTxRef("");
+    setTxNotes("");
+    setTxModalMode(mode);
+  };
+
+  const handleCreateSafe = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!safeCode.trim() || !safeNameAr.trim()) {
+      toast.error(pick("يرجى إدخال كود واسم الخزنة", "Please enter safe code and name"));
+      return;
+    }
+    setSubmittingSafe(true);
+    try {
+      await createSafe({
+        code: safeCode,
+        nameAr: safeNameAr,
+        nameEn: safeNameEn || safeNameAr,
+        safeType,
+        accountCode: safeAccountCode || "1111",
+        openingBalance: Number(safeOpeningBalance) || 0,
+      });
+      toast.success(pick("تم إضافة الخزنة بنجاح", "Safe created successfully"));
+      setIsAddSafeOpen(false);
+      setSafeCode("");
+      setSafeNameAr("");
+      setSafeNameEn("");
+      setSafeOpeningBalance("0");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to create safe");
+    } finally {
+      setSubmittingSafe(false);
+    }
+  };
+
+  const handleRecordTx = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!txModalMode) return;
+    const amt = Number(txAmount);
+    if (!amt || amt <= 0) {
+      toast.error(pick("يرجى إدخال مبلغ صحيح أكبر من صفر", "Please enter a valid positive amount"));
+      return;
+    }
+    setSubmittingTx(true);
+    try {
+      const voucher = await recordTransaction({
+        mode: txModalMode,
+        safeId: txSafeId,
+        targetSafeId: txTargetSafeId,
+        amount: amt,
+        partyName: txParty,
+        counterAccountCode: txCounterAcc,
+        paymentMethod: txMethod,
+        reference: txRef,
+        notes: txNotes,
+      });
+      toast.success(pick(`تم تسجيل الحركة بنجاح (${voucher})`, `Transaction recorded (${voucher})`));
+      setTxModalMode(null);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to record transaction");
+    } finally {
+      setSubmittingTx(false);
+    }
+  };
+
+  const handleExportExcel = () => {
+    const rows = filteredTx.map((tx, idx) => ({
+      "#": idx + 1,
+      [pick("رقم السند", "Voucher #")]: tx.voucherNo,
+      [pick("التاريخ والوقت (القاهرة)", "Date & Time (Cairo)")]: formatCairoDateTime(tx.txDate),
+      [pick("الخزنة / البنك", "Safe / Bank")]: safeMap.get(tx.safeId)?.nameAr || tx.safeId,
+      [pick("نوع الحركة", "Type")]: tx.txType,
+      [pick("المبلغ", "Amount")]: tx.amount,
+      [pick("الرصيد قبل", "Before")]: tx.balanceBefore,
+      [pick("الرصيد بعد", "After")]: tx.balanceAfter,
+      [pick("الجهة / المستفيد", "Party")]: tx.partyName,
+      [pick("ملاحظات", "Notes")]: tx.notes,
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Treasury");
+    safeDownloadWorkbook(wb, `حركة_الخزينة_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
+  const txTypeLabel = (type: string) => {
+    switch (type) {
+      case "receipt":
+        return { ar: "سند قبض", en: "Receipt", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30" };
+      case "payment":
+        return { ar: "سند صرف", en: "Payment", cls: "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30" };
+      case "transfer_in":
+        return { ar: "تحويل وارد", en: "Transfer In", cls: "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30" };
+      case "transfer_out":
+        return { ar: "تحويل صادر", en: "Transfer Out", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30" };
+      default:
+        return { ar: "تسوية نقاط بيع", en: "POS Settlement", cls: "bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30" };
+    }
+  };
+
+  return (
+    <>
+      <PageHeader
+        title={t("nav_treasury")}
+        subtitle={pick("إدارة الخزائن والحسابات البنكية وسندات القبض والصرف لحظياً", "Live Safes, Bank Accounts, Receipts & Payments")}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Btn variant="outline" onClick={() => setIsAddSafeOpen(true)}>
+              <Plus className="size-4" />
+              {pick("إضافة خزنة / بنك", "Add Safe / Bank")}
+            </Btn>
+            <Btn onClick={() => openTxModal("receipt")} className="bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700">
+              <ArrowDownLeft className="size-4" />
+              {pick("سند قبض", "Receipt")}
+            </Btn>
+            <Btn onClick={() => openTxModal("payment")} className="bg-rose-600 hover:bg-rose-700 text-white border-rose-700">
+              <ArrowUpRight className="size-4" />
+              {pick("سند صرف", "Payment")}
+            </Btn>
+            <Btn variant="outline" onClick={() => openTxModal("transfer")}>
+              <ArrowLeftRight className="size-4" />
+              {pick("تحويل", "Transfer")}
+            </Btn>
+          </div>
+        }
+      />
+
+      {error && (
+        <div className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">
+          <AlertTriangle className="size-4 shrink-0 text-amber-600" />
+          <span>
+            {pick(
+              `تنبيه قاعدة البيانات: ${error} — تأكد من تنفيذ ملف SQL الخاص بالخزينة في Supabase.`,
+              `Database notice: ${error} — Make sure the treasury SQL migration is applied in Supabase.`
+            )}
+          </span>
+        </div>
+      )}
+
+      {/* KPI Summary */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5 mb-6">
+        <KpiCard label={pick("إجمالي السيولة", "Total Liquidity")} value={money(metrics.totalBalance)} color="emerald" />
+        <KpiCard label={pick("رصيد الخزائن النقدية", "Cash Safes")} value={money(metrics.cashSafesBalance)} color="blue" />
+        <KpiCard label={pick("الأرصدة البنكية", "Bank Balances")} value={money(metrics.bankBalance)} color="indigo" />
+        <KpiCard label={pick("مقبوضات اليوم", "Today Receipts")} value={money(metrics.todayReceipts)} color="teal" />
+        <KpiCard label={pick("مصروفات اليوم", "Today Payments")} value={money(metrics.todayPayments)} color="rose" />
+      </div>
+
+      {/* Safes & Bank Accounts Grid */}
+      <Panel
+        title={pick(`الخزائن والحسابات البنكية (${n(safes.length)})`, `Safes & Bank Accounts (${n(safes.length)})`)}
+        className="mb-6"
+        aside={
+          <button
+            type="button"
+            onClick={() => refresh()}
+            className="p-1.5 rounded-lg border border-border/70 hover:bg-muted transition-colors cursor-pointer"
+            title={pick("تحديث", "Refresh")}
+          >
+            <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+          </button>
+        }
+      >
+        {safes.length > 0 ? (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {safes.map((safe) => {
+              const isSelected = selectedSafeId === safe.id;
+              return (
+                <div
+                  key={safe.id}
+                  onClick={() => setSelectedSafeId(isSelected ? "all" : safe.id)}
+                  className={`rounded-2xl border p-3.5 transition-all cursor-pointer ${
+                    isSelected
+                      ? "border-primary bg-primary/5 ring-2 ring-primary/20"
+                      : "border-border/80 bg-card hover:bg-muted/40"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                        {safe.safeType === "bank" ? <Building2 className="size-4" /> : <Wallet className="size-4" />}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-black text-foreground truncate">{pick(safe.nameAr, safe.nameEn)}</p>
+                        <p className="text-[10px] font-mono text-muted-foreground">{safe.code} · {safe.accountCode}</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (confirm(pick(`هل تريد حذف "${safe.nameAr}"؟`, `Delete "${safe.nameEn}"?`))) {
+                          deleteSafe(safe.id).catch((err) => toast.error(err.message));
+                        }
+                      }}
+                      className="p-1 text-muted-foreground hover:text-destructive transition-colors"
+                      title={pick("حذف الخزنة", "Delete Safe")}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                  <div className="mt-3 pt-2 border-t border-border/60 flex items-baseline justify-between">
+                    <span className="text-[10px] text-muted-foreground">{pick("الرصيد الحالي", "Balance")}</span>
+                    <span className="text-base font-black font-mono text-[#16A34A] dark:text-emerald-400">
+                      {money(safe.currentBalance)}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="p-8 text-center text-muted-foreground space-y-2">
+            <Landmark className="size-10 mx-auto opacity-30" />
+            <p className="text-sm font-bold text-foreground">
+              {pick("لا توجد خزائن أو حسابات بنكية مسجلة بعد", "No safes or bank accounts registered yet")}
+            </p>
+            <p className="text-xs">
+              {pick("اضغط على «إضافة خزنة / بنك» لبدء تسجيل حركة الخزينة.", "Click 'Add Safe / Bank' to start tracking cash movements.")}
+            </p>
+          </div>
+        )}
+      </Panel>
+
+      {/* Treasury Movements Ledger */}
+      <Panel
+        title={pick("سجل حركة الخزنة والبنوك", "Treasury Movements Ledger")}
+        aside={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="size-3.5 absolute start-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={pick("بحث برقم السند أو الجهة...", "Search voucher or party...")}
+                className="ps-8 pe-3 py-1 rounded-lg border border-border/80 bg-background text-xs focus:outline-none"
+              />
+            </div>
+            <select
+              value={selectedTxType}
+              onChange={(e) => setSelectedTxType(e.target.value)}
+              className="px-2.5 py-1 rounded-lg border border-border/80 bg-background text-xs font-bold"
+            >
+              <option value="all">{pick("كل الحركات", "All Types")}</option>
+              <option value="receipt">{pick("سندات القبض", "Receipts")}</option>
+              <option value="payment">{pick("سندات الصرف", "Payments")}</option>
+              <option value="transfer_in">{pick("تحويل وارد", "Transfer In")}</option>
+              <option value="transfer_out">{pick("تحويل صادر", "Transfer Out")}</option>
+            </select>
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 font-bold text-xs cursor-pointer"
+            >
+              <FileSpreadsheet className="size-3.5" />
+              <span>Excel</span>
+            </button>
+          </div>
+        }
+      >
+        {paginatedItems.length > 0 ? (
+          <>
+            <DataTable
+              head={[
+                pick("رقم السند", "Voucher #"),
+                pick("التاريخ والوقت (القاهرة)", "Date & Time (Cairo)"),
+                pick("الخزنة / البنك", "Safe / Bank"),
+                pick("نوع الحركة", "Type"),
+                pick("الجهة / البيان", "Party / Notes"),
+                pick("المبلغ", "Amount"),
+                pick("الرصيد قبل", "Before"),
+                pick("الرصيد بعد", "After"),
+                pick("طباعة", "Print"),
+              ]}
+            >
+              {paginatedItems.map((tx) => {
+                const badge = txTypeLabel(tx.txType);
+                const isInflow = tx.txType === "receipt" || tx.txType === "transfer_in" || tx.txType === "pos_settlement";
+                const safeInfo = safeMap.get(tx.safeId);
+                return (
+                  <tr key={tx.id} className="hover:bg-secondary/70 transition-colors">
+                    <Td className="font-mono font-bold text-xs text-primary">{tx.voucherNo}</Td>
+                    <Td className="font-mono text-[11px] whitespace-nowrap" dir="ltr">
+                      {formatCairoDateTime(tx.txDate)}
+                    </Td>
+                    <Td className="text-xs font-bold">{safeInfo ? pick(safeInfo.nameAr, safeInfo.nameEn) : "-"}</Td>
+                    <Td>
+                      <span className={`inline-flex px-2 py-0.5 rounded-lg border text-[10px] font-bold ${badge.cls}`}>
+                        {pick(badge.ar, badge.en)}
+                      </span>
+                    </Td>
+                    <Td className="text-xs max-w-[220px] truncate" title={tx.notes || tx.partyName}>
+                      {tx.partyName ? <strong>{tx.partyName}</strong> : null}
+                      {tx.notes ? <span className="text-muted-foreground ms-1">{tx.partyName ? `— ${tx.notes}` : tx.notes}</span> : null}
+                    </Td>
+                    <Td className={`font-mono font-black text-xs ${isInflow ? "text-emerald-600" : "text-rose-600"}`}>
+                      {isInflow ? "+" : "-"}{money(tx.amount)}
+                    </Td>
+                    <Td className="font-mono text-xs text-muted-foreground">{money(tx.balanceBefore)}</Td>
+                    <Td className="font-mono text-xs font-bold">{money(tx.balanceAfter)}</Td>
+                    <Td>
+                      <button
+                        type="button"
+                        onClick={() => setActiveVoucher(tx)}
+                        className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
+                        title={pick("عرض وطباعة السند", "Preview & Print Voucher")}
+                      >
+                        <Printer className="size-4" />
+                      </button>
+                    </Td>
+                  </tr>
+                );
+              })}
+            </DataTable>
+            <TablePagination
+              currentPage={page}
+              totalItems={filteredTx.length}
+              pageSize={25}
+              onPageChange={setPage}
+              itemLabel={{ ar: "حركة خزنة", en: "Treasury Moves" }}
+            />
+          </>
+        ) : (
+          <div className="p-8 text-center text-muted-foreground text-xs">
+            <ArrowLeftRight className="size-8 mx-auto opacity-30 mb-2" />
+            <p>{pick("لا توجد حركات خزنة مسجلة", "No treasury transactions found")}</p>
+          </div>
+        )}
+      </Panel>
+
+      {/* Add Safe Modal */}
+      <Dialog open={isAddSafeOpen} onOpenChange={setIsAddSafeOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{pick("إضافة خزنة أو حساب بنكي جديد", "Add New Safe or Bank Account")}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleCreateSafe} className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="font-bold block mb-1">{pick("كود الخزنة", "Safe Code")}</label>
+                <input
+                  type="text"
+                  required
+                  value={safeCode}
+                  onChange={(e) => setSafeCode(e.target.value)}
+                  placeholder="SAFE-MAIN"
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono"
+                />
+              </div>
+              <div>
+                <label className="font-bold block mb-1">{pick("النوع", "Type")}</label>
+                <select
+                  value={safeType}
+                  onChange={(e) => setSafeType(e.target.value as SafeType)}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 font-bold"
+                >
+                  <option value="cash">{pick("خزينة رئيسية", "Main Cash Safe")}</option>
+                  <option value="branch_safe">{pick("خزينة فرع", "Branch Safe")}</option>
+                  <option value="bank">{pick("حساب بنكي", "Bank Account")}</option>
+                  <option value="wallet">{pick("محفظة إلكترونية", "E-Wallet")}</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="font-bold block mb-1">{pick("الاسم بالعربية", "Arabic Name")}</label>
+              <input
+                type="text"
+                required
+                value={safeNameAr}
+                onChange={(e) => setSafeNameAr(e.target.value)}
+                placeholder={pick("الخزينة الرئيسية — الإدارة", "Main Safe")}
+                className="w-full rounded-lg border border-border bg-background px-3 py-2"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="font-bold block mb-1">{pick("رقم الحساب بدليل الحسابات", "Account Code")}</label>
+                <input
+                  type="text"
+                  value={safeAccountCode}
+                  onChange={(e) => setSafeAccountCode(e.target.value)}
+                  placeholder="1111"
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono"
+                />
+              </div>
+              <div>
+                <label className="font-bold block mb-1">{pick("الرصيد الافتتاحي", "Opening Balance")}</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={safeOpeningBalance}
+                  onChange={(e) => setSafeOpeningBalance(e.target.value)}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Btn type="button" variant="outline" onClick={() => setIsAddSafeOpen(false)}>
+                {pick("إلغاء", "Cancel")}
+              </Btn>
+              <Btn type="submit" disabled={submittingSafe}>
+                {submittingSafe ? pick("جاري الحفظ...", "Saving...") : pick("حفظ الخزنة", "Save Safe")}
+              </Btn>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Receipt / Payment / Transfer Modal */}
+      <Dialog open={txModalMode !== null} onOpenChange={(o) => !o && setTxModalMode(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {txModalMode === "receipt" && pick("إصدار سند قبض نقدي / بنكي", "New Receipt Voucher")}
+              {txModalMode === "payment" && pick("إصدار سند صرف نقدي / بنكي", "New Payment Voucher")}
+              {txModalMode === "transfer" && pick("تحويل بين الخزائن والبنوك", "Safe-to-Safe / Bank Transfer")}
+            </DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleRecordTx} className="space-y-3 text-xs">
+            <div>
+              <label className="font-bold block mb-1">
+                {txModalMode === "transfer" ? pick("من خزنة / بنك", "From Safe / Bank") : pick("الخزنة / البنك", "Safe / Bank")}
+              </label>
+              <select
+                value={txSafeId}
+                onChange={(e) => setTxSafeId(e.target.value)}
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 font-bold"
+              >
+                {safes.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {pick(s.nameAr, s.nameEn)} ({money(s.currentBalance)})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {txModalMode === "transfer" && (
+              <div>
+                <label className="font-bold block mb-1">{pick("إلى خزنة / بنك", "To Safe / Bank")}</label>
+                <select
+                  value={txTargetSafeId}
+                  onChange={(e) => setTxTargetSafeId(e.target.value)}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 font-bold"
+                >
+                  {safes
+                    .filter((s) => s.id !== txSafeId)
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {pick(s.nameAr, s.nameEn)} ({money(s.currentBalance)})
+                      </option>
+                    ))}
+                </select>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="font-bold block mb-1">{pick("المبلغ (ج.م)", "Amount (EGP)")}</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  required
+                  value={txAmount}
+                  onChange={(e) => setTxAmount(e.target.value)}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="font-bold block mb-1">{pick("المرجع / رقم الشيك", "Reference")}</label>
+                <input
+                  type="text"
+                  value={txRef}
+                  onChange={(e) => setTxRef(e.target.value)}
+                  placeholder="REF-001"
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono"
+                />
+              </div>
+            </div>
+
+            {txModalMode !== "transfer" && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold block mb-1">{pick("الجهة / العميل / المورد", "Party Name")}</label>
+                  <input
+                    type="text"
+                    value={txParty}
+                    onChange={(e) => setTxParty(e.target.value)}
+                    placeholder={pick("اسم العميل أو المورد", "Customer / Supplier")}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold block mb-1">{pick("الحساب المقابل", "Counter Account")}</label>
+                  <input
+                    type="text"
+                    value={txCounterAcc}
+                    onChange={(e) => setTxCounterAcc(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="font-bold block mb-1">{pick("البيان / الملاحظات", "Notes")}</label>
+              <textarea
+                rows={2}
+                value={txNotes}
+                onChange={(e) => setTxNotes(e.target.value)}
+                className="w-full rounded-lg border border-border bg-background px-3 py-2"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Btn type="button" variant="outline" onClick={() => setTxModalMode(null)}>
+                {pick("إلغاء", "Cancel")}
+              </Btn>
+              <Btn type="submit" disabled={submittingTx}>
+                {submittingTx ? pick("جاري التنفيذ...", "Processing...") : pick("اعتماد وترحيل السند", "Post Voucher")}
+              </Btn>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Printable Voucher Modal */}
+      <Dialog open={activeVoucher !== null} onOpenChange={(o) => !o && setActiveVoucher(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{pick("معاينة سند الخزينة", "Treasury Voucher Preview")}</DialogTitle>
+          </DialogHeader>
+          {activeVoucher && (
+            <div className="space-y-3 text-xs font-mono">
+              <div className="text-center border-b border-dashed pb-2">
+                <p className="font-bold text-sm">{activeVoucher.voucherNo}</p>
+                <p className="text-muted-foreground">{formatCairoDateTime(activeVoucher.txDate)}</p>
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">{pick("الخزنة:", "Safe:")}</span>
+                  <span className="font-bold">{safeMap.get(activeVoucher.safeId)?.nameAr || "-"}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">{pick("الجهة:", "Party:")}</span>
+                  <span>{activeVoucher.partyName || "-"}</span>
+                </div>
+                <div className="flex justify-between text-sm font-black border-t border-b py-1.5">
+                  <span>{pick("المبلغ:", "Amount:")}</span>
+                  <span>{money(activeVoucher.amount)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">{pick("الرصيد بعد الحركة:", "Balance After:")}</span>
+                  <span className="font-bold">{money(activeVoucher.balanceAfter)}</span>
+                </div>
+                {activeVoucher.notes && (
+                  <p className="text-[11px] text-muted-foreground pt-1">{activeVoucher.notes}</p>
+                )}
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Btn variant="outline" onClick={() => window.print()}>
+                  <Printer className="size-3.5" />
+                  {pick("طباعة", "Print")}
+                </Btn>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
