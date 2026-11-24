@@ -796,8 +796,8 @@
     <!-- ========================================================================= -->
   <!-- 4b. MY ORDERS LOG MODAL ("طلباتي") - 100% MATCHING ONLINE POS            -->
   <!-- ========================================================================= -->
-  <div id="my-orders-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-3xl overflow-hidden animate-in fade-in zoom-in-95 flex flex-col max-h-[90vh]">
+  <div id="my-orders-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-6xl overflow-hidden animate-in fade-in zoom-in-95 flex flex-col max-h-[90vh]">
       <!-- Modal Header -->
       <div class="bg-[#D10056] text-white p-4 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-2.5">
@@ -814,15 +814,15 @@
       <div class="p-3.5 bg-slate-50 border-b border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs shrink-0">
         <div class="bg-white p-2.5 rounded-2xl border border-slate-200 shadow-2xs">
           <span class="text-[10px] text-slate-500 block">إجمالي الطلبات:</span>
-          <strong id="kpi-orders-count" class="text-sm font-mono font-black text-slate-900">14 طلب</strong>
+          <strong id="kpi-orders-count" class="text-sm font-mono font-black text-slate-900">0 طلب</strong>
         </div>
         <div class="bg-white p-2.5 rounded-2xl border border-slate-200 shadow-2xs">
           <span class="text-[10px] text-slate-500 block">مبيعات الوردية:</span>
-          <strong id="kpi-orders-total" class="text-sm font-mono font-black text-emerald-700">4,890.00 ج.م</strong>
+          <strong id="kpi-orders-total" class="text-sm font-mono font-black text-emerald-700">0.00 ج.م</strong>
         </div>
         <div class="bg-white p-2.5 rounded-2xl border border-slate-200 shadow-2xs">
           <span class="text-[10px] text-slate-500 block">نقداً (كاش):</span>
-          <strong id="kpi-orders-cash" class="text-sm font-mono font-black text-slate-800">3,800.00 ج.م</strong>
+          <strong id="kpi-orders-cash" class="text-sm font-mono font-black text-slate-800">0.00 ج.م</strong>
         </div>
         <div class="bg-white p-2.5 rounded-2xl border border-slate-200 shadow-2xs">
           <span class="text-[10px] text-slate-500 block">فيزا / بطاقات:</span>
@@ -5494,18 +5494,84 @@
       }, 3500);
     }
 
-    // Orders Persistence (LocalStorage)
+    // Orders Persistence (LocalStorage) — purge legacy hardcoded demo seed rows
+    const LEGACY_DEMO_ORDER_RE = /^INV-KB-(104[5-9]|105[0-8]|7403)$/;
     function loadPersistedOrders() {
       try {
         const raw = localStorage.getItem("wazeer_pos_offline_orders");
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            MY_ORDERS = parsed;
+          if (Array.isArray(parsed)) {
+            const cleaned = parsed.filter(o => o && o.id && !LEGACY_DEMO_ORDER_RE.test(o.id));
+            MY_ORDERS = cleaned;
+            if (cleaned.length !== parsed.length) {
+              saveOrdersToStorage();
+            }
           }
         }
       } catch (err) {
         console.warn("Failed to load persisted orders:", err);
+      }
+    }
+
+    async function refreshOrdersFromCloud() {
+      if (!isOnline) return;
+      try {
+        const branchId = resolveBranchId();
+        const tok = (await getSupabaseAuthToken(false)) || SUPABASE_CONFIG.anonKey;
+        const url = `${SUPABASE_CONFIG.url}/rest/v1/pos_orders?branch_id=eq.${encodeURIComponent(branchId)}&select=*,pos_order_items(*)&order=created_at.desc&limit=100`;
+        const res = await fetch(url, {
+          headers: {
+            "apikey": SUPABASE_CONFIG.anonKey,
+            "Authorization": `Bearer ${tok}`
+          }
+        });
+        if (!res.ok) return;
+        const rows = await res.json();
+        if (!Array.isArray(rows)) return;
+
+        const cloudOrders = rows.map(row => {
+          const items = (row.pos_order_items || []).map(it => ({
+            nameAr: it.name_ar || it.sku || "صنف",
+            quantity: Math.max(1, Number(it.quantity) || 1),
+            unitPrice: Number(it.unit_price) || 0
+          }));
+          const itemsSummary = items.length > 0
+            ? items.map(i => `${i.nameAr} (${i.quantity})`).join("، ")
+            : "لا توجد بنود";
+          const pm = row.payment_method || "cash";
+          const pmLabel = pm === "cash" ? "كاش 💵" : pm === "card" ? "فيزا 💳" : "محفظة 📱";
+          const created = row.created_at ? new Date(row.created_at) : new Date();
+          const timeStr = created.toLocaleTimeString("en-US", { timeZone: "Africa/Cairo", hour12: false });
+
+          return {
+            id: row.order_number || row.id,
+            createdAt: row.created_at || new Date().toISOString(),
+            time: timeStr,
+            branchId: row.branch_id || branchId,
+            cashierId: row.cashier_id || "",
+            cashier: row.cashier_name || "كاشير",
+            itemsSummary,
+            items,
+            subtotal: Number(row.subtotal) || Number(row.total) || 0,
+            total: Number(row.total) || 0,
+            payMethod: pm,
+            payMethodLabel: pmLabel,
+            isSynced: true
+          };
+        });
+
+        const pendingLocal = (MY_ORDERS || []).filter(o => !o.isSynced);
+        const seen = new Set(pendingLocal.map(o => o.id));
+        MY_ORDERS = [...pendingLocal, ...cloudOrders.filter(o => !seen.has(o.id))];
+        saveOrdersToStorage();
+        updatePendingSyncBadges();
+        const modal = document.getElementById("my-orders-modal");
+        if (modal && !modal.classList.contains("hidden")) {
+          renderMyOrdersTable(document.getElementById("orders-search-input")?.value || "");
+        }
+      } catch (err) {
+        console.warn("Failed to fetch cloud orders:", err);
       }
     }
 
@@ -6656,6 +6722,9 @@
     function openMyOrdersModal() {
       document.getElementById("my-orders-modal").classList.remove("hidden");
       renderMyOrdersTable();
+      if (typeof refreshOrdersFromCloud === "function") {
+        refreshOrdersFromCloud();
+      }
     }
 
     function closeMyOrdersModal() {
@@ -6696,24 +6765,26 @@
       if (kpiCard) kpiCard.textContent = cardAmount.toLocaleString("en-US", { minimumFractionDigits: 2 }) + " ج.م";
       if (filterCountEl) filterCountEl.textContent = filtered.length + " فاتورة";
 
-      tbody.innerHTML = filtered.map(order => `
+      tbody.innerHTML = filtered.length === 0
+        ? `<tr><td colspan="7" class="p-8 text-center text-slate-400 font-bold text-xs">لا توجد فواتير مسجلة في هذه الوردية حتى الآن</td></tr>`
+        : filtered.map(order => `
         <tr class="hover:bg-slate-50 transition">
-          <td class="p-2.5 font-mono font-bold text-slate-900">${order.id}</td>
-          <td class="p-2.5 font-mono text-slate-500 text-[11px]">${order.time}</td>
-          <td class="p-2.5 font-bold text-slate-800">${order.itemsSummary}</td>
-          <td class="p-2.5">
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${order.payMethod === 'cash' ? 'bg-emerald-100 text-emerald-800' : 'bg-purple-100 text-purple-800'}">
+          <td class="p-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">${order.id}</td>
+          <td class="p-2.5 font-mono text-slate-500 text-[11px] whitespace-nowrap">${order.time}</td>
+          <td class="p-2.5 font-bold text-slate-800 min-w-[220px]">${order.itemsSummary}</td>
+          <td class="p-2.5 whitespace-nowrap">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${order.payMethod === 'cash' ? 'bg-emerald-100 text-emerald-800' : 'bg-purple-100 text-purple-800'}">
               ${order.payMethodLabel}
             </span>
           </td>
-          <td class="p-2.5 font-mono font-black text-slate-900">${order.total.toFixed(2)} ج.م</td>
-          <td class="p-2.5">
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${order.isSynced ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+          <td class="p-2.5 font-mono font-black text-slate-900 whitespace-nowrap">${Number(order.total || 0).toFixed(2)} ج.م</td>
+          <td class="p-2.5 whitespace-nowrap">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${order.isSynced ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
               ${order.isSynced ? 'متزامنة سحابياً 🟢' : 'معلقة محلياً 🟠'}
             </span>
           </td>
-          <td class="p-2.5 text-center">
-            <button onclick="reprintOrderReceipt('${order.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px] transition cursor-pointer flex items-center gap-1 mx-auto">
+          <td class="p-2.5 text-center whitespace-nowrap">
+            <button onclick="reprintOrderReceipt('${order.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px] transition cursor-pointer flex items-center gap-1 mx-auto whitespace-nowrap">
               <span>🖨️</span>
               <span>بون</span>
             </button>
