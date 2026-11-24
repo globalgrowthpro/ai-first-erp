@@ -32,6 +32,7 @@ import { Route as SalesAnalysisRouteImport } from './routes/sales-analysis'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SuppliersRouteImport } from './routes/suppliers'
 import { Route as TodoRouteImport } from './routes/todo'
+import { Route as TreasuryRouteImport } from './routes/treasury'
 import { Route as HrEmployeeIdRouteImport } from './routes/hr_.$employeeId'
 import { Route as PurchasesOrderIdRouteImport } from './routes/purchases_.$orderId'
 import { Route as SalesInvoiceIdRouteImport } from './routes/sales_.$invoiceId'
@@ -151,6 +152,11 @@ const TodoRoute = TodoRouteImport.update({
   path: '/todo',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TreasuryRoute = TreasuryRouteImport.update({
+  id: '/treasury',
+  path: '/treasury',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const HrEmployeeIdRoute = HrEmployeeIdRouteImport.update({
   id: '/hr_/$employeeId',
   path: '/hr/$employeeId',
@@ -191,6 +197,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/suppliers': typeof SuppliersRoute
   '/todo': typeof TodoRoute
+  '/treasury': typeof TreasuryRoute
   '/hr/$employeeId': typeof HrEmployeeIdRoute
   '/purchases/$orderId': typeof PurchasesOrderIdRoute
   '/sales/$invoiceId': typeof SalesInvoiceIdRoute
@@ -219,6 +226,7 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/suppliers': typeof SuppliersRoute
   '/todo': typeof TodoRoute
+  '/treasury': typeof TreasuryRoute
   '/hr/$employeeId': typeof HrEmployeeIdRoute
   '/purchases/$orderId': typeof PurchasesOrderIdRoute
   '/sales/$invoiceId': typeof SalesInvoiceIdRoute
@@ -248,6 +256,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/suppliers': typeof SuppliersRoute
   '/todo': typeof TodoRoute
+  '/treasury': typeof TreasuryRoute
   '/hr_/$employeeId': typeof HrEmployeeIdRoute
   '/purchases_/$orderId': typeof PurchasesOrderIdRoute
   '/sales_/$invoiceId': typeof SalesInvoiceIdRoute
@@ -278,6 +287,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/suppliers'
     | '/todo'
+    | '/treasury'
     | '/hr/$employeeId'
     | '/purchases/$orderId'
     | '/sales/$invoiceId'
@@ -306,6 +316,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/suppliers'
     | '/todo'
+    | '/treasury'
     | '/hr/$employeeId'
     | '/purchases/$orderId'
     | '/sales/$invoiceId'
@@ -334,6 +345,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/suppliers'
     | '/todo'
+    | '/treasury'
     | '/hr_/$employeeId'
     | '/purchases_/$orderId'
     | '/sales_/$invoiceId'
@@ -363,6 +375,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   SuppliersRoute: typeof SuppliersRoute
   TodoRoute: typeof TodoRoute
+  TreasuryRoute: typeof TreasuryRoute
   HrEmployeeIdRoute: typeof HrEmployeeIdRoute
   PurchasesOrderIdRoute: typeof PurchasesOrderIdRoute
   SalesInvoiceIdRoute: typeof SalesInvoiceIdRoute
@@ -531,6 +544,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TodoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/treasury': {
+      id: '/treasury'
+      path: '/treasury'
+      fullPath: '/treasury'
+      preLoaderRoute: typeof TreasuryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/hr_/$employeeId': {
       id: '/hr_/$employeeId'
       path: '/hr/$employeeId'
@@ -579,6 +599,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   SuppliersRoute: SuppliersRoute,
   TodoRoute: TodoRoute,
+  TreasuryRoute: TreasuryRoute,
   HrEmployeeIdRoute: HrEmployeeIdRoute,
   PurchasesOrderIdRoute: PurchasesOrderIdRoute,
   SalesInvoiceIdRoute: SalesInvoiceIdRoute,

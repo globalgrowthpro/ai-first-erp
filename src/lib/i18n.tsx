@@ -24,6 +24,7 @@ export const dict: Dict = {
   nav_discounts: { ar: "الخصومات والعروض", en: "Discounts & Offers" },
   nav_purchases: { ar: "المشتريات", en: "Purchases" },
   nav_accounting: { ar: "الحسابات", en: "Accounting" },
+  nav_treasury: { ar: "الخزينة وحركة الخزنة", en: "Treasury & Safes" },
   nav_inventory: { ar: "المخزون", en: "Inventory" },
   nav_branches: { ar: "فروع وزير الحلو (15)", en: "Branches (15)" },
   nav_manufacturing: { ar: "التصنيع والتشغيل", en: "Manufacturing" },
