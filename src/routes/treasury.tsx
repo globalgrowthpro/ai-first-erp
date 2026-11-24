@@ -41,6 +41,9 @@ import {
   type TreasurySafe,
   type TreasuryTransaction,
 } from "@/lib/treasury-store";
+import { usePartnersStore } from "@/lib/partners-store";
+import { useInventoryStore } from "@/lib/inventory-store";
+import { useHrStore } from "@/lib/hr-store";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/treasury")({
@@ -69,6 +72,48 @@ function TreasuryPage() {
     deleteSafe,
     recordTransaction,
   } = useTreasuryStore();
+
+  const { partners } = usePartnersStore();
+  const { branches } = useInventoryStore();
+  const { employees } = useHrStore();
+
+  const receiptPartyOptions = useMemo(() => {
+    const list: { label: string; value: string; accountCode: string }[] = [];
+    partners
+      .filter((p) => p.type === "customer" || p.type === "both")
+      .forEach((c) => {
+        const name = pick(c.name.ar, c.name.en);
+        list.push({ label: `👤 ${pick("عميل:", "Customer:")} ${name}`, value: name, accountCode: "1121" });
+      });
+    branches.forEach((b) => {
+      const name = pick(b.name.ar, b.name.en);
+      list.push({ label: `🏪 ${pick("فرع:", "Branch:")} ${name}`, value: name, accountCode: "1115" });
+    });
+    employees.forEach((emp) => {
+      const name = pick(emp.name.ar, emp.name.en);
+      list.push({ label: `🧑‍💼 ${pick("موظف:", "Employee:")} ${name}`, value: name, accountCode: "1140" });
+    });
+    return list;
+  }, [partners, branches, employees, pick]);
+
+  const paymentPartyOptions = useMemo(() => {
+    const list: { label: string; value: string; accountCode: string }[] = [];
+    partners
+      .filter((p) => p.type === "supplier" || p.type === "both")
+      .forEach((s) => {
+        const name = pick(s.name.ar, s.name.en);
+        list.push({ label: `🏭 ${pick("مورد:", "Supplier:")} ${name}`, value: name, accountCode: "2111" });
+      });
+    employees.forEach((emp) => {
+      const name = pick(emp.name.ar, emp.name.en);
+      list.push({ label: `🧑‍💼 ${pick("موظف:", "Employee:")} ${name}`, value: name, accountCode: "5210" });
+    });
+    branches.forEach((b) => {
+      const name = pick(b.name.ar, b.name.en);
+      list.push({ label: `🏪 ${pick("فرع:", "Branch:")} ${name}`, value: name, accountCode: "5200" });
+    });
+    return list;
+  }, [partners, employees, branches, pick]);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -664,14 +709,37 @@ function TreasuryPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="font-bold block mb-1">{pick("استلمنا من (العميل / الجهة)", "Received From")}</label>
-                    <input
-                      type="text"
-                      required
-                      value={txParty}
-                      onChange={(e) => setTxParty(e.target.value)}
-                      placeholder={pick("اسم العميل أو الفرع", "Customer or Branch")}
-                      className="w-full rounded-lg border border-border bg-background px-3 py-2"
-                    />
+                    <select
+                      value={receiptPartyOptions.some((o) => o.value === txParty) ? txParty : "__custom__"}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === "__custom__") {
+                          setTxParty("");
+                        } else {
+                          setTxParty(val);
+                          const match = receiptPartyOptions.find((o) => o.value === val);
+                          if (match) setTxCounterAcc(match.accountCode);
+                        }
+                      }}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2 font-bold mb-1.5"
+                    >
+                      <option value="__custom__">{pick("— إدخال يدوي / أخرى —", "— Manual Entry / Other —")}</option>
+                      {receiptPartyOptions.map((opt, idx) => (
+                        <option key={`${opt.value}-${idx}`} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    {(!txParty || !receiptPartyOptions.some((o) => o.value === txParty)) && (
+                      <input
+                        type="text"
+                        required
+                        value={txParty}
+                        onChange={(e) => setTxParty(e.target.value)}
+                        placeholder={pick("أدخل اسم العميل أو الجهة يدوياً...", "Enter customer or party name...")}
+                        className="w-full rounded-lg border border-border bg-background px-3 py-2"
+                      />
+                    )}
                   </div>
                   <div>
                     <label className="font-bold block mb-1">{pick("بند / حساب القبض", "Receipt Category")}</label>
@@ -693,14 +761,37 @@ function TreasuryPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="font-bold block mb-1">{pick("يصرف إلى (المورد / المستفيد)", "Paid To")}</label>
-                    <input
-                      type="text"
-                      required
-                      value={txParty}
-                      onChange={(e) => setTxParty(e.target.value)}
-                      placeholder={pick("اسم المورد أو الموظف", "Supplier or Payee")}
-                      className="w-full rounded-lg border border-border bg-background px-3 py-2"
-                    />
+                    <select
+                      value={paymentPartyOptions.some((o) => o.value === txParty) ? txParty : "__custom__"}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === "__custom__") {
+                          setTxParty("");
+                        } else {
+                          setTxParty(val);
+                          const match = paymentPartyOptions.find((o) => o.value === val);
+                          if (match) setTxCounterAcc(match.accountCode);
+                        }
+                      }}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2 font-bold mb-1.5"
+                    >
+                      <option value="__custom__">{pick("— إدخال يدوي / أخرى —", "— Manual Entry / Other —")}</option>
+                      {paymentPartyOptions.map((opt, idx) => (
+                        <option key={`${opt.value}-${idx}`} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    {(!txParty || !paymentPartyOptions.some((o) => o.value === txParty)) && (
+                      <input
+                        type="text"
+                        required
+                        value={txParty}
+                        onChange={(e) => setTxParty(e.target.value)}
+                        placeholder={pick("أدخل اسم المورد أو المستفيد يدوياً...", "Enter supplier or payee name...")}
+                        className="w-full rounded-lg border border-border bg-background px-3 py-2"
+                      />
+                    )}
                   </div>
                   <div>
                     <label className="font-bold block mb-1">{pick("بند / حساب الصرف", "Expense / Account")}</label>
