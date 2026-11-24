@@ -247,8 +247,8 @@ export function generateDefaultPurchaseDocs(): BizDocument[] {
   ];
 }
 
-export let cachedLatestSalesInvoices: BizDocument[] = generateDefaultSalesDocs();
-export let cachedLatestPurchases: BizDocument[] = generateDefaultPurchaseDocs();
+export let cachedLatestSalesInvoices: BizDocument[] = [];
+export let cachedLatestPurchases: BizDocument[] = [];
 
 export function getLatestSalesInvoices(): BizDocument[] {
   return cachedLatestSalesInvoices;
@@ -271,8 +271,8 @@ export async function fetchLiveDocuments(type: 'invoice' | 'purchase'): Promise<
     if (type === 'invoice') query = query.not('invoice_no', 'ilike', 'PO-%');
     else query = query.ilike('invoice_no', 'PO-%');
 
-    const { data } = await query;
-    if (data && data.length > 0) {
+    const { data, error } = await query;
+    if (!error && data) {
       const mapped = data.map((d: any) => {
         const rawNotes = d.notes || (type === 'invoice' ? 'عميل تجاري نقدي' : 'مورد خامات ومستلزمات');
         const cleanParty = rawNotes.replace(/^\[PURCHASE\]\s*/i, '').trim();
@@ -287,7 +287,7 @@ export async function fetchLiveDocuments(type: 'invoice' | 'purchase'): Promise<
                 unitPrice: Number(l.unit_price) || 0,
                 total: Number(l.line_total) || (Number(l.quantity) || 1) * (Number(l.unit_price) || 0),
               }))
-            : getDocumentItems(d.invoice_no, Number(d.total) || 0, type === 'invoice' ? 'sales' : 'purchases');
+            : [];
 
         const bal = Number(d.balance ?? 0);
         const computedStatus: DocumentStatus =
@@ -371,7 +371,7 @@ function useDocumentsStore(type: 'invoice' | 'purchase', prefix: string) {
       }
 
       const { data, error } = await query;
-      if (!error && data && data.length > 0) {
+      if (!error && data) {
         const mapped = data.map((d: any) => {
           const rawNotes = d.notes || (type === 'invoice' ? 'عميل تجاري نقدي' : 'مورد خامات ومستلزمات');
           const cleanParty = rawNotes.replace(/^\[PURCHASE\]\s*/i, '').trim();
@@ -387,7 +387,7 @@ function useDocumentsStore(type: 'invoice' | 'purchase', prefix: string) {
                   unitPrice: Number(l.unit_price) || 0,
                   total: Number(l.line_total) || (Number(l.quantity) || 1) * (Number(l.unit_price) || 0),
                 }))
-              : getDocumentItems(d.invoice_no, Number(d.total) || 0, type === 'invoice' ? 'sales' : 'purchases');
+              : [];
 
           const bal = Number(d.balance ?? 0);
           const computedStatus: DocumentStatus =
@@ -412,11 +412,8 @@ function useDocumentsStore(type: 'invoice' | 'purchase', prefix: string) {
         if (type === 'invoice') cachedLatestSalesInvoices = mapped;
         else cachedLatestPurchases = mapped;
         setDocuments(mapped);
-      } else {
-        const fallback = type === 'invoice' ? generateDefaultSalesDocs() : generateDefaultPurchaseDocs();
-        if (type === 'invoice') cachedLatestSalesInvoices = fallback;
-        else cachedLatestPurchases = fallback;
-        setDocuments(fallback);
+      } else if (error) {
+        console.error("[Documents Store] Supabase query error:", error);
       }
     } catch (err) {
       console.error("[Documents Store] Error fetching live documents:", err);

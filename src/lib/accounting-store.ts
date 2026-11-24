@@ -2,34 +2,27 @@ import { useState, useEffect, useCallback } from "react";
 import {
   type AccountItem,
   type JournalEntry,
-  chartOfAccounts,
-  journal as initialJournalEntries,
 } from "@/lib/demo-data";
 import { supabase } from "@/integrations/supabase/client";
 
 export type { JournalEntry, AccountItem };
 
 export function useAccountsStore() {
-  const [accounts, setAccounts] = useState<AccountItem[]>(chartOfAccounts);
-  const [loading, setLoading] = useState(false);
+  const [accounts, setAccounts] = useState<AccountItem[]>([]);
+  const [loading, setLoading] = useState(true);
 
   const fetchAccounts = useCallback(async () => {
+    setLoading(true);
     try {
       const { data, error } = await supabase.from("accounts").select("*");
-      if (!error && data && data.length > 0) {
+      if (!error && data) {
         const mapped: AccountItem[] = data.map((a) => {
-          const defaultAcc = chartOfAccounts.find((c) => c.code === a.code);
-          const rawOpening = Number(a.opening_balance ?? (a as any).current_balance ?? 0);
-          const fallbackBalance = defaultAcc ? defaultAcc.balance : 0;
-          const finalBalance = rawOpening !== 0 ? rawOpening : fallbackBalance;
+          const finalBalance = Number(a.opening_balance ?? (a as any).current_balance ?? 0);
           const normalBal: "debit" | "credit" =
-            defaultAcc?.normalBalance ||
-            (["asset", "expense"].includes(a.type) ? "debit" : "credit");
+            ["asset", "expense"].includes(a.type) ? "debit" : "credit";
 
-          let level = defaultAcc?.level || 1;
-          let parentCode: string | undefined = defaultAcc?.parentId;
-
-          if (!parentCode && a.parent_id) {
+          let parentCode: string | undefined = undefined;
+          if (a.parent_id) {
             const parent = data.find((p) => p.id === a.parent_id);
             if (parent) {
               parentCode = parent.code;
@@ -39,30 +32,39 @@ export function useAccountsStore() {
           return {
             code: a.code,
             name: { ar: a.name_ar, en: a.name_en },
-            type: (a.type as any) || defaultAcc?.type || "asset",
+            type: (a.type as any) || "asset",
             normalBalance: normalBal,
             balance: finalBalance,
             parentId: parentCode,
-            level: defaultAcc?.level ?? level,
-            isParent: a.is_parent ?? defaultAcc?.isParent ?? false,
+            level: parentCode ? 2 : 1,
+            isParent: a.is_parent ?? false,
             status: a.is_active ? "active" : "inactive",
           };
         });
 
-        // Merge mapped database accounts with branch & POS numbers if missing
-        const existingCodes = new Set(mapped.map((m) => m.code));
-        const missingDefaults = chartOfAccounts.filter((c) => !existingCodes.has(c.code));
-        const combined = [...mapped, ...missingDefaults].sort((a, b) =>
+        const sorted = mapped.sort((a, b) =>
           a.code.localeCompare(b.code, undefined, { numeric: true }),
         );
-
-        setAccounts(combined);
+        setAccounts(sorted);
       }
-    } catch {}
+    } catch {} finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
     fetchAccounts();
+    const channel = supabase
+      .channel(`accounts_live_${Math.random().toString(36).slice(2, 8)}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "accounts" }, () => {
+        fetchAccounts();
+      })
+      .subscribe();
+    return () => {
+      try {
+        supabase.removeChannel(channel);
+      } catch {}
+    };
   }, [fetchAccounts]);
 
   const addAccount = useCallback(async (account: AccountItem) => {
