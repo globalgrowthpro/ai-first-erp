@@ -82,80 +82,8 @@ export function StockMovementsTab({
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Fallback demo/initial seed records matching confectionery & meals if movements table is empty
-  const allMovements = useMemo(() => {
-    if (movements && movements.length > 0) return movements;
-
-    const defaultProd = products[0] || {
-      id: "prod-ramadan-2026",
-      sku: "BRN-RAM-2026",
-      name: { ar: "وجبة رمضان 2026 - وجبة فردية", en: "Ramadan Meal 2026 - Single" },
-      qty: 955,
-      costPrice: 85,
-    };
-
-    const now = new Date();
-    const d1 = new Date(now.getTime() - 1000 * 60 * 5).toISOString();
-    const d2 = new Date(now.getTime() - 1000 * 60 * 15).toISOString();
-    const d3 = new Date(now.getTime() - 1000 * 60 * 25).toISOString();
-
-    return [
-      {
-        id: "mv-demo-1",
-        moveNo: "SM-2026-955101",
-        moveType: "out" as StockMoveType,
-        productId: defaultProd.id,
-        productName: defaultProd.name,
-        productSku: defaultProd.sku,
-        categoryName: { ar: "وجبات وعروض رمضان", en: "Ramadan Specials" },
-        fromWarehouseId: warehouses[0]?.id || "wh-korba",
-        fromWarehouseName: warehouses[0]?.name || { ar: "فرع الكوربة", en: "Korba Branch" },
-        quantity: 45,
-        unitCost: defaultProd.costPrice || 85,
-        totalCost: 45 * (defaultProd.costPrice || 85),
-        reference: "ORD202602259910",
-        notes: "Stock deducted for order item",
-        movedAt: d1,
-        createdAt: d1,
-      },
-      {
-        id: "mv-demo-2",
-        moveNo: "SM-2026-955102",
-        moveType: "in" as StockMoveType,
-        productId: defaultProd.id,
-        productName: defaultProd.name,
-        productSku: defaultProd.sku,
-        categoryName: { ar: "وجبات وعروض رمضان", en: "Ramadan Specials" },
-        toWarehouseId: warehouses[0]?.id || "wh-korba",
-        toWarehouseName: warehouses[0]?.name || { ar: "فرع الكوربة", en: "Korba Branch" },
-        quantity: 45,
-        unitCost: defaultProd.costPrice || 85,
-        totalCost: 45 * (defaultProd.costPrice || 85),
-        reference: "ORD202602246848",
-        notes: "Stock restored for cancelled order: ORD202602246848",
-        movedAt: d2,
-        createdAt: d2,
-      },
-      {
-        id: "mv-demo-3",
-        moveNo: "SM-2026-955103",
-        moveType: "in" as StockMoveType,
-        productId: defaultProd.id,
-        productName: defaultProd.name,
-        productSku: defaultProd.sku,
-        categoryName: { ar: "وجبات وعروض رمضان", en: "Ramadan Specials" },
-        toWarehouseId: warehouses[0]?.id || "wh-korba",
-        toWarehouseName: warehouses[0]?.name || { ar: "فرع الكوربة", en: "Korba Branch" },
-        quantity: 45,
-        unitCost: defaultProd.costPrice || 85,
-        totalCost: 45 * (defaultProd.costPrice || 85),
-        reference: "ORD202602259556",
-        notes: "Stock restored for cancelled order: ORD202602259556",
-        movedAt: d3,
-        createdAt: d3,
-      },
-    ];
-  }, [movements, products, warehouses]);
+  // Strictly use live stock_moves from Supabase (no hardcoded demo fallback)
+  const allMovements = useMemo(() => movements || [], [movements]);
 
   // Compute "قبل" (Before) and "بعد" (After) accurately per product
   const enrichedMovementsMap = useMemo(() => {
@@ -180,7 +108,7 @@ export function StockMovementsTab({
 
     for (const [prodId, pMoves] of byProduct.entries()) {
       const prod = products.find((p) => p.id === prodId);
-      const currentStock = prod ? prod.qty : 955;
+      const currentStock = prod ? prod.qty : 0;
 
       // Sort chronologically ascending (oldest to newest)
       const sortedAsc = [...pMoves].sort(
