@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
@@ -5343,7 +5343,14 @@
     });
 
     // State
-    let activeCashier = REGISTERED_ACCOUNTS[0];
+    const savedCashierUsername = (() => {
+      try { return localStorage.getItem("wazeer_pos_active_cashier"); } catch (e) { return null; }
+    })();
+    let activeCashier =
+      (savedCashierUsername && REGISTERED_ACCOUNTS.find(a => a.username === savedCashierUsername)) ||
+      REGISTERED_ACCOUNTS.find(a => a.username === "cashier_october") ||
+      REGISTERED_ACCOUNTS[1] ||
+      REGISTERED_ACCOUNTS[0];
     let isTerminalLocked = false;
     let isOnline = navigator.onLine;
     let currentCategory = "all";
@@ -5376,7 +5383,26 @@
       "فرع المعادي"
     ];
 
-    let currentBranchName = localStorage.getItem("wazeer_pos_branch_name") || "فرع الكوربة — مصر الجديدة";
+    let currentBranchName = localStorage.getItem("wazeer_pos_branch_name") || (activeCashier && activeCashier.branch) || "فرع حدائق أكتوبر";
+
+    function updatePosCashierUI(cashier) {
+      if (!cashier) return;
+      activeCashier = cashier;
+      try { localStorage.setItem("wazeer_pos_active_cashier", cashier.username); } catch (e) {}
+      const nameEl = document.getElementById("toolbar-cashier-name");
+      const roleEl = document.getElementById("toolbar-cashier-role");
+      const avatarEl = document.getElementById("toolbar-cashier-avatar");
+      const rcptEl = document.getElementById("rcpt-cashier-label");
+      const ordersSub = document.getElementById("orders-modal-cashier-sub");
+
+      if (nameEl) nameEl.textContent = cashier.name;
+      if (roleEl) roleEl.textContent = cashier.role;
+      if (avatarEl) avatarEl.textContent = cashier.avatar;
+      if (rcptEl) rcptEl.textContent = `${cashier.name} (${cashier.code})`;
+      if (ordersSub) {
+        ordersSub.textContent = `${cashier.name} (${cashier.code}) • 📍 ${currentBranchName} • طلبات الكاشير الحالية`;
+      }
+    }
 
     function updatePosBranchUI(branchName) {
       if (!branchName) return;
@@ -5491,8 +5517,25 @@
       }
     }
 
-    // Helper: Map branch name / cashier username to exact Supabase branch_id
+    // Helper: Map displayed branch name (primary) or cashier username (fallback) to exact Supabase branch_id
     function resolveBranchId() {
+      const b = currentBranchName || "";
+      if (b.includes("الكوربة")) return "korba";
+      if (b.includes("عباس")) return "abbas";
+      if (b.includes("الحلمية")) return "helmeya";
+      if (b.includes("الخصوص")) return "khosoos";
+      if (b.includes("وسط البلد")) return "wost_elbalad";
+      if (b.includes("الجيزة")) return "giza";
+      if (b.includes("فيصل")) return "faisal";
+      if (b.includes("دار السلام")) return "dar_elsalam";
+      if (b.includes("حدائق أكتوبر")) return "october_gardens";
+      if (b.includes("الأهرام")) return "ahram_gardens";
+      if (b.includes("الحصري")) return "hosary";
+      if (b.includes("الشيخ زايد")) return "sheikh_zayed";
+      if (b.includes("المنصورة")) return "mansoura";
+      if (b.includes("بنها")) return "banha";
+      if (b.includes("العاشر")) return "tenth_ramadan";
+
       const u = (activeCashier && activeCashier.username) || "";
       const mapByUser = {
         wazeerAdmin: "korba",
@@ -5513,21 +5556,6 @@
         cashier_tenth: "tenth_ramadan"
       };
       if (mapByUser[u]) return mapByUser[u];
-      const b = currentBranchName || "";
-      if (b.includes("عباس")) return "abbas";
-      if (b.includes("الحلمية")) return "helmeya";
-      if (b.includes("الخصوص")) return "khosoos";
-      if (b.includes("وسط البلد")) return "wost_elbalad";
-      if (b.includes("الجيزة")) return "giza";
-      if (b.includes("فيصل")) return "faisal";
-      if (b.includes("دار السلام")) return "dar_elsalam";
-      if (b.includes("حدائق أكتوبر")) return "october_gardens";
-      if (b.includes("الأهرام")) return "ahram_gardens";
-      if (b.includes("الحصري")) return "hosary";
-      if (b.includes("الشيخ زايد")) return "sheikh_zayed";
-      if (b.includes("المنصورة")) return "mansoura";
-      if (b.includes("بنها")) return "banha";
-      if (b.includes("العاشر")) return "tenth_ramadan";
       return "korba";
     }
 
@@ -5973,16 +6001,8 @@
         updatePosBranchUI(currentBranchName);
       }
 
-      // Update toolbar with verified cashier identity
-      const nameEl = document.getElementById("toolbar-cashier-name");
-      const roleEl = document.getElementById("toolbar-cashier-role");
-      const avatarEl = document.getElementById("toolbar-cashier-avatar");
-      const rcptEl = document.getElementById("rcpt-cashier-label");
-
-      if (nameEl) nameEl.textContent = activeCashier.name;
-      if (roleEl) roleEl.textContent = activeCashier.role;
-      if (avatarEl) avatarEl.textContent = activeCashier.avatar;
-      if (rcptEl) rcptEl.textContent = `${activeCashier.name} (${activeCashier.code})`;
+      // Update toolbar with verified cashier identity & persist it
+      updatePosCashierUI(activeCashier);
 
       // Clear password for security
       if (pInput) pInput.value = "";
@@ -6970,6 +6990,7 @@
       initTheme();
       loadPersistedOrders();
       updatePosBranchUI(currentBranchName);
+      updatePosCashierUI(activeCashier);
       renderProducts();
       renderCart();
       setupKeyShortcuts();
