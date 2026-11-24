@@ -17,6 +17,8 @@ import {
   Printer,
   X,
   Boxes,
+  ChevronDown,
+  Check,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { useI18n } from "@/lib/i18n";
@@ -81,6 +83,19 @@ export function StockMovementsTab({
   const [formMovedAt, setFormMovedAt] = useState<string>(() => new Date().toISOString().slice(0, 16));
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [productDropdownOpen, setProductDropdownOpen] = useState(false);
+  const [productSearch, setProductSearch] = useState("");
+
+  const filteredModalProducts = useMemo(() => {
+    const q = productSearch.trim().toLowerCase();
+    if (!q) return products;
+    return products.filter(
+      (p) =>
+        p.sku.toLowerCase().includes(q) ||
+        (p.name?.ar || "").toLowerCase().includes(q) ||
+        (p.name?.en || "").toLowerCase().includes(q)
+    );
+  }, [products, productSearch]);
 
   // Strictly use live stock_moves from Supabase (no hardcoded demo fallback)
   const allMovements = useMemo(() => movements || [], [movements]);
@@ -829,30 +844,77 @@ export function StockMovementsTab({
               </div>
             </div>
 
-            {/* Target Product */}
-            <div className="space-y-1.5">
+            {/* Target Product (Searchable Dropdown) */}
+            <div className="space-y-1.5 relative">
               <label className="text-xs font-semibold text-foreground">
                 {pick({ ar: "المنتج المعني بالحركة *", en: "Select Product *" })}
               </label>
-              <select
-                value={formProductId}
-                onChange={(e) => {
-                  setFormProductId(e.target.value);
-                  const p = products.find((pr) => pr.id === e.target.value);
-                  if (p) setFormUnitCost(p.costPrice);
-                }}
-                required
-                className="w-full py-2 px-3 text-xs rounded-xl border border-input bg-background focus:ring-2 focus:ring-primary/20 focus:outline-hidden"
+              <button
+                type="button"
+                onClick={() => setProductDropdownOpen((o) => !o)}
+                className="w-full py-2 px-3 text-xs rounded-xl border border-input bg-background flex items-center justify-between gap-2 text-start focus:ring-2 focus:ring-primary/20 focus:outline-hidden cursor-pointer hover:bg-muted/30"
               >
-                <option value="">{pick({ ar: "اختر المنتج من القائمة...", en: "Select product..." })}</option>
-                {products.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    [{p.sku}] {pick(p.name)} (
-                    {pick({ ar: "الرصيد الحالي: ", en: "Current: " })}
-                    {p.qty})
-                  </option>
-                ))}
-              </select>
+                <span className={`truncate ${activeProduct ? "text-foreground font-semibold" : "text-muted-foreground"}`}>
+                  {activeProduct
+                    ? `[${activeProduct.sku}] ${pick(activeProduct.name)} (${pick({ ar: "الرصيد الحالي: ", en: "Current: " })}${activeProduct.qty})`
+                    : pick({ ar: "اختر المنتج من القائمة...", en: "Select product..." })}
+                </span>
+                <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
+              </button>
+
+              {productDropdownOpen && (
+                <div className="absolute z-50 mt-1 w-full rounded-xl border border-border bg-popover text-popover-foreground shadow-xl overflow-hidden">
+                  <div className="p-2 border-b border-border bg-muted/30">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 absolute start-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                      <input
+                        type="text"
+                        autoFocus
+                        value={productSearch}
+                        onChange={(e) => setProductSearch(e.target.value)}
+                        placeholder={pick({ ar: "ابحث باسم المنتج أو كود SKU...", en: "Search product name or SKU..." })}
+                        className="w-full ps-8 pe-2 py-1.5 rounded-lg border border-border bg-background text-xs focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="max-h-56 overflow-y-auto divide-y divide-border/40">
+                    {filteredModalProducts.map((p) => {
+                      const isSelected = p.id === formProductId;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => {
+                            setFormProductId(p.id);
+                            setFormUnitCost(p.costPrice);
+                            setProductDropdownOpen(false);
+                          }}
+                          className={`w-full px-3 py-2 text-start text-xs flex items-center justify-between gap-2 hover:bg-muted/60 cursor-pointer ${
+                            isSelected ? "bg-primary/10 text-primary font-bold" : ""
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <span className="block truncate">
+                              <span className="font-mono text-[11px] text-muted-foreground me-1.5">[{p.sku}]</span>
+                              {pick(p.name)}
+                            </span>
+                          </div>
+                          <span className="flex items-center gap-1.5 shrink-0 font-mono text-[11px] text-muted-foreground">
+                            <span>{pick({ ar: "الرصيد:", en: "Qty:" })} {p.qty}</span>
+                            {isSelected && <Check className="w-3.5 h-3.5 text-primary" />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {filteredModalProducts.length === 0 && (
+                      <div className="p-3 text-center text-xs text-muted-foreground">
+                        {pick({ ar: "لا توجد منتجات مطابقة للبحث", en: "No matching products" })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {activeProduct && (
                 <div className="p-2.5 rounded-xl bg-muted/30 border border-border/40 flex items-center justify-between text-xs">
