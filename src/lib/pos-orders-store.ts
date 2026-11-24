@@ -436,9 +436,9 @@ export function usePosOrdersStore() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchPosOrders = useCallback(async () => {
+  const fetchPosOrders = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       setError(null);
       const data = await fetchLivePosOrders();
       setOrders(data);
@@ -446,23 +446,31 @@ export function usePosOrdersStore() {
       console.error("Error fetching POS orders for admin panel:", e);
       setError(e.message || "Failed to load POS orders");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchPosOrders();
+    fetchPosOrders(false);
+
+    let realtimeTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (realtimeTimer) clearTimeout(realtimeTimer);
+      realtimeTimer = setTimeout(() => {
+        fetchPosOrders(true);
+      }, 250);
+    };
 
     // Unique subscription channel to prevent Supabase duplicate channel errors
     const channelId = `pos_orders_${Math.random().toString(36).slice(2, 8)}`;
     const channel = supabase
       .channel(channelId)
-      .on("postgres_changes", { event: "*", schema: "public", table: "pos_orders" }, () => {
-        fetchPosOrders();
-      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "pos_orders" }, scheduleRefresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "pos_order_items" }, scheduleRefresh)
       .subscribe();
 
     return () => {
+      if (realtimeTimer) clearTimeout(realtimeTimer);
       try {
         supabase.removeChannel(channel);
       } catch {}
@@ -493,6 +501,6 @@ export function usePosOrdersStore() {
     loading,
     error,
     metrics,
-    refresh: fetchPosOrders,
+    refresh: () => fetchPosOrders(false),
   };
 }
