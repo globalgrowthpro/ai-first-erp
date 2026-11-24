@@ -1,4 +1,4 @@
-﻿﻿<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
@@ -566,8 +566,8 @@
       <div class="px-2.5 py-1.5 bg-slate-100/60 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0 text-xs">
         <div class="flex items-center gap-2">
           <span class="text-[11px] font-bold text-slate-800">
-            <span id="cart-item-count">2</span> أصناف
-            <span class="text-[10px] text-slate-500 ms-1">(<span id="cart-piece-count">3</span> قطعة)</span>
+            <span id="cart-item-count">0</span> أصناف
+            <span class="text-[10px] text-slate-500 ms-1">(<span id="cart-piece-count">0</span> قطعة)</span>
           </span>
           <button type="button" onclick="clearCart()" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold text-rose-600 hover:bg-rose-50 border border-rose-200 transition shadow-2xs cursor-pointer">
             <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
@@ -592,7 +592,7 @@
         <!-- Row 1: Summary Mini Breakdown & Quick Controls -->
         <div class="flex items-center justify-between text-xs text-slate-500 gap-2">
           <div class="flex items-center gap-2 flex-wrap">
-            <span>الفرعي: <strong class="font-mono text-slate-900" id="cart-subtotal-val">310.00 ج.م</strong></span>
+            <span>الفرعي: <strong class="font-mono text-slate-900" id="cart-subtotal-val">0.00 ج.م</strong></span>
             <span id="cart-vat-label" class="hidden">ضريبة 14%: <strong class="font-mono text-slate-900" id="cart-vat-val">+0.00 ج.م</strong></span>
           </div>
 
@@ -644,7 +644,7 @@
             <input
               type="number"
               id="tender-amount-input"
-              value="310"
+              value="0"
               oninput="handleTenderChange(this.value)"
               class="w-16 px-1.5 py-0.5 text-xs text-center font-mono font-bold rounded-lg border border-emerald-500/40 bg-white text-slate-900"
             />
@@ -683,11 +683,11 @@
             <span class="text-[9px] font-black uppercase text-emerald-800 block leading-tight">الإجمالي الصافي</span>
             <div class="flex items-baseline gap-1">
               <span id="cart-grand-total" class="text-xl sm:text-2xl font-black text-emerald-700 font-mono tracking-tight leading-none">
-                310.00 ج.م
+                0.00 ج.م
               </span>
             </div>
             <span class="text-[9px] text-slate-500 leading-tight">
-              <span id="cart-total-items-badge">3</span> قطع / عبوات
+              <span id="cart-total-items-badge">0</span> قطع / عبوات
             </span>
           </div>
 
@@ -5026,6 +5026,56 @@
       anonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpwZG9rb3l0eHFwd2N0ZXNqZnllIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg5Njg0MjksImV4cCI6MjEwNDU0NDQyOX0.wbMPbhP-leo8IpGGlsdrnJRXwOrOwDg4owQN9-_hKhU"
     };
 
+    const SUPABASE_AUTH_STORAGE_KEY = "wazeer_pos_supabase_auth";
+
+    async function getSupabaseAuthToken(forceRefresh = false) {
+      if (!forceRefresh) {
+        try {
+          const cachedRaw = localStorage.getItem(SUPABASE_AUTH_STORAGE_KEY);
+          if (cachedRaw) {
+            const cached = JSON.parse(cachedRaw);
+            if (cached && cached.accessToken && cached.expiresAt && cached.expiresAt > Date.now() + 60000) {
+              return cached.accessToken;
+            }
+          }
+        } catch (e) {}
+      }
+
+      const candidates = [];
+      if (typeof activeCashier !== "undefined" && activeCashier && activeCashier.email && activeCashier.password) {
+        candidates.push({ email: activeCashier.email, password: activeCashier.password });
+      }
+      candidates.push({ email: "cashier.korba@wazeer-elhelw.com", password: "Korba@2026" });
+
+      for (const creds of candidates) {
+        try {
+          const res = await fetch(`${SUPABASE_CONFIG.url}/auth/v1/token?grant_type=password`, {
+            method: "POST",
+            headers: {
+              "apikey": SUPABASE_CONFIG.anonKey,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify(creds)
+          });
+          if (!res.ok) continue;
+          const data = await res.json();
+          if (data && data.access_token) {
+            const expiresInSec = Number(data.expires_in) || 3600;
+            const payload = {
+              accessToken: data.access_token,
+              expiresAt: Date.now() + expiresInSec * 1000,
+              email: creds.email
+            };
+            try { localStorage.setItem(SUPABASE_AUTH_STORAGE_KEY, JSON.stringify(payload)); } catch (e) {}
+            return data.access_token;
+          }
+        } catch (err) {
+          console.warn("Supabase auth attempt failed:", err);
+        }
+      }
+      return null;
+    }
+
     
     // =========================================================================
     // THEME MANAGEMENT (DARK / LIGHT MODE)
@@ -5385,25 +5435,8 @@
       return img || 'products/rice-pistachio.jpg';
     }
 
-    // Cart State
-    let cart = [
-      {
-        sku: "OM-ALI-01",
-        nameAr: "طاجن أم علي مكسرات",
-        unitPrice: 110,
-        quantity: 2,
-        stock: 42,
-        image: "products/om-ali.jpg"
-      },
-      {
-        sku: "KASHT-PIST-01",
-        nameAr: "قشطوطة بستاشيو فاخر",
-        unitPrice: 90,
-        quantity: 1,
-        stock: 28,
-        image: "products/kashtouta-pistachio.jpg"
-      }
-    ];
+    // Cart State (empty by default)
+    let cart = [];
 
 
     // Toast Notification System
@@ -5531,12 +5564,19 @@
 
       isSyncingOrders = true;
       let syncedCount = 0;
-      const headers = {
+      let authToken = await getSupabaseAuthToken(false);
+      if (!authToken) {
+        isSyncingOrders = false;
+        console.warn("Skipping Supabase sync: could not obtain authenticated session token.");
+        return 0;
+      }
+      const makeHeaders = (token) => ({
         "apikey": SUPABASE_CONFIG.anonKey,
-        "Authorization": `Bearer ${SUPABASE_CONFIG.anonKey}`,
+        "Authorization": `Bearer ${token}`,
         "Content-Type": "application/json",
         "Prefer": "return=representation"
-      };
+      });
+      let headers = makeHeaders(authToken);
       const isValidUuid = (val) => Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
 
       try {
@@ -5567,11 +5607,24 @@
             created_at: order.createdAt || new Date().toISOString()
           };
 
-          const res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_orders`, {
+          let res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_orders`, {
             method: "POST",
             headers,
             body: JSON.stringify(payload)
           });
+
+          if (res.status === 401) {
+            const refreshed = await getSupabaseAuthToken(true);
+            if (refreshed) {
+              authToken = refreshed;
+              headers = makeHeaders(authToken);
+              res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_orders`, {
+                method: "POST",
+                headers,
+                body: JSON.stringify(payload)
+              });
+            }
+          }
 
           if (res.status === 409) {
             // Already exists in Supabase
@@ -5933,6 +5986,13 @@
 
       // Clear password for security
       if (pInput) pInput.value = "";
+
+      // Authenticate with Supabase & flush any pending offline orders
+      if (isOnline) {
+        getSupabaseAuthToken(true).then((tok) => {
+          if (tok) syncPendingOrdersToDatabase();
+        }).catch(() => {});
+      }
     }
 
     function lockTerminal() {
@@ -6571,206 +6631,7 @@
     // Sync Queue Modal
     
     // Initial Seed Orders for Cashier Shift
-    let MY_ORDERS = [
-      {
-        id: "INV-KB-1058",
-        time: "20:30:15",
-        itemsSummary: "طاجن أم علي مكسرات (2)، قشطوطة بستاشيو فاخر (1)",
-        items: [
-          { nameAr: "طاجن أم علي مكسرات", quantity: 2, unitPrice: 110 },
-          { nameAr: "قشطوطة بستاشيو فاخر", quantity: 1, unitPrice: 90 }
-        ],
-        subtotal: 310,
-        total: 310,
-        payMethod: "cash",
-        payMethodLabel: "كاش 💵",
-        cashier: "أحمد سالم (101)",
-        isSynced: true
-      },
-      {
-        id: "INV-KB-1057",
-        time: "20:18:42",
-        itemsSummary: "أرز بلبن بستاشيو (1)",
-        items: [
-          { nameAr: "أرز بلبن بستاشيو", quantity: 1, unitPrice: 100 }
-        ],
-        subtotal: 100,
-        total: 100,
-        payMethod: "card",
-        payMethodLabel: "فيزا 💳",
-        cashier: "أحمد سالم (101)",
-        isSynced: true
-      },
-      {
-        id: "INV-KB-1056",
-        time: "20:05:10",
-        itemsSummary: "كنافة نابلسية بالجبنة (1)",
-        items: [
-          { nameAr: "كنافة نابلسية بالجبنة", quantity: 1, unitPrice: 310 }
-        ],
-        subtotal: 310,
-        total: 310,
-        payMethod: "cash",
-        payMethodLabel: "كاش 💵",
-        cashier: "أحمد سالم (101)",
-        isSynced: true
-      },
-      {
-        id: "INV-KB-1055",
-        time: "19:48:33",
-        itemsSummary: "مشكل شرقي وزير الحلو 1ك (1)",
-        items: [
-          { nameAr: "مشكل شرقي وزير الحلو 1ك", quantity: 1, unitPrice: 260 }
-        ],
-        subtotal: 260,
-        total: 260,
-        payMethod: "cash",
-        payMethodLabel: "كاش 💵",
-        cashier: "أحمد سالم (101)",
-        isSynced: true
-      },
-      {
-        id: "INV-KB-1054",
-        time: "19:35:19",
-        itemsSummary: "أرز بلبن خريطة (2)",
-        items: [
-          { nameAr: "أرز بلبن خريطة", quantity: 2, unitPrice: 80 }
-        ],
-        subtotal: 160,
-        total: 160,
-        payMethod: "cash",
-        payMethodLabel: "كاش 💵",
-        cashier: "أحمد سالم (101)",
-        isSynced: true
-      },
-      {
-        id: "INV-KB-1053",
-        time: "19:15:00",
-        itemsSummary: "طاجن نوتيلا (2)، إضافة قشطة (1)",
-        items: [
-          { nameAr: "طاجن نوتيلا", quantity: 2, unitPrice: 65 },
-          { nameAr: "إضافة قشطه", quantity: 1, unitPrice: 25 }
-        ],
-        subtotal: 155,
-        total: 155,
-        payMethod: "card",
-        payMethodLabel: "فيزا 💳",
-        cashier: "أحمد سالم (101)",
-        isSynced: true
-      },
-      {
-        id: "INV-KB-1052",
-        time: "18:55:20",
-        itemsSummary: "قشطوطة لوتس (2)",
-        items: [
-          { nameAr: "قشطوطة لوتس", quantity: 2, unitPrice: 90 }
-        ],
-        subtotal: 180,
-        total: 180,
-        payMethod: "cash",
-        payMethodLabel: "كاش 💵",
-        cashier: "أحمد سالم (101)",
-        isSynced: true
-      },
-      {
-        id: "INV-KB-1051",
-        time: "18:40:12",
-        itemsSummary: "فتة وزير الحلو (3)",
-        items: [
-          { nameAr: "فتة وزير الحلو", quantity: 3, unitPrice: 135 }
-        ],
-        subtotal: 405,
-        total: 405,
-        payMethod: "cash",
-        payMethodLabel: "كاش 💵",
-        cashier: "أحمد سالم (101)",
-        isSynced: true
-      },
-      {
-        id: "INV-KB-1050",
-        time: "18:25:05",
-        itemsSummary: "كشري الحلو فستق (2)",
-        items: [
-          { nameAr: "كشري الحلو فستق", quantity: 2, unitPrice: 110 }
-        ],
-        subtotal: 220,
-        total: 220,
-        payMethod: "card",
-        payMethodLabel: "فيزا 💳",
-        cashier: "أحمد سالم (101)",
-        isSynced: true
-      },
-      {
-        id: "INV-KB-1049",
-        time: "18:02:44",
-        itemsSummary: "أرز بلبن إسكندراني (4)",
-        items: [
-          { nameAr: "أرز بلبن اسكندراني", quantity: 4, unitPrice: 70 }
-        ],
-        subtotal: 280,
-        total: 280,
-        payMethod: "cash",
-        payMethodLabel: "كاش 💵",
-        cashier: "أحمد سالم (101)",
-        isSynced: true
-      },
-      {
-        id: "INV-KB-1048",
-        time: "17:45:00",
-        itemsSummary: "أم علي مكسرات (3)",
-        items: [
-          { nameAr: "طاجن أم علي مكسرات", quantity: 3, unitPrice: 110 }
-        ],
-        subtotal: 330,
-        total: 330,
-        payMethod: "cash",
-        payMethodLabel: "كاش 💵",
-        cashier: "أحمد سالم (101)",
-        isSynced: true
-      },
-      {
-        id: "INV-KB-1047",
-        time: "17:20:18",
-        itemsSummary: "مدلعة مكسرات (2)",
-        items: [
-          { nameAr: "مدلعة مكسرات", quantity: 2, unitPrice: 140 }
-        ],
-        subtotal: 280,
-        total: 280,
-        payMethod: "cash",
-        payMethodLabel: "كاش 💵",
-        cashier: "أحمد سالم (101)",
-        isSynced: true
-      },
-      {
-        id: "INV-KB-1046",
-        time: "17:05:00",
-        itemsSummary: "أرز بلبن آيس كريم (3)",
-        items: [
-          { nameAr: "أرز بلبن ايس كريم", quantity: 3, unitPrice: 60 }
-        ],
-        subtotal: 180,
-        total: 180,
-        payMethod: "cash",
-        payMethodLabel: "كاش 💵",
-        cashier: "أحمد سالم (101)",
-        isSynced: true
-      },
-      {
-        id: "INV-KB-1045",
-        time: "16:40:10",
-        itemsSummary: "كنافة عثمانلية بالقشطة (2)",
-        items: [
-          { nameAr: "كنافة عثمانلية", quantity: 2, unitPrice: 115 }
-        ],
-        subtotal: 230,
-        total: 230,
-        payMethod: "cash",
-        payMethodLabel: "كاش 💵",
-        cashier: "أحمد سالم (101)",
-        isSynced: true
-      }
-    ];
+    let MY_ORDERS = [];
 
     function openMyOrdersModal() {
       document.getElementById("my-orders-modal").classList.remove("hidden");
