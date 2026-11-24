@@ -14,6 +14,8 @@ import {
   Trash2,
   Printer,
   AlertTriangle,
+  Upload,
+  Download,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { useI18n } from "@/lib/i18n";
@@ -124,6 +126,8 @@ function TreasuryPage() {
   const [isAddSafeOpen, setIsAddSafeOpen] = useState(false);
   const [txModalMode, setTxModalMode] = useState<"receipt" | "payment" | "transfer" | null>(null);
   const [activeVoucher, setActiveVoucher] = useState<TreasuryTransaction | null>(null);
+  const [importMode, setImportMode] = useState<"receipt" | "payment" | "transfer" | null>(null);
+  const [importingExcel, setImportingExcel] = useState(false);
 
   // Add Safe Form
   const [safeCode, setSafeCode] = useState("");
@@ -263,6 +267,170 @@ function TreasuryPage() {
     safeDownloadWorkbook(wb, `حركة_الخزينة_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
+  const handleDownloadImportTemplate = (mode: "receipt" | "payment" | "transfer") => {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const defaultFromCode = safes[0]?.code || "SAFE-MAIN";
+    const defaultToCode = safes[1]?.code || "BANK-CIB";
+
+    let sampleRows: Record<string, any>[] = [];
+    if (mode === "receipt") {
+      sampleRows = [
+        {
+          safe_code: defaultFromCode,
+          amount: 1500,
+          party_name: "عميل تجريبي",
+          counter_account: "1121",
+          payment_method: "cash",
+          reference: "RCV-001",
+          tx_date: todayIso,
+          notes: "تحصيل دفعة من العميل",
+        },
+      ];
+    } else if (mode === "payment") {
+      sampleRows = [
+        {
+          safe_code: defaultFromCode,
+          amount: 850,
+          party_name: "مورد خامات",
+          counter_account: "2111",
+          payment_method: "cash",
+          reference: "PAY-001",
+          tx_date: todayIso,
+          notes: "سداد مستحقات مورد",
+        },
+      ];
+    } else {
+      sampleRows = [
+        {
+          from_safe_code: defaultFromCode,
+          to_safe_code: defaultToCode,
+          amount: 5000,
+          payment_method: "bank_transfer",
+          reference: "TRF-001",
+          tx_date: todayIso,
+          notes: "إيداع نقدي من الخزينة للبنك",
+        },
+      ];
+    }
+
+    const ws = XLSX.utils.json_to_sheet(sampleRows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, mode.toUpperCase());
+    const fileLabel = mode === "receipt" ? "سندات_قبض" : mode === "payment" ? "سندات_صرف" : "تحويلات_خزائن";
+    safeDownloadWorkbook(wb, `قالب_${fileLabel}.xlsx`);
+  };
+
+  const handleImportExcelFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !importMode) return;
+
+    if (safes.length === 0) {
+      toast.error(pick("يرجى إضافة خزنة أولاً قبل الاستيراد", "Please add a safe first before importing"));
+      return;
+    }
+
+    setImportingExcel(true);
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: "array" });
+      const firstSheet = wb.SheetNames[0];
+      if (!firstSheet || !wb.Sheets[firstSheet]) {
+        throw new Error(pick("الملف لا يحتوي على أوراق عمل صالحة", "Excel file has no valid sheets"));
+      }
+      const rows = XLSX.utils.sheet_to_json<Record<string, any>>(wb.Sheets[firstSheet]);
+      if (!rows || rows.length === 0) {
+        throw new Error(pick("الملف فارغ ولا يحتوي على بيانات", "Excel file is empty"));
+      }
+
+      const findSafeByCodeOrName = (val: unknown) => {
+        const q = String(val || "").trim().toLowerCase();
+        if (!q) return undefined;
+        return safes.find(
+          (s) =>
+            s.code.toLowerCase() === q ||
+            s.nameAr.toLowerCase() === q ||
+            s.nameEn.toLowerCase() === q
+        );
+      };
+
+      let importedCount = 0;
+      let skippedCount = 0;
+
+      for (const row of rows) {
+        const amt = Number(row.amount ?? row["المبلغ"] ?? 0);
+        if (!amt || amt <= 0) {
+          skippedCount++;
+          continue;
+        }
+
+        const rawDate = row.tx_date ?? row["التاريخ"] ?? "";
+        const parsedDate = rawDate ? new Date(String(rawDate)) : new Date();
+        const txDateIso = !isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : new Date().toISOString();
+        const payMethod = String(row.payment_method ?? row["طريقة السداد"] ?? row["طريقة التحويل"] ?? "cash").trim();
+        const ref = String(row.reference ?? row["المرجع"] ?? "").trim();
+        const notes = String(row.notes ?? row["البيان"] ?? "").trim();
+
+        if (importMode === "transfer") {
+          const fromSafe = findSafeByCodeOrName(row.from_safe_code ?? row["من خزنة"] ?? row.safe_code);
+          const toSafe = findSafeByCodeOrName(row.to_safe_code ?? row["إلى خزنة"]);
+          if (!fromSafe || !toSafe || fromSafe.id === toSafe.id) {
+            skippedCount++;
+            continue;
+          }
+          await recordTransaction({
+            mode: "transfer",
+            safeId: fromSafe.id,
+            targetSafeId: toSafe.id,
+            amount: amt,
+            paymentMethod: payMethod,
+            reference: ref,
+            notes,
+            txDate: txDateIso,
+          });
+          importedCount++;
+        } else {
+          const safe = findSafeByCodeOrName(row.safe_code ?? row["كود الخزنة"] ?? row["الخزنة"]) || safes[0];
+          if (!safe) {
+            skippedCount++;
+            continue;
+          }
+          const partyName = String(
+            row.party_name ?? row["استلمنا من"] ?? row["يصرف إلى"] ?? row["الجهة"] ?? ""
+          ).trim();
+          const counterAcc = String(
+            row.counter_account ?? row["رقم الحساب المقابل"] ?? (importMode === "receipt" ? "1121" : "5200")
+          ).trim();
+
+          await recordTransaction({
+            mode: importMode,
+            safeId: safe.id,
+            amount: amt,
+            partyName,
+            counterAccountCode: counterAcc,
+            paymentMethod: payMethod,
+            reference: ref,
+            notes,
+            txDate: txDateIso,
+          });
+          importedCount++;
+        }
+      }
+
+      toast.success(
+        pick(
+          `تم استيراد ${importedCount} حركة بنجاح${skippedCount > 0 ? ` (تم تخطي ${skippedCount} صف غير مكتمل)` : ""}`,
+          `Imported ${importedCount} movements successfully${skippedCount > 0 ? ` (${skippedCount} skipped)` : ""}`
+        )
+      );
+      setImportMode(null);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to import Excel");
+    } finally {
+      setImportingExcel(false);
+    }
+  };
+
   const txTypeLabel = (type: string) => {
     switch (type) {
       case "receipt":
@@ -300,6 +468,10 @@ function TreasuryPage() {
             <Btn variant="outline" onClick={() => openTxModal("transfer")}>
               <ArrowLeftRight className="size-4" />
               {pick("تحويل", "Transfer")}
+            </Btn>
+            <Btn variant="outline" onClick={() => setImportMode("receipt")}>
+              <Upload className="size-4" />
+              {pick("استيراد Excel", "Import Excel")}
             </Btn>
           </div>
         }
@@ -846,31 +1018,142 @@ function TreasuryPage() {
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
-                <Btn type="button" variant="outline" onClick={() => setTxModalMode(null)}>
-                  {pick("إلغاء", "Cancel")}
-                </Btn>
+              <div className="flex items-center justify-between gap-2 pt-2">
                 <Btn
-                  type="submit"
-                  disabled={submittingTx}
-                  className={
-                    txModalMode === "receipt"
-                      ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                      : txModalMode === "payment"
-                      ? "bg-rose-600 hover:bg-rose-700 text-white"
-                      : ""
-                  }
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    const m = txModalMode;
+                    setTxModalMode(null);
+                    if (m) setImportMode(m);
+                  }}
                 >
-                  {submittingTx
-                    ? pick("جاري التنفيذ...", "Processing...")
-                    : txModalMode === "receipt"
-                    ? pick("اعتماد سند القبض", "Post Receipt")
-                    : txModalMode === "payment"
-                    ? pick("اعتماد سند الصرف", "Post Payment")
-                    : pick("تنفيذ التحويل", "Execute Transfer")}
+                  <Upload className="size-3.5" />
+                  {pick("استيراد من Excel", "Import Excel")}
                 </Btn>
+                <div className="flex items-center gap-2">
+                  <Btn type="button" variant="outline" onClick={() => setTxModalMode(null)}>
+                    {pick("إلغاء", "Cancel")}
+                  </Btn>
+                  <Btn
+                    type="submit"
+                    disabled={submittingTx}
+                    className={
+                      txModalMode === "receipt"
+                        ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                        : txModalMode === "payment"
+                        ? "bg-rose-600 hover:bg-rose-700 text-white"
+                        : ""
+                    }
+                  >
+                    {submittingTx
+                      ? pick("جاري التنفيذ...", "Processing...")
+                      : txModalMode === "receipt"
+                      ? pick("اعتماد سند القبض", "Post Receipt")
+                      : txModalMode === "payment"
+                      ? pick("اعتماد سند الصرف", "Post Payment")
+                      : pick("تنفيذ التحويل", "Execute Transfer")}
+                  </Btn>
+                </div>
               </div>
             </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Import From Excel Modal (سند قبض / سند صرف / تحويل) */}
+      <Dialog open={importMode !== null} onOpenChange={(o) => !o && setImportMode(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FileSpreadsheet className="size-4 text-emerald-600" />
+              <span>{pick("استيراد حركات الخزينة من قالب Excel", "Import Treasury Movements from Excel")}</span>
+            </DialogTitle>
+          </DialogHeader>
+          {importMode && (
+            <div className="space-y-4 text-xs">
+              <div>
+                <label className="font-bold block mb-1.5">{pick("نوع الحركة المراد استيرادها", "Movement Type")}</label>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setImportMode("receipt")}
+                    className={`py-2 px-2 rounded-xl border font-bold cursor-pointer transition ${
+                      importMode === "receipt"
+                        ? "bg-emerald-600 text-white border-emerald-600"
+                        : "bg-background border-border hover:bg-muted"
+                    }`}
+                  >
+                    {pick("سند قبض", "Receipt")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setImportMode("payment")}
+                    className={`py-2 px-2 rounded-xl border font-bold cursor-pointer transition ${
+                      importMode === "payment"
+                        ? "bg-rose-600 text-white border-rose-600"
+                        : "bg-background border-border hover:bg-muted"
+                    }`}
+                  >
+                    {pick("سند صرف", "Payment")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setImportMode("transfer")}
+                    className={`py-2 px-2 rounded-xl border font-bold cursor-pointer transition ${
+                      importMode === "transfer"
+                        ? "bg-blue-600 text-white border-blue-600"
+                        : "bg-background border-border hover:bg-muted"
+                    }`}
+                  >
+                    {pick("تحويل", "Transfer")}
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-border/80 bg-muted/30 p-3 space-y-2">
+                <p className="font-bold text-foreground">
+                  {pick("1. تحميل قالب Excel الجاهز:", "1. Download Ready Excel Template:")}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {importMode === "transfer"
+                    ? pick(
+                        "الأعمدة: from_safe_code, to_safe_code, amount, payment_method, reference, tx_date, notes",
+                        "Columns: from_safe_code, to_safe_code, amount, payment_method, reference, tx_date, notes"
+                      )
+                    : pick(
+                        "الأعمدة: safe_code, amount, party_name, counter_account, payment_method, reference, tx_date, notes",
+                        "Columns: safe_code, amount, party_name, counter_account, payment_method, reference, tx_date, notes"
+                      )}
+                </p>
+                <Btn
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleDownloadImportTemplate(importMode)}
+                  className="w-full justify-center"
+                >
+                  <Download className="size-3.5" />
+                  {pick("تحميل قالب Excel", "Download Excel Template")}
+                </Btn>
+              </div>
+
+              <div className="rounded-xl border border-dashed border-primary/40 bg-primary/5 p-4 text-center space-y-2">
+                <p className="font-bold text-foreground">
+                  {pick("2. رفع ملف Excel المكتمل (.xlsx / .csv):", "2. Upload Completed Excel File:")}
+                </p>
+                <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground font-bold cursor-pointer hover:opacity-90">
+                  <Upload className="size-3.5" />
+                  <span>{importingExcel ? pick("جاري الاستيراد...", "Importing...") : pick("اختيار ملف للاستيراد", "Choose File to Import")}</span>
+                  <input
+                    type="file"
+                    accept=".xlsx,.xls,.csv"
+                    disabled={importingExcel}
+                    onChange={handleImportExcelFile}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+            </div>
           )}
         </DialogContent>
       </Dialog>
