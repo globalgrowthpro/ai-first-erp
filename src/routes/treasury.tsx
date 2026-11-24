@@ -123,7 +123,7 @@ function TreasuryPage() {
     });
   }, [transactions, selectedSafeId, selectedTxType, searchQuery, safeMap]);
 
-  const { page, setPage, paginatedItems } = usePagination(filteredTx, 25);
+  const { currentPage: page, setCurrentPage: setPage, paginatedData: paginatedItems } = usePagination(filteredTx, 25);
 
   const openTxModal = (mode: "receipt" | "payment" | "transfer") => {
     if (safes.length === 0) {
@@ -131,8 +131,8 @@ function TreasuryPage() {
       setIsAddSafeOpen(true);
       return;
     }
-    setTxSafeId(selectedSafeId !== "all" ? selectedSafeId : safes[0].id);
-    setTxTargetSafeId(safes.length > 1 ? safes[1].id : "");
+    setTxSafeId(selectedSafeId !== "all" ? selectedSafeId : (safes[0]?.id || ""));
+    setTxTargetSafeId(safes[1]?.id || "");
     setTxAmount("");
     setTxParty("");
     setTxCounterAcc(mode === "receipt" ? "1121" : "5200");
@@ -418,8 +418,8 @@ function TreasuryPage() {
                 return (
                   <tr key={tx.id} className="hover:bg-secondary/70 transition-colors">
                     <Td className="font-mono font-bold text-xs text-primary">{tx.voucherNo}</Td>
-                    <Td className="font-mono text-[11px] whitespace-nowrap" dir="ltr">
-                      {formatCairoDateTime(tx.txDate)}
+                    <Td className="font-mono text-[11px] whitespace-nowrap">
+                      <span dir="ltr">{formatCairoDateTime(tx.txDate)}</span>
                     </Td>
                     <Td className="text-xs font-bold">{safeInfo ? pick(safeInfo.nameAr, safeInfo.nameEn) : "-"}</Td>
                     <Td>
@@ -427,9 +427,11 @@ function TreasuryPage() {
                         {pick(badge.ar, badge.en)}
                       </span>
                     </Td>
-                    <Td className="text-xs max-w-[220px] truncate" title={tx.notes || tx.partyName}>
-                      {tx.partyName ? <strong>{tx.partyName}</strong> : null}
-                      {tx.notes ? <span className="text-muted-foreground ms-1">{tx.partyName ? `— ${tx.notes}` : tx.notes}</span> : null}
+                    <Td className="text-xs max-w-[220px] truncate">
+                      <span title={tx.notes || tx.partyName} className="block truncate">
+                        {tx.partyName ? <strong>{tx.partyName}</strong> : null}
+                        {tx.notes ? <span className="text-muted-foreground ms-1">{tx.partyName ? `— ${tx.notes}` : tx.notes}</span> : null}
+                      </span>
                     </Td>
                     <Td className={`font-mono font-black text-xs ${isInflow ? "text-emerald-600" : "text-rose-600"}`}>
                       {isInflow ? "+" : "-"}{money(tx.amount)}
