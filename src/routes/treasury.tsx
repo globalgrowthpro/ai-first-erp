@@ -16,6 +16,8 @@ import {
   AlertTriangle,
   Upload,
   Download,
+  ChevronDown,
+  Check,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { useI18n } from "@/lib/i18n";
@@ -79,43 +81,40 @@ function TreasuryPage() {
   const { branches } = useInventoryStore();
   const { employees } = useHrStore();
 
-  const receiptPartyOptions = useMemo(() => {
-    const list: { label: string; value: string; accountCode: string }[] = [];
-    partners
-      .filter((p) => p.type === "customer" || p.type === "both")
-      .forEach((c) => {
-        const name = pick(c.name.ar, c.name.en);
-        list.push({ label: `👤 ${pick("عميل:", "Customer:")} ${name}`, value: name, accountCode: "1121" });
-      });
+  const [partyDropdownOpen, setPartyDropdownOpen] = useState(false);
+  const [partySearch, setPartySearch] = useState("");
+
+  // Unified Party Options: BOTH Clients & Vendors + Branches + Employees
+  const allPartyOptions = useMemo(() => {
+    const list: { label: string; value: string; badge: string; accountCode: string }[] = [];
+    partners.forEach((p) => {
+      const name = pick(p.name.ar, p.name.en);
+      if (p.type === "customer") {
+        list.push({ label: name, value: name, badge: pick("عميل", "Client"), accountCode: "1121" });
+      } else if (p.type === "supplier") {
+        list.push({ label: name, value: name, badge: pick("مورد", "Vendor"), accountCode: "2111" });
+      } else {
+        list.push({ label: name, value: name, badge: pick("عميل/مورد", "Client/Vendor"), accountCode: "1121" });
+      }
+    });
     branches.forEach((b) => {
       const name = pick(b.name.ar, b.name.en);
-      list.push({ label: `🏪 ${pick("فرع:", "Branch:")} ${name}`, value: name, accountCode: "1115" });
+      list.push({ label: name, value: name, badge: pick("فرع", "Branch"), accountCode: "1115" });
     });
     employees.forEach((emp) => {
       const name = pick(emp.name.ar, emp.name.en);
-      list.push({ label: `🧑‍💼 ${pick("موظف:", "Employee:")} ${name}`, value: name, accountCode: "1140" });
+      list.push({ label: name, value: name, badge: pick("موظف", "Employee"), accountCode: "5210" });
     });
     return list;
   }, [partners, branches, employees, pick]);
 
-  const paymentPartyOptions = useMemo(() => {
-    const list: { label: string; value: string; accountCode: string }[] = [];
-    partners
-      .filter((p) => p.type === "supplier" || p.type === "both")
-      .forEach((s) => {
-        const name = pick(s.name.ar, s.name.en);
-        list.push({ label: `🏭 ${pick("مورد:", "Supplier:")} ${name}`, value: name, accountCode: "2111" });
-      });
-    employees.forEach((emp) => {
-      const name = pick(emp.name.ar, emp.name.en);
-      list.push({ label: `🧑‍💼 ${pick("موظف:", "Employee:")} ${name}`, value: name, accountCode: "5210" });
-    });
-    branches.forEach((b) => {
-      const name = pick(b.name.ar, b.name.en);
-      list.push({ label: `🏪 ${pick("فرع:", "Branch:")} ${name}`, value: name, accountCode: "5200" });
-    });
-    return list;
-  }, [partners, employees, branches, pick]);
+  const filteredPartyOptions = useMemo(() => {
+    const q = partySearch.trim().toLowerCase();
+    if (!q) return allPartyOptions;
+    return allPartyOptions.filter(
+      (opt) => opt.label.toLowerCase().includes(q) || opt.badge.toLowerCase().includes(q)
+    );
+  }, [allPartyOptions, partySearch]);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -185,6 +184,8 @@ function TreasuryPage() {
     setTxDate(new Date().toISOString().slice(0, 16));
     setTxRef("");
     setTxNotes("");
+    setPartyDropdownOpen(false);
+    setPartySearch("");
     setTxModalMode(mode);
   };
 
@@ -877,106 +878,124 @@ function TreasuryPage() {
                 </div>
               </div>
 
-              {txModalMode === "receipt" && (
+              {(txModalMode === "receipt" || txModalMode === "payment") && (
                 <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="font-bold block mb-1">{pick("استلمنا من (العميل / الجهة)", "Received From")}</label>
-                    <select
-                      value={receiptPartyOptions.some((o) => o.value === txParty) ? txParty : "__custom__"}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (val === "__custom__") {
-                          setTxParty("");
-                        } else {
-                          setTxParty(val);
-                          const match = receiptPartyOptions.find((o) => o.value === val);
-                          if (match) setTxCounterAcc(match.accountCode);
-                        }
-                      }}
-                      className="w-full rounded-lg border border-border bg-background px-3 py-2 font-bold mb-1.5"
+                  <div className="relative">
+                    <label className="font-bold block mb-1">
+                      {txModalMode === "receipt"
+                        ? pick("استلمنا من (العميل / الجهة)", "Received From (Client / Party)")
+                        : pick("يصرف إلى (المورد / المستفيد)", "Paid To (Vendor / Payee)")}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setPartyDropdownOpen((o) => !o)}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2 flex items-center justify-between gap-2 text-start font-bold cursor-pointer hover:bg-muted/40"
                     >
-                      <option value="__custom__">{pick("— إدخال يدوي / أخرى —", "— Manual Entry / Other —")}</option>
-                      {receiptPartyOptions.map((opt, idx) => (
-                        <option key={`${opt.value}-${idx}`} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                    {(!txParty || !receiptPartyOptions.some((o) => o.value === txParty)) && (
-                      <input
-                        type="text"
-                        required
-                        value={txParty}
-                        onChange={(e) => setTxParty(e.target.value)}
-                        placeholder={pick("أدخل اسم العميل أو الجهة يدوياً...", "Enter customer or party name...")}
-                        className="w-full rounded-lg border border-border bg-background px-3 py-2"
-                      />
-                    )}
-                  </div>
-                  <div>
-                    <label className="font-bold block mb-1">{pick("بند / حساب القبض", "Receipt Category")}</label>
-                    <select
-                      value={txCounterAcc}
-                      onChange={(e) => setTxCounterAcc(e.target.value)}
-                      className="w-full rounded-lg border border-border bg-background px-3 py-2 font-bold"
-                    >
-                      <option value="1121">{pick("تحصيل مديونية عميل (1121)", "Customer Collection (1121)")}</option>
-                      <option value="4100">{pick("إيرادات مبيعات (4100)", "Sales Revenue (4100)")}</option>
-                      <option value="1115">{pick("تصفية وردية كاشير (1115)", "Cashier Shift Settlement (1115)")}</option>
-                      <option value="4200">{pick("إيرادات أخرى (4200)", "Other Income (4200)")}</option>
-                    </select>
-                  </div>
-                </div>
-              )}
+                      <span className={`truncate ${txParty ? "text-foreground" : "text-muted-foreground font-normal"}`}>
+                        {txParty ||
+                          (txModalMode === "receipt"
+                            ? pick("اختر العميل / المورد / الجهة...", "Select client / vendor / party...")
+                            : pick("اختر المورد / العميل / المستفيد...", "Select vendor / client / payee..."))}
+                      </span>
+                      <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+                    </button>
 
-              {txModalMode === "payment" && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="font-bold block mb-1">{pick("يصرف إلى (المورد / المستفيد)", "Paid To")}</label>
-                    <select
-                      value={paymentPartyOptions.some((o) => o.value === txParty) ? txParty : "__custom__"}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (val === "__custom__") {
-                          setTxParty("");
-                        } else {
-                          setTxParty(val);
-                          const match = paymentPartyOptions.find((o) => o.value === val);
-                          if (match) setTxCounterAcc(match.accountCode);
-                        }
-                      }}
-                      className="w-full rounded-lg border border-border bg-background px-3 py-2 font-bold mb-1.5"
-                    >
-                      <option value="__custom__">{pick("— إدخال يدوي / أخرى —", "— Manual Entry / Other —")}</option>
-                      {paymentPartyOptions.map((opt, idx) => (
-                        <option key={`${opt.value}-${idx}`} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                    {(!txParty || !paymentPartyOptions.some((o) => o.value === txParty)) && (
-                      <input
-                        type="text"
-                        required
-                        value={txParty}
-                        onChange={(e) => setTxParty(e.target.value)}
-                        placeholder={pick("أدخل اسم المورد أو المستفيد يدوياً...", "Enter supplier or payee name...")}
-                        className="w-full rounded-lg border border-border bg-background px-3 py-2"
-                      />
+                    {partyDropdownOpen && (
+                      <div className="absolute z-50 mt-1 w-full rounded-xl border border-border bg-popover text-popover-foreground shadow-xl overflow-hidden">
+                        {/* Searchbox inside dropdown */}
+                        <div className="p-2 border-b border-border bg-muted/30">
+                          <div className="relative">
+                            <Search className="size-3.5 absolute start-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                            <input
+                              type="text"
+                              autoFocus
+                              value={partySearch}
+                              onChange={(e) => setPartySearch(e.target.value)}
+                              placeholder={pick("ابحث بالاسم (عميل، مورد، فرع، موظف)...", "Search client, vendor, branch...")}
+                              className="w-full ps-8 pe-2 py-1.5 rounded-lg border border-border bg-background text-xs focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="max-h-48 overflow-y-auto divide-y divide-border/40">
+                          {filteredPartyOptions.map((opt, idx) => {
+                            const selected = txParty === opt.value;
+                            return (
+                              <button
+                                key={`${opt.value}-${idx}`}
+                                type="button"
+                                onClick={() => {
+                                  setTxParty(opt.value);
+                                  setTxCounterAcc(opt.accountCode);
+                                  setPartyDropdownOpen(false);
+                                }}
+                                className={`w-full px-3 py-2 text-start flex items-center justify-between gap-2 hover:bg-muted/60 cursor-pointer ${
+                                  selected ? "bg-primary/10 text-primary font-bold" : ""
+                                }`}
+                              >
+                                <span className="truncate">{opt.label}</span>
+                                <span className="flex items-center gap-1 shrink-0">
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-semibold">
+                                    {opt.badge}
+                                  </span>
+                                  {selected && <Check className="size-3 text-primary" />}
+                                </span>
+                              </button>
+                            );
+                          })}
+
+                          {filteredPartyOptions.length === 0 && (
+                            <div className="p-3 text-center text-muted-foreground text-[11px]">
+                              {pick("لا توجد نتائج مطابقة", "No matching names")}
+                            </div>
+                          )}
+
+                          {partySearch.trim() && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTxParty(partySearch.trim());
+                                setPartyDropdownOpen(false);
+                              }}
+                              className="w-full px-3 py-2 text-start text-primary font-bold bg-primary/5 hover:bg-primary/10 cursor-pointer"
+                            >
+                              + {pick(`استخدام "${partySearch.trim()}" كاسم مخصص`, `Use "${partySearch.trim()}"`)}
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     )}
                   </div>
+
                   <div>
-                    <label className="font-bold block mb-1">{pick("بند / حساب الصرف", "Expense / Account")}</label>
+                    <label className="font-bold block mb-1">
+                      {txModalMode === "receipt"
+                        ? pick("بند / حساب القبض", "Receipt Category")
+                        : pick("بند / حساب الصرف", "Expense / Account")}
+                    </label>
                     <select
                       value={txCounterAcc}
                       onChange={(e) => setTxCounterAcc(e.target.value)}
                       className="w-full rounded-lg border border-border bg-background px-3 py-2 font-bold"
                     >
-                      <option value="2111">{pick("سداد فاتورة مورد (2111)", "Supplier Payment (2111)")}</option>
-                      <option value="5200">{pick("مصروفات تشغيلية عامة (5200)", "Operating Expenses (5200)")}</option>
-                      <option value="5210">{pick("رواتب وأجور (5210)", "Salaries & Wages (5210)")}</option>
-                      <option value="5220">{pick("إيجار وكهرباء ومرافق (5220)", "Rent & Utilities (5220)")}</option>
-                      <option value="1140">{pick("عهد وسلف موظفين (1140)", "Employee Advances (1140)")}</option>
+                      {txModalMode === "receipt" ? (
+                        <>
+                          <option value="1121">{pick("تحصيل مديونية عميل (1121)", "Customer Collection (1121)")}</option>
+                          <option value="2111">{pick("استرداد / دفعة مورد (2111)", "Vendor Refund / Credit (2111)")}</option>
+                          <option value="4100">{pick("إيرادات مبيعات (4100)", "Sales Revenue (4100)")}</option>
+                          <option value="1115">{pick("تصفية وردية كاشير (1115)", "Cashier Shift Settlement (1115)")}</option>
+                          <option value="4200">{pick("إيرادات أخرى (4200)", "Other Income (4200)")}</option>
+                        </>
+                      ) : (
+                        <>
+                          <option value="2111">{pick("سداد فاتورة مورد (2111)", "Supplier Payment (2111)")}</option>
+                          <option value="1121">{pick("رد دفعة / مرتجع عميل (1121)", "Customer Refund (1121)")}</option>
+                          <option value="5200">{pick("مصروفات تشغيلية عامة (5200)", "Operating Expenses (5200)")}</option>
+                          <option value="5210">{pick("رواتب وأجور (5210)", "Salaries & Wages (5210)")}</option>
+                          <option value="5220">{pick("إيجار وكهرباء ومرافق (5220)", "Rent & Utilities (5220)")}</option>
+                          <option value="1140">{pick("عهد وسلف موظفين (1140)", "Employee Advances (1140)")}</option>
+                        </>
+                      )}
                     </select>
                   </div>
                 </div>
