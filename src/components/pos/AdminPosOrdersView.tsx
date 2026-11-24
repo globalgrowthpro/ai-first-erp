@@ -950,7 +950,7 @@ function AdminPosOrdersInner() {
             pick("الأصناف", "Items"),
             pick("طريقة السداد", "Payment"),
             pick("الإجمالي", "Total Amount"),
-            pick("التاريخ والوقت", "Date & Time"),
+            pick("التاريخ والوقت (توقيت القاهرة)", "Date & Time (Cairo)"),
             pick("إجراءات", "Actions"),
           ]}
         >
