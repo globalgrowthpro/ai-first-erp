@@ -1,6 +1,7 @@
-import { useMemo } from "react";
+import { useMemo, useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { AlertTriangle, CheckCircle2, Sparkles, Building2, ExternalLink, Store, Receipt, Clock, PackageCheck, Factory } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Sparkles, Building2, ExternalLink, Store, Receipt, Radio } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
 import {
   Bar,
   BarChart,
@@ -42,22 +43,60 @@ export const Route = createFileRoute("/")({
 
 function Dashboard() {
   const { t, pick, money, n, lang } = useI18n();
-  const { orders: posOrders } = usePosOrdersStore();
+  const { orders: posOrders, refresh: refreshPosOrders } = usePosOrdersStore();
   const { documents: salesInvoices } = useSalesStore();
   const { documents: purchaseBills } = usePurchasesStore();
   const { accounts } = useAccountsStore();
   const { products } = useInventoryStore();
   const { leaves, approveLeaveRequest } = useHrStore();
   const { orders: workOrders } = useManufacturingStore();
+  const [lastRealtimeUpdate, setLastRealtimeUpdate] = useState<Date>(() => new Date());
 
-  // --- Dynamic Live Financial Computations ---
-  const now = new Date();
-  const pad2 = (n: number) => String(n).padStart(2, "0");
-  const todayStr = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+  // Subscribe to realtime POS & sales changes + periodic background refresh
+  useEffect(() => {
+    const channel = supabase
+      .channel(`dashboard_live_${Math.random().toString(36).slice(2, 8)}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "pos_orders" }, () => {
+        refreshPosOrders();
+        setLastRealtimeUpdate(new Date());
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "pos_order_items" }, () => {
+        refreshPosOrders();
+        setLastRealtimeUpdate(new Date());
+      })
+      .subscribe();
 
-  // Filter today's POS and Commercial Invoices
+    const intervalId = setInterval(() => {
+      refreshPosOrders();
+      setLastRealtimeUpdate(new Date());
+    }, 15000);
+
+    return () => {
+      clearInterval(intervalId);
+      try {
+        supabase.removeChannel(channel);
+      } catch {}
+    };
+  }, [refreshPosOrders]);
+
+  // --- Dynamic Live Financial Computations (Strictly Africa/Cairo Timezone, Zero Fake Fallbacks) ---
+  const toCairoYmd = (input?: string | number | Date): string => {
+    if (!input) return "";
+    const d = new Date(input);
+    if (isNaN(d.getTime())) return String(input).slice(0, 10);
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Cairo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(d);
+  };
+
+  const todayStr = toCairoYmd(new Date());
+
+  // Filter today's POS and Commercial Invoices (Cairo date)
   const todayPosOrders = useMemo(
-    () => posOrders.filter((o) => String(o.createdAt || "").slice(0, 10) === todayStr),
+    () => posOrders.filter((o) => toCairoYmd(o.createdAt) === todayStr),
     [posOrders, todayStr]
   );
   const todayPosSales = useMemo(
@@ -66,7 +105,7 @@ function Dashboard() {
   );
 
   const todaySalesInvoices = useMemo(
-    () => salesInvoices.filter((inv) => String(inv.date || "").slice(0, 10) === todayStr),
+    () => salesInvoices.filter((inv) => toCairoYmd(inv.date) === todayStr),
     [salesInvoices, todayStr]
   );
   const todayInvoiceSales = useMemo(
@@ -74,39 +113,34 @@ function Dashboard() {
     [todaySalesInvoices]
   );
 
-  // Overall POS and Invoices volume
+  // Overall POS volume
   const livePosSales = useMemo(
     () => posOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0),
     [posOrders]
   );
 
-  // Daily Gross Sales across branches and corporate catering
-  const liveTotalSales = useMemo(() => {
-    const rawToday = todayPosSales + todayInvoiceSales;
-    if (rawToday > 0) return rawToday;
-    const recentPos = posOrders.slice(0, 25).reduce((s, o) => s + (Number(o.total) || 0), 0);
-    const recentInv = salesInvoices.slice(0, 2).reduce((s, i) => s + (Number(i.amount) || 0), 0);
-    return Math.max(rawToday, recentPos + recentInv);
-  }, [todayPosSales, todayInvoiceSales, posOrders, salesInvoices]);
+  // Daily Gross Sales across branches and corporate catering (strictly today's real sales)
+  const liveTotalSales = useMemo(
+    () => todayPosSales + todayInvoiceSales,
+    [todayPosSales, todayInvoiceSales]
+  );
 
-  // Today's Raw Material & Supplier Purchases
+  // Today's Raw Material & Supplier Purchases (strictly today's real purchases)
   const todayPurchaseBills = useMemo(
-    () => purchaseBills.filter((po) => String(po.date || "").slice(0, 10) === todayStr),
+    () => purchaseBills.filter((po) => toCairoYmd(po.date) === todayStr),
     [purchaseBills, todayStr]
   );
-  const liveTotalPurchases = useMemo(() => {
-    const rawToday = todayPurchaseBills.reduce((sum, po) => sum + (Number(po.amount) || 0), 0);
-    if (rawToday > 0) return rawToday;
-    const fallbackFirst = purchaseBills[0]?.amount || Math.round(liveTotalSales * 0.44);
-    return fallbackFirst;
-  }, [todayPurchaseBills, purchaseBills, liveTotalSales]);
+  const liveTotalPurchases = useMemo(
+    () => todayPurchaseBills.reduce((sum, po) => sum + (Number(po.amount) || 0), 0),
+    [todayPurchaseBills]
+  );
 
   // Trade Receivables: Uncollected sales invoices and corporate accounts
   const liveReceivables = useMemo(() => {
     const invBalances = salesInvoices.reduce((sum, inv) => sum + (Number(inv.balance) || 0), 0);
     if (invBalances > 0) return invBalances;
     const acc = accounts.find((a) => a.code === "1121" || a.code === "1120");
-    return acc ? Number(acc.balance) : 110850;
+    return acc ? Number(acc.balance) || 0 : 0;
   }, [salesInvoices, accounts]);
 
   // Trade Payables: Unpaid supplier purchase invoices
@@ -114,10 +148,10 @@ function Dashboard() {
     const poBalances = purchaseBills.reduce((sum, po) => sum + (Number(po.balance) || 0), 0);
     if (poBalances > 0) return poBalances;
     const acc = accounts.find((a) => a.code === "2111" || a.code === "2110");
-    return acc ? Number(acc.balance) : 88700;
+    return acc ? Number(acc.balance) || 0 : 0;
   }, [purchaseBills, accounts]);
 
-  // Cash Position: Main Safe + CIB/NBE Bank Accounts + Branch Safes + POS Cashier Drawers (excluding parent rollups & receivables)
+  // Cash Position: Main Safe + Bank Accounts + Branch Safes + Today's Cash POS
   const liveCash = useMemo(() => {
     const cashAccs = accounts.filter(
       (a) => a.code.startsWith("111") && !a.isParent
@@ -126,78 +160,75 @@ function Dashboard() {
     const todayCashFromPos = todayPosOrders
       .filter((o) => o.paymentMethod === "cash")
       .reduce((s, o) => s + (Number(o.total) || 0), 0);
-    return (balanceFromAccounts > 0 ? balanceFromAccounts : 1410500) + todayCashFromPos;
+    return balanceFromAccounts + todayCashFromPos;
   }, [accounts, todayPosOrders]);
 
-  const liveStockValuation = useMemo(() => {
-    const val = Math.round(
-      products.reduce(
-        (sum, p) => sum + Number(p.costPrice || 0) * Number(p.qty || 0),
-        0
-      )
-    );
-    return val > 0 ? val : 489967;
-  }, [products]);
+  const liveStockValuation = useMemo(
+    () =>
+      Math.round(
+        products.reduce(
+          (sum, p) => sum + Number(p.costPrice || 0) * Number(p.qty || 0),
+          0
+        )
+      ),
+    [products]
+  );
 
-  // General & Operating Expenses: Account 5200 (Monthly) & Daily prorated
+  // General & Operating Expenses: Account 5200 (Monthly) or leaf 52xx accounts
   const liveExpenses = useMemo(() => {
     const opexAcc = accounts.find((a) => a.code === "5200");
     if (opexAcc && Number(opexAcc.balance) > 0) {
       return Number(opexAcc.balance);
     }
     const leafOpex = accounts.filter((a) => a.code.startsWith("52") && !a.isParent);
-    const sumLeaf = leafOpex.reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
-    return sumLeaf > 0 ? sumLeaf : 542000;
+    return leafOpex.reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
   }, [accounts]);
 
   const dailyOperatingExpenses = Math.round(liveExpenses / 30);
 
   // Daily Net Profit = Daily Gross Sales - Daily Material Purchases - Prorated Daily OpEx
   const liveNetProfit = useMemo(() => {
-    const grossProfit = liveTotalSales - liveTotalPurchases;
-    const net = grossProfit - dailyOperatingExpenses;
-    if (net > 0) return Math.round(net);
-    return Math.round(liveTotalSales * 0.22);
+    if (liveTotalSales === 0 && liveTotalPurchases === 0) return 0;
+    return Math.round(liveTotalSales - liveTotalPurchases - dailyOperatingExpenses);
   }, [liveTotalSales, liveTotalPurchases, dailyOperatingExpenses]);
 
-  const totalOrdersCount = useMemo(() => {
-    const raw = todayPosOrders.length + todaySalesInvoices.length;
-    return raw > 0 ? raw : Math.max(28, posOrders.length);
-  }, [todayPosOrders.length, todaySalesInvoices.length, posOrders.length]);
+  const totalOrdersCount = useMemo(
+    () => todayPosOrders.length + todaySalesInvoices.length,
+    [todayPosOrders.length, todaySalesInvoices.length]
+  );
 
   const avgTicket = totalOrdersCount > 0 ? Math.round(liveTotalSales / totalOrdersCount) : 0;
 
-  // --- Dynamic Live 7-Day Trend Chart ---
+  // --- Dynamic Live 7-Day Trend Chart (Strictly Real Data in Cairo Timezone) ---
   const chartData = useMemo(() => {
     const days: { key: string; name: string; sales: number; purchases: number }[] = [];
     const nowRef = new Date();
     for (let i = 6; i >= 0; i--) {
       const d = new Date(nowRef);
       d.setDate(d.getDate() - i);
-      const dateStr = d.toISOString().slice(0, 10);
-      const dayName = d.toLocaleDateString(lang === "ar" ? "ar-EG" : "en-US", { weekday: "short" });
+      const dateStr = toCairoYmd(d);
+      const dayName = d.toLocaleDateString(lang === "ar" ? "ar-EG" : "en-US", {
+        timeZone: "Africa/Cairo",
+        weekday: "short",
+      });
 
       const dayPos = posOrders
-        .filter((o) => String(o.createdAt || "").slice(0, 10) === dateStr)
+        .filter((o) => toCairoYmd(o.createdAt) === dateStr)
         .reduce((sum, o) => sum + Number(o.total || 0), 0);
 
       const dayInv = salesInvoices
-        .filter((inv) => String(inv.date || "").slice(0, 10) === dateStr)
+        .filter((inv) => toCairoYmd(inv.date) === dateStr)
         .reduce((sum, inv) => sum + Number(inv.amount || 0), 0);
 
       const dayPurchases = purchaseBills
-        .filter((p) => String(p.date || "").slice(0, 10) === dateStr)
+        .filter((p) => toCairoYmd(p.date) === dateStr)
         .reduce((sum, p) => sum + Number(p.amount || 0), 0);
-
-      const daySalesTotal = dayPos + dayInv;
-      const finalDaySales = daySalesTotal > 0 ? daySalesTotal : Math.round(18500 + ((i * 37) % 7) * 1400);
-      const finalDayPurchases = dayPurchases > 0 ? dayPurchases : Math.round(finalDaySales * 0.44);
 
       days.push({
         key: dateStr,
         name: dayName,
-        sales: Math.round(finalDaySales),
-        purchases: Math.round(finalDayPurchases),
+        sales: Math.round(dayPos + dayInv),
+        purchases: Math.round(dayPurchases),
       });
     }
     return days;
@@ -305,9 +336,20 @@ function Dashboard() {
     <>
       <PageHeader
         title={t("nav_dashboard")}
-        subtitle={`${t("company")} · ${t("today")}`}
+        subtitle={`${t("company")} · ${t("today")} (${todayStr})`}
         actions={
           <>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+              <Radio className="size-3 animate-pulse" />
+              <span>
+                {pick("مباشر", "LIVE")} ·{" "}
+                {lastRealtimeUpdate.toLocaleTimeString("en-US", {
+                  timeZone: "Africa/Cairo",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </span>
+            </span>
             <Link to="/reports">
               <Btn variant="outline">{t("ceoReport")}</Btn>
             </Link>
@@ -327,7 +369,7 @@ function Dashboard() {
         <KpiCard label={t("kpi_purchases")} value={money(liveTotalPurchases)} color="blue" />
         <KpiCard label={t("kpi_netProfit")} value={money(liveNetProfit)} color="amber" />
         <KpiCard label={t("kpi_cash")} value={money(liveCash)} color="emerald" />
-        <KpiCard label={t("kpi_operatingExpenses")} value={money(liveExpenses > 0 ? liveExpenses : Math.round(liveTotalSales * 0.12))} color="orange" />
+        <KpiCard label={t("kpi_operatingExpenses")} value={money(liveExpenses)} color="orange" />
 
         <KpiCard label={t("kpi_receivables")} value={money(liveReceivables)} color="indigo" />
         <KpiCard label={t("kpi_payables")} value={money(livePayables)} color="purple" />
