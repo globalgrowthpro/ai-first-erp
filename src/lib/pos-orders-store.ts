@@ -345,10 +345,9 @@ export function generateRealisticPosSeedOrders(): AdminPosOrder[] {
   return seed;
 }
 
-export let cachedLatestPosOrders: AdminPosOrder[] = generateRealisticPosSeedOrders();
+export let cachedLatestPosOrders: AdminPosOrder[] = [];
 
 export async function fetchLivePosOrders(): Promise<AdminPosOrder[]> {
-  const seedOrders = generateRealisticPosSeedOrders();
   try {
     const { data: dbOrders, error: dbErr } = await supabase
       .from("pos_orders")
@@ -356,9 +355,14 @@ export async function fetchLivePosOrders(): Promise<AdminPosOrder[]> {
       .order("created_at", { ascending: false })
       .limit(500);
 
+    if (dbErr) {
+      console.error("Supabase pos_orders query error:", dbErr);
+      return cachedLatestPosOrders;
+    }
+
     const mappedDbOrders: AdminPosOrder[] = [];
 
-    if (!dbErr && Array.isArray(dbOrders)) {
+    if (Array.isArray(dbOrders)) {
       for (const row of dbOrders) {
         const brInfo = parseBranchInfo(row.branch_id);
 
@@ -407,18 +411,14 @@ export async function fetchLivePosOrders(): Promise<AdminPosOrder[]> {
       }
     }
 
-    // Merge live database orders on top of seed orders
-    const combined = mappedDbOrders.length > 0
-      ? [...mappedDbOrders, ...seedOrders.filter((s) => !mappedDbOrders.some((m) => m.orderNumber === s.orderNumber))]
-      : seedOrders;
+    // Strictly reflect real live database orders (no fake/seed fallback when DB is empty)
+    mappedDbOrders.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-    combined.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-
-    cachedLatestPosOrders = combined;
-    return combined;
+    cachedLatestPosOrders = mappedDbOrders;
+    return mappedDbOrders;
   } catch (e: any) {
     console.error("Error fetching live POS orders:", e);
-    return cachedLatestPosOrders.length > 0 ? cachedLatestPosOrders : seedOrders;
+    return cachedLatestPosOrders;
   }
 }
 
