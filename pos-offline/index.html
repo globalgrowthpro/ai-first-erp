@@ -5458,45 +5458,231 @@
       }
     }
 
-    // Auto-Sync Pending Offline Orders to Supabase
-    async function syncPendingOrdersToDatabase(silent = false) {
-      if (!isOnline && typeof navigator !== "undefined" && !navigator.onLine) return;
-      try {
-        const unsynced = MY_ORDERS.filter(o => !o.isSynced);
-        if (unsynced.length === 0) return;
+    // Helper: Map branch name / cashier username to exact Supabase branch_id
+    function resolveBranchId() {
+      const u = (activeCashier && activeCashier.username) || "";
+      const mapByUser = {
+        wazeerAdmin: "korba",
+        cashier_korba: "korba",
+        cashier_abbas: "abbas",
+        cashier_helmeya: "helmeya",
+        cashier_khosoos: "khosoos",
+        cashier_downtown: "wost_elbalad",
+        cashier_giza: "giza",
+        cashier_faisal: "faisal",
+        cashier_darsalam: "dar_elsalam",
+        cashier_october: "october_gardens",
+        cashier_ahram: "ahram_gardens",
+        cashier_hosary: "hosary",
+        cashier_zayed: "sheikh_zayed",
+        cashier_mansoura: "mansoura",
+        cashier_banha: "banha",
+        cashier_tenth: "tenth_ramadan"
+      };
+      if (mapByUser[u]) return mapByUser[u];
+      const b = currentBranchName || "";
+      if (b.includes("عباس")) return "abbas";
+      if (b.includes("الحلمية")) return "helmeya";
+      if (b.includes("الخصوص")) return "khosoos";
+      if (b.includes("وسط البلد")) return "wost_elbalad";
+      if (b.includes("الجيزة")) return "giza";
+      if (b.includes("فيصل")) return "faisal";
+      if (b.includes("دار السلام")) return "dar_elsalam";
+      if (b.includes("حدائق أكتوبر")) return "october_gardens";
+      if (b.includes("الأهرام")) return "ahram_gardens";
+      if (b.includes("الحصري")) return "hosary";
+      if (b.includes("الشيخ زايد")) return "sheikh_zayed";
+      if (b.includes("المنصورة")) return "mansoura";
+      if (b.includes("بنها")) return "banha";
+      if (b.includes("العاشر")) return "tenth_ramadan";
+      return "korba";
+    }
 
+    function updatePendingSyncBadges() {
+      const unsyncedList = (typeof MY_ORDERS !== "undefined" && Array.isArray(MY_ORDERS))
+        ? MY_ORDERS.filter(o => !o.isSynced)
+        : [];
+      pendingOrdersCount = unsyncedList.length;
+      const pendingRev = unsyncedList.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+      const badgeEl = document.getElementById("orders-badge-count");
+      if (badgeEl && typeof MY_ORDERS !== "undefined") badgeEl.textContent = MY_ORDERS.length;
+      const pendingEl = document.getElementById("header-pending-count");
+      if (pendingEl) pendingEl.textContent = pendingOrdersCount > 0 ? `${pendingOrdersCount} معلق` : "0 معلق";
+      const barPendingEl = document.getElementById("bar-pending-orders");
+      if (barPendingEl) {
+        barPendingEl.textContent = `${pendingOrdersCount} فاتورة (${Math.round(pendingRev).toLocaleString()} ج.م)`;
+      }
+    }
+
+    let isSyncingOrders = false;
+
+    // Auto-Sync Pending Offline Orders to Supabase (matches Online POS schema: pos_orders + pos_order_items + pos_shifts)
+    async function syncPendingOrdersToDatabase(silent = false) {
+      if (isSyncingOrders) return 0;
+      if (!isOnline && typeof navigator !== "undefined" && !navigator.onLine) return 0;
+
+      const unsynced = (typeof MY_ORDERS !== "undefined" && Array.isArray(MY_ORDERS))
+        ? MY_ORDERS.filter(o => !o.isSynced)
+        : [];
+      if (unsynced.length === 0) {
+        updatePendingSyncBadges();
+        return 0;
+      }
+
+      isSyncingOrders = true;
+      let syncedCount = 0;
+      const headers = {
+        "apikey": SUPABASE_CONFIG.anonKey,
+        "Authorization": `Bearer ${SUPABASE_CONFIG.anonKey}`,
+        "Content-Type": "application/json",
+        "Prefer": "return=representation"
+      };
+      const isValidUuid = (val) => Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
+
+      try {
         for (const order of unsynced) {
+          const branchId = order.branchId || resolveBranchId();
+          const cashierId = order.cashierId || (activeCashier && (activeCashier.username || activeCashier.code)) || "cashier_korba";
+          const cashierName = order.cashier || (activeCashier && `${activeCashier.name} (${activeCashier.code})`) || "أحمد سالم (101)";
+          const orderTotal = Number(order.total) || 0;
+          const payMethod = order.payMethod || "cash";
+
           const payload = {
             order_number: order.id,
-            branch_name: currentBranchName,
-            customer_name: "Walk-in Customer",
-            subtotal: order.subtotal,
-            discount_amount: 0,
-            vat_amount: 0,
-            total: order.total,
-            payment_method: order.payMethod,
-            cashier_name: order.cashier,
-            created_at: new Date().toISOString()
+            branch_id: branchId,
+            cashier_id: cashierId,
+            cashier_name: cashierName,
+            customer_name: order.customerName || "عميل نقدي / صالة",
+            order_type: order.orderType || "takeaway",
+            order_platform: order.orderPlatform || "direct",
+            subtotal: Number(order.subtotal) || orderTotal,
+            tax_amount: Number(order.taxAmount) || 0,
+            discount_amount: Number(order.discountAmount) || 0,
+            delivery_fee: 0,
+            total: orderTotal,
+            payment_method: payMethod,
+            tender_amount: Number(order.tenderAmount) || orderTotal,
+            change_amount: Number(order.changeAmount) || 0,
+            status: "completed",
+            created_at: order.createdAt || new Date().toISOString()
           };
+
           const res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_orders`, {
             method: "POST",
-            headers: {
-              "apikey": SUPABASE_CONFIG.anonKey,
-              "Authorization": `Bearer ${SUPABASE_CONFIG.anonKey}`,
-              "Content-Type": "application/json",
-              "Prefer": "return=representation"
-            },
+            headers,
             body: JSON.stringify(payload)
           });
-          if (res.ok) {
+
+          if (res.status === 409) {
+            // Already exists in Supabase
             order.isSynced = true;
+            syncedCount++;
+            continue;
           }
+
+          if (!res.ok) {
+            const errTxt = await res.text().catch(() => "");
+            console.warn("Failed to insert pos_order to Supabase:", res.status, errTxt);
+            continue;
+          }
+
+          const insertedRows = await res.json().catch(() => []);
+          const insertedOrder = Array.isArray(insertedRows) ? insertedRows[0] : insertedRows;
+
+          if (insertedOrder && insertedOrder.id) {
+            // 2. Insert line items into pos_order_items (triggers live stock deduction)
+            const itemsPayload = (order.items || []).map((it) => ({
+              order_id: insertedOrder.id,
+              product_id: isValidUuid(it.id) ? it.id : null,
+              sku: it.sku || "SKU-001",
+              name_ar: it.nameAr || it.name || "صنف حلوى",
+              name_en: it.nameEn || it.nameAr || "Sweet Item",
+              quantity: Math.max(1, Number(it.quantity) || 1),
+              unit_price: Number(it.unitPrice) || 0,
+              total_price: Math.max(1, Number(it.quantity) || 1) * (Number(it.unitPrice) || 0),
+              notes: it.note || null
+            }));
+
+            if (itemsPayload.length > 0) {
+              const itemsRes = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_order_items`, {
+                method: "POST",
+                headers,
+                body: JSON.stringify(itemsPayload)
+              });
+              if (!itemsRes.ok) {
+                console.warn("Failed to insert pos_order_items:", await itemsRes.text().catch(() => ""));
+              }
+            }
+
+            // 3. Update or create open shift in pos_shifts
+            try {
+              const cashInc = payMethod === "cash" ? orderTotal : 0;
+              const cardInc = payMethod === "card" ? orderTotal : 0;
+              const walletInc = (payMethod !== "cash" && payMethod !== "card") ? orderTotal : 0;
+
+              const shiftRes = await fetch(
+                `${SUPABASE_CONFIG.url}/rest/v1/pos_shifts?cashier_id=eq.${encodeURIComponent(cashierId)}&status=eq.open&select=id,total_sales,cash_sales,card_sales,wallet_sales,orders_count&limit=1`,
+                { headers }
+              );
+              const existingShifts = shiftRes.ok ? await shiftRes.json() : [];
+              const existingShift = Array.isArray(existingShifts) ? existingShifts[0] : null;
+
+              if (existingShift && existingShift.id) {
+                await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_shifts?id=eq.${existingShift.id}`, {
+                  method: "PATCH",
+                  headers,
+                  body: JSON.stringify({
+                    total_sales: Number(existingShift.total_sales || 0) + orderTotal,
+                    cash_sales: Number(existingShift.cash_sales || 0) + cashInc,
+                    card_sales: Number(existingShift.card_sales || 0) + cardInc,
+                    wallet_sales: Number(existingShift.wallet_sales || 0) + walletInc,
+                    orders_count: Number(existingShift.orders_count || 0) + 1,
+                    updated_at: new Date().toISOString()
+                  })
+                });
+              } else {
+                const shiftNum = `SHF-${branchId.toUpperCase()}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Math.floor(100 + Math.random() * 899)}`;
+                await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_shifts`, {
+                  method: "POST",
+                  headers,
+                  body: JSON.stringify({
+                    shift_number: shiftNum,
+                    branch_id: branchId,
+                    cashier_id: cashierId,
+                    cashier_name: cashierName,
+                    status: "open",
+                    opening_cash: 0,
+                    total_sales: orderTotal,
+                    cash_sales: cashInc,
+                    card_sales: cardInc,
+                    wallet_sales: walletInc,
+                    orders_count: 1
+                  })
+                });
+              }
+            } catch (shiftErr) {
+              console.warn("Shift sync notice:", shiftErr);
+            }
+          }
+
+          order.isSynced = true;
+          syncedCount++;
         }
+
         saveOrdersToStorage();
+        updatePendingSyncBadges();
         if (typeof populateSyncTable === "function") populateSyncTable();
+        if (typeof renderMyOrdersTable === "function") renderMyOrdersTable();
+
+        if (!silent && syncedCount > 0) {
+          showToast(`✅ تم إرسال ومزامنة ${syncedCount} فاتورة مع قاعدة البيانات بنجاح`, "success");
+        }
       } catch (err) {
         console.warn("Sync to database notice:", err);
+      } finally {
+        isSyncingOrders = false;
       }
+      return syncedCount;
     }
 
     // =========================================================================
@@ -5582,6 +5768,11 @@
         if (rcptTag) {
           rcptTag.className = "inline-block px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[9px] font-bold border border-emerald-300";
           rcptTag.textContent = "🟢 فاتورة متزامنة سحابياً (ONLINE)";
+        }
+
+        // Automatically sync any pending offline orders whenever internet is active
+        if (typeof syncPendingOrdersToDatabase === "function") {
+          syncPendingOrdersToDatabase(true);
         }
       } else {
         // AMBER / RED OFFLINE THEME
@@ -6265,28 +6456,44 @@
       }
 
       try {
-        const orderNumber = "INV-KB-" + Math.floor(1000 + Math.random() * 9000);
+        const branchId = typeof resolveBranchId === "function" ? resolveBranchId() : "korba";
+        const orderNumber = `INV-${branchId.slice(0, 3).toUpperCase()}-${Date.now().toString().slice(-5)}${Math.floor(10 + Math.random() * 89)}`;
         const subtotal = cart.reduce((sum, i) => sum + (Number(i.unitPrice || 0) * Number(i.quantity || 1)), 0);
         const discountVal = subtotal * ((Number(discountPercent) || 0) / 100);
-        const total = Math.max(0, subtotal - discountVal);
+        const vatVal = applyVat ? (subtotal - discountVal) * 0.14 : 0;
+        const total = Math.max(0, subtotal - discountVal + vatVal);
+        const paidTender = paymentMethod === "cash" ? (Number(tenderAmount) || total) : total;
+        const changeVal = paymentMethod === "cash" ? Math.max(0, paidTender - total) : 0;
+        const nowIso = new Date().toISOString();
         const nowTime = new Date().toLocaleTimeString("en-US", { timeZone: "Africa/Cairo", hour12: false });
         const cashierName = (activeCashier && activeCashier.name) 
           ? `${activeCashier.name} (${activeCashier.code || "101"})` 
           : "أحمد سالم (101)";
+        const cashierId = (activeCashier && (activeCashier.username || activeCashier.code)) || "cashier_korba";
 
-        // Create new order record
+        // Create new order record (always starts isSynced: false until Supabase confirms insert)
         const itemsSummary = cart.map(i => `${i.nameAr || i.sku} (${i.quantity})`).join('، ');
         const newOrder = {
           id: orderNumber,
+          createdAt: nowIso,
           time: nowTime,
+          branchId: branchId,
+          cashierId: cashierId,
+          orderType: typeof orderType !== "undefined" ? orderType : "takeaway",
+          orderPlatform: "direct",
+          customerName: "عميل نقدي / صالة",
           itemsSummary: itemsSummary,
           items: JSON.parse(JSON.stringify(cart)),
           subtotal: subtotal,
+          discountAmount: discountVal,
+          taxAmount: vatVal,
           total: total,
+          tenderAmount: paidTender,
+          changeAmount: changeVal,
           payMethod: paymentMethod || "cash",
-          payMethodLabel: paymentMethod === "cash" ? "كاش 💵" : "فيزا 💳",
+          payMethodLabel: paymentMethod === "cash" ? "كاش 💵" : paymentMethod === "card" ? "فيزا 💳" : "محفظة 📱",
           cashier: cashierName,
-          isSynced: Boolean(isOnline)
+          isSynced: false
         };
 
         // Add to beginning of shift orders
@@ -6295,6 +6502,7 @@
         }
         if (typeof saveOrdersToStorage === "function") saveOrdersToStorage();
         if (typeof saveInvoiceToLocalDisk === "function") saveInvoiceToLocalDisk(newOrder);
+        if (typeof updatePendingSyncBadges === "function") updatePendingSyncBadges();
         if (isOnline && typeof syncPendingOrdersToDatabase === "function") {
           syncPendingOrdersToDatabase(true);
         }
@@ -6337,18 +6545,7 @@
         if (typeof renderMyOrdersTable === "function") renderMyOrdersTable();
 
         // Update badges
-        const badgeEl = document.getElementById("orders-badge-count");
-        if (badgeEl && typeof MY_ORDERS !== "undefined") badgeEl.textContent = MY_ORDERS.length;
-        if (!isOnline && typeof pendingOrdersCount !== "undefined") {
-          pendingOrdersCount++;
-        }
-        const pendingEl = document.getElementById("header-pending-count");
-        if (pendingEl && typeof pendingOrdersCount !== "undefined") pendingEl.textContent = pendingOrdersCount + " فواتير";
-        const barPendingEl = document.getElementById("bar-pending-orders");
-        if (barPendingEl && typeof MY_ORDERS !== "undefined") {
-          const totalShiftRev = MY_ORDERS.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
-          barPendingEl.textContent = `${pendingOrdersCount} فاتورة (${Math.round(totalShiftRev).toLocaleString()} ج.م)`;
-        }
+        if (typeof updatePendingSyncBadges === "function") updatePendingSyncBadges();
 
         showToast("تم سداد الفاتورة بنجاح وطباعة الإيصال 🧾", "success");
 
@@ -6812,31 +7009,32 @@
       const tbody = document.getElementById("sync-table-body");
       if (!tbody) return;
 
-      const mockOrders = [
-        { id: "INV-KB-1058", time: "18:22:10", items: "طاجن أم علي (1)", amount: "110.00", status: isOnline ? "متزامنة سحابياً" : "معلق محلياً" },
-        { id: "INV-KB-1057", time: "18:19:44", items: "قشطوطة مانجو (2)", amount: "170.00", status: isOnline ? "متزامنة سحابياً" : "معلق محلياً" },
-        { id: "INV-KB-1056", time: "18:15:02", items: "علبة بقلاوة 1ك (1)", amount: "260.00", status: isOnline ? "متزامنة سحابياً" : "معلق محلياً" },
-        { id: "INV-KB-1055", time: "18:11:33", items: "أرز بلبن نوتيلا (3)", amount: "165.00", status: isOnline ? "متزامنة سحابياً" : "معلق محلياً" },
-        { id: "INV-KB-1054", time: "18:05:19", items: "فتة وزير الحلو (2)", amount: "270.00", status: isOnline ? "متزامنة سحابياً" : "معلق محلياً" }
-      ];
+      const list = (typeof MY_ORDERS !== "undefined" && Array.isArray(MY_ORDERS))
+        ? [...MY_ORDERS].sort((a, b) => Number(Boolean(a.isSynced)) - Number(Boolean(b.isSynced))).slice(0, 20)
+        : [];
 
-      tbody.innerHTML = mockOrders.map(o => `
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-slate-400 text-xs">لا توجد فواتير مسجلة حتى الآن</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.map(o => `
         <tr class="hover:bg-slate-50 transition">
           <td class="p-2 font-bold text-slate-900">${o.id}</td>
-          <td class="p-2 text-slate-500">${o.time}</td>
-          <td class="p-2 text-slate-700 font-sans">${o.items}</td>
-          <td class="p-2 font-bold text-emerald-700">${o.amount} ج.م</td>
+          <td class="p-2 text-slate-500">${o.time || "-"}</td>
+          <td class="p-2 text-slate-700 font-sans">${o.itemsSummary || "-"}</td>
+          <td class="p-2 font-bold text-emerald-700">${(Number(o.total) || 0).toFixed(2)} ج.م</td>
           <td class="p-2">
-            <span class="px-2 py-0.5 rounded-full ${isOnline ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'} text-[10px] font-bold">
-              ${o.status}
+            <span class="px-2 py-0.5 rounded-full ${o.isSynced ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'} text-[10px] font-bold">
+              ${o.isSynced ? "متزامنة سحابياً" : "معلق محلياً"}
             </span>
           </td>
         </tr>
       `).join('');
     }
 
-    function triggerImmediateSync() {
-      if (!isOnline) {
+    async function triggerImmediateSync() {
+      if (!isOnline && typeof navigator !== "undefined" && !navigator.onLine) {
         alert("⚠️ لا يتوفر اتصال بالإنترنت حالياً!\nسيتم حفظ كافة الفواتير محلياً بأمان، ورفعها تلقائياً بمجرد استعادة الشبكة.");
         return;
       }
@@ -6844,16 +7042,21 @@
       const syncBtn = document.getElementById("sync-btn-label");
       if (syncBtn) syncBtn.textContent = "جاري الرفع...";
 
-      setTimeout(() => {
-        pendingOrdersCount = 0;
-        MY_ORDERS.forEach(o => { o.isSynced = true; });
-        document.getElementById("orders-badge-count").textContent = MY_ORDERS.length;
-        document.getElementById("header-pending-count").textContent = "0 معلق";
-        document.getElementById("bar-pending-orders").textContent = "0 فاتورة (0 ج.م)";
-        if (syncBtn) syncBtn.textContent = "تمت المزامنة";
-        populateSyncTable();
-        alert("✅ تمت مزامنة كافة الفواتير المحلية بنجاح مع السيرفر السحابي لسلسلة وزير الحلو!");
-      }, 900);
+      const unsyncedBefore = MY_ORDERS.filter(o => !o.isSynced).length;
+      const syncedCount = await syncPendingOrdersToDatabase(false);
+      const remaining = MY_ORDERS.filter(o => !o.isSynced).length;
+
+      if (syncBtn) syncBtn.textContent = remaining === 0 ? "تمت المزامنة" : `${remaining} معلق`;
+      updatePendingSyncBadges();
+      populateSyncTable();
+
+      if (unsyncedBefore === 0) {
+        alert("✅ كافة الفواتير متزامنة بالفعل مع السيرفر السحابي لسلسلة وزير الحلو!");
+      } else if (remaining === 0) {
+        alert(`✅ تمت مزامنة ${syncedCount} فاتورة بنجاح مع قاعدة بيانات وزير الحلو!`);
+      } else {
+        alert(`⚠️ تمت مزامنة ${syncedCount} فاتورة، وتبقت ${remaining} فاتورة قيد الانتظار. يرجى التحقق من الاتصال.`);
+      }
     }
 
     function toggleFullscreen() {
@@ -6909,6 +7112,7 @@
       renderProducts();
       renderCart();
       setupKeyShortcuts();
+      updatePendingSyncBadges();
       populateSyncTable();
       startRealNetworkProbing();
     });
