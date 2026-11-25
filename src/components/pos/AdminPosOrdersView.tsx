@@ -1169,12 +1169,16 @@ function AdminPosOrdersInner() {
                 <h2 className="text-base font-black tracking-tight font-sans">
                   {settings.nameAr || "شركة وزير الحلو للحلويات والمواد الغذائية"}
                 </h2>
-                <p className="text-[11px] font-sans font-bold">Wazeer El-Helw Pastry & Desserts</p>
+                <p className="text-[11px] font-sans font-bold">
+                  {settings.nameEn || "Wazeer El-Helw Pastry & Desserts"}
+                </p>
                 <p className="text-[10px]">{safePickBranchName(activeReceiptOrder.branchName, lang)}</p>
                 <p className="text-[10px] font-mono">
-                  Tel: {BRANCH_NAMES_MAP[activeReceiptOrder.branchId]?.phone || "+20 100 112 0000"}
+                  Tel: {BRANCH_NAMES_MAP[activeReceiptOrder.branchId]?.phone || settings.phone || "+20 100 112 0000"}
                 </p>
-                <p className="text-[9px] text-zinc-600">ب.ض: 492-810-332 • س.ت: 89412</p>
+                <p className="text-[9px] text-zinc-700">
+                  ب.ض: {settings.taxNumber || "492-810-332"} • س.ت: {settings.commercialRegister || "89412"}
+                </p>
               </div>
 
               {/* Order Meta */}
