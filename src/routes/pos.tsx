@@ -1390,7 +1390,7 @@ export function PosPage() {
         image: resolveProductImage({
           sku: p.sku,
           name: p.name,
-          category: catName,
+          categoryId: p.categoryId,
           ...(p.image ? { image: p.image } : {}),
         }),
         colorTheme: getCategoryColorTheme(catName),
@@ -1713,7 +1713,7 @@ export function PosPage() {
     }
 
     const vipCheck = getEffectiveProductPrice(
-      { sellingPrice: product.price, price: product.price, sku: product.sku, id: product.id },
+      { sellingPrice: product.price, price: product.price, sku: product.sku, ...(product.id ? { id: product.id } : {}) },
       selectedCustomer.name
     );
     let finalUnitPrice = vipCheck.isVipApplied ? vipCheck.effectivePrice : product.price;
@@ -5204,7 +5204,7 @@ export function PosPage() {
                         let vipCount = 0;
                         const updated = prevCart.map((item) => {
                           const vipCheck = getEffectiveProductPrice(
-                            { sellingPrice: item.product.price, price: item.product.price, sku: item.product.sku, id: item.product.id },
+                            { sellingPrice: item.product.price, price: item.product.price, sku: item.product.sku, ...(item.product.id ? { id: item.product.id } : {}) },
                             custName
                           );
                           const targetPrice = vipCheck.isVipApplied ? vipCheck.effectivePrice : item.product.price;
