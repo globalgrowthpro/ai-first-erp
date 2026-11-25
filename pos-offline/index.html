@@ -6003,7 +6003,7 @@
               const walletInc = (payMethod !== "cash" && payMethod !== "card") ? orderTotal : 0;
 
               const shiftRes = await fetch(
-                `${SUPABASE_CONFIG.url}/rest/v1/pos_shifts?cashier_id=eq.${encodeURIComponent(cashierId)}&status=eq.open&select=id,total_sales,cash_sales,card_sales,wallet_sales,orders_count&limit=1`,
+                `${SUPABASE_CONFIG.url}/rest/v1/pos_shifts?branch_id=eq.${encodeURIComponent(branchId)}&cashier_id=eq.${encodeURIComponent(cashierId)}&status=eq.open&select=id,total_sales,cash_sales,card_sales,wallet_sales,orders_count&limit=1`,
                 { headers }
               );
               const existingShifts = shiftRes.ok ? await shiftRes.json() : [];
