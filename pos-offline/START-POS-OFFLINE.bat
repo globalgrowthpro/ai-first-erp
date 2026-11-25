@@ -18,21 +18,13 @@ SET "TARGET_URL=http://localhost:8099/index.html"
 REM Ensure dedicated POS profile exists to safeguard cashier IndexedDB
 IF NOT EXIST "%POS_DATA_DIR%" MKDIR "%POS_DATA_DIR%" >nul 2>&1
 
-REM 1. Check if main ERP server is already running on port 3000
-powershell -NoProfile -Command "try { if ((Invoke-WebRequest -Uri 'http://127.0.0.1:3000/pos' -UseBasicParsing -TimeoutSec 1).StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
-IF %ERRORLEVEL% EQU 0 (
-    ECHO [STATUS] Main ERP server detected on port 3000. Connecting...
-    SET "TARGET_URL=http://localhost:3000/pos"
-    GOTO LAUNCH_BROWSER
-)
+REM 1. Stop any stale server.ps1 process on port 8099 so we always serve the latest files from %SCRIPT_DIR%
+powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | Where-Object { $_.CommandLine -like '*server.ps1*' -and $_.CommandLine -like '*8099*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
 
-REM 2. Ensure local high-speed offline HTTP server is running on port 8099
-powershell -NoProfile -Command "try { if ((Invoke-WebRequest -Uri 'http://127.0.0.1:8099/index.html' -UseBasicParsing -TimeoutSec 1).StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
-IF %ERRORLEVEL% NEQ 0 (
-    ECHO [STATUS] Starting local offline web server on port 8099...
-    START /MIN "WazeerPOSServer" powershell -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%\server.ps1" -Port 8099 -RootDirectory "%SCRIPT_DIR%"
-    powershell -NoProfile -Command "$ok=$false; for($i=0;$i -lt 30;$i++){ Start-Sleep -Milliseconds 250; try{ if((Invoke-WebRequest -Uri 'http://127.0.0.1:8099/index.html' -UseBasicParsing -TimeoutSec 1).StatusCode -eq 200){ $ok=$true; break } }catch{} }; if(-not $ok){ exit 1 }" >nul 2>&1
-)
+REM 2. Start local high-speed offline HTTP server on port 8099 from %SCRIPT_DIR%
+ECHO [STATUS] Starting local offline web server on port 8099...
+START /MIN "WazeerPOSServer" powershell -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%\server.ps1" -Port 8099 -RootDirectory "%SCRIPT_DIR%"
+powershell -NoProfile -Command "$ok=$false; for($i=0;$i -lt 30;$i++){ Start-Sleep -Milliseconds 250; try{ if((Invoke-WebRequest -Uri 'http://127.0.0.1:8099/index.html' -UseBasicParsing -TimeoutSec 1).StatusCode -eq 200){ $ok=$true; break } }catch{} }; if(-not $ok){ exit 1 }" >nul 2>&1
 
 powershell -NoProfile -Command "try { if ((Invoke-WebRequest -Uri 'http://localhost:8099/index.html' -UseBasicParsing -TimeoutSec 1).StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
 IF %ERRORLEVEL% EQU 0 (
