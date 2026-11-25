@@ -7096,37 +7096,47 @@
     async function saveInvoiceToLocalDisk(order) {
       try {
         const todayStr = new Date().toISOString().slice(0, 10);
-        const filename = `invoice_${order.id}_${todayStr}.txt`;
-        
-        let txt = "==================================================\r\n";
-        txt += "           سلسلة حلويات وزير الحلو              \r\n";
-        txt += "         فاتورة مبيعات - نظام الكاشير           \r\n";
-        txt += "==================================================\r\n";
-        txt += `رقم الفاتورة: ${order.id}\r\n`;
-        txt += `التاريخ والوقت: ${new Date().toLocaleString("en-US", { timeZone: "Africa/Cairo", hour12: false })}\r\n`;
-        txt += `الكاشير: ${order.cashier || (activeCashier && activeCashier.name)}\r\n`;
-        txt += `طريقة الدفع: ${order.payMethodLabel || (order.payMethod === "cash" ? "كاش" : "فيزا")}\r\n`;
-        txt += "--------------------------------------------------\r\n";
-        txt += "الأصناف:\r\n";
-        if (order.items && order.items.length > 0) {
-          order.items.forEach((it, idx) => {
-            const lineTotal = (Number(it.unitPrice) * Number(it.quantity)).toFixed(2);
-            txt += `${idx + 1}. ${it.nameAr || it.name} x ${it.quantity} = ${lineTotal} ج.م\r\n`;
-          });
-        } else {
-          txt += `${order.itemsSummary || "أصناف متنوعة"}\r\n`;
-        }
-        txt += "--------------------------------------------------\r\n";
-        txt += `الإجمالي: ${(Number(order.total) || 0).toFixed(2)} ج.م\r\n`;
-        txt += `حالة المزامنة: ${order.isSynced ? "متزامن سحابياً 🟢" : "محفوظ محلياً 🟠"}\r\n`;
-        txt += "==================================================\r\n";
+        const filename = `invoice_${order.id}_${todayStr}.csv`;
+        const dateTimeStr = new Date().toLocaleString("en-US", { timeZone: "Africa/Cairo", hour12: false });
+        const cashierStr = (order.cashier || (activeCashier && activeCashier.name) || "").replace(/"/g, '""');
+        const branchStr = (currentBranchName || order.branchId || "").replace(/"/g, '""');
+        const customerStr = (order.customerName || "عميل نقدي / صالة").replace(/"/g, '""');
+        const orderTypeStr = order.orderType === "dine_in" ? "صالة" : order.orderType === "delivery" ? "توصيل" : "سفري";
+        const payLabel = (order.payMethodLabel || (order.payMethod === "cash" ? "كاش" : "فيزا")).replace(/"/g, '""');
+        const syncLabel = order.isSynced ? "متزامن سحابياً" : "محفوظ محلياً";
 
-        fetch("http://localhost:8099/api/save-invoice", {
+        const sub = Number(order.subtotal) || 0;
+        const disc = Number(order.discountAmount) || 0;
+        const vat = Number(order.taxAmount) || 0;
+        const total = Number(order.total) || 0;
+
+        let csv = "\uFEFF";
+        csv += "م,رقم الفاتورة,التاريخ والوقت,الفرع,الكاشير,العميل,نوع الطلب,طريقة الدفع,الصنف,الكمية,سعر الوحدة,الضريبة,إجمالي الصنف,المجموع الفرعي,الخصم,ضريبة القيمة المضافة,الصافي الإجمالي,حالة المزامنة\r\n";
+
+        const items = Array.isArray(order.items) && order.items.length > 0
+          ? order.items
+          : [{ nameAr: order.itemsSummary || "أصناف متنوعة", quantity: 1, unitPrice: total }];
+
+        items.forEach((it, idx) => {
+          const qty = Number(it.quantity) || 1;
+          const unitPrice = Number(it.unitPrice) || 0;
+          const lineTotal = qty * unitPrice;
+          const rowTax = vat > 0 && sub > 0 ? (lineTotal / sub) * vat : 0;
+          const itemName = (it.nameAr || it.nameEn || it.name || it.sku || "صنف").replace(/"/g, '""');
+
+          csv += `"${idx + 1}","${order.id}","${dateTimeStr}","${branchStr}","${cashierStr}","${customerStr}","${orderTypeStr}","${payLabel}","${itemName}","${qty}","${unitPrice.toFixed(2)}","${rowTax.toFixed(2)}","${lineTotal.toFixed(2)}","${sub.toFixed(2)}","${disc.toFixed(2)}","${vat.toFixed(2)}","${total.toFixed(2)}","${syncLabel}"\r\n`;
+        });
+
+        const apiBase = window.location.origin && window.location.origin.startsWith("http")
+          ? window.location.origin
+          : "http://localhost:8099";
+
+        fetch(`${apiBase}/api/save-invoice`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             filename: filename,
-            content: txt,
+            content: csv,
             isShiftReport: false
           })
         }).catch(() => {});
