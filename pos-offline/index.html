@@ -749,29 +749,61 @@
             <span id="rcpt-cashier-label">أحمد سالم (101)</span>
           </div>
           <div class="flex justify-between">
+            <span class="text-slate-500">العميل:</span>
+            <span id="rcpt-customer-name">عميل نقدي / صالة</span>
+          </div>
+          <div class="flex justify-between">
             <span class="text-slate-500">نوع الطلب:</span>
-            <span id="rcpt-order-type">سفري (Takeaway)</span>
+            <span id="rcpt-order-type" class="font-bold">سفري / تيك أواي</span>
           </div>
         </div>
 
-        <!-- Receipt Line Items -->
-        <div class="border-b border-dashed border-slate-300 py-2 space-y-1" id="rcpt-items-list">
-          <!-- Populated dynamically -->
+        <!-- Receipt Line Items (Unified with Online POS + Per-Row Tax) -->
+        <div class="border-b border-dashed border-slate-300 py-2 space-y-1.5">
+          <div class="flex items-center justify-between text-[10px] font-bold border-b border-slate-300 pb-1">
+            <span class="flex-1 text-start">الصنف</span>
+            <span class="w-10 text-center shrink-0">الكمية</span>
+            <span class="w-14 text-center shrink-0">الضريبة</span>
+            <span class="w-16 text-end shrink-0">الإجمالي</span>
+          </div>
+          <div class="space-y-1" id="rcpt-items-list">
+            <!-- Populated dynamically -->
+          </div>
         </div>
 
-        <!-- Receipt Totals -->
-        <div class="space-y-1 text-xs pt-1">
+        <!-- Receipt Totals Breakdown (Unified with Online POS) -->
+        <div class="space-y-1 text-[11px] border-b border-dashed border-slate-300 pb-2 pt-1">
           <div class="flex justify-between">
             <span>المجموع الفرعي:</span>
-            <strong id="rcpt-subtotal" class="font-mono">310.00 ج.م</strong>
+            <strong id="rcpt-subtotal" class="font-mono">0.00 ج.م</strong>
+          </div>
+          <div id="rcpt-discount-row" class="hidden flex justify-between font-bold">
+            <span>الخصم:</span>
+            <span id="rcpt-discount" class="font-mono">-0.00 ج.م</span>
+          </div>
+          <div id="rcpt-vat-row" class="hidden flex justify-between">
+            <span>ضريبة القيمة المضافة (14%):</span>
+            <span id="rcpt-vat" class="font-mono">+0.00 ج.م</span>
           </div>
           <div class="flex justify-between text-sm font-black border-t border-slate-900 pt-1">
-            <span>الإجمالي المستحق:</span>
-            <strong id="rcpt-total" class="font-mono text-emerald-700">310.00 ج.م</strong>
+            <span>الصافي الإجمالي:</span>
+            <strong id="rcpt-total" class="font-mono text-emerald-700">0.00 ج.م</strong>
           </div>
-          <div class="flex justify-between text-[11px] text-slate-600">
-            <span>طريقة السداد:</span>
-            <span id="rcpt-pay-method">نقداً (كاش)</span>
+        </div>
+
+        <!-- Payment Details -->
+        <div class="text-[10px] space-y-0.5 pb-1">
+          <div class="flex justify-between">
+            <span>طريقة الدفع:</span>
+            <span id="rcpt-pay-method" class="font-bold">نقداً (كاش)</span>
+          </div>
+          <div class="flex justify-between">
+            <span>المدفوع:</span>
+            <span id="rcpt-tender" class="font-mono">0.00 ج.م</span>
+          </div>
+          <div class="flex justify-between">
+            <span>المتبقي:</span>
+            <span id="rcpt-change" class="font-mono">0.00 ج.م</span>
           </div>
         </div>
 
@@ -5551,10 +5583,16 @@
             branchId: row.branch_id || branchId,
             cashierId: row.cashier_id || "",
             cashier: row.cashier_name || "كاشير",
+            customerName: row.customer_name || "عميل نقدي / صالة",
+            orderType: row.order_type || "takeaway",
             itemsSummary,
             items,
             subtotal: Number(row.subtotal) || Number(row.total) || 0,
+            discountAmount: Number(row.discount_amount) || 0,
+            taxAmount: Number(row.tax_amount) || 0,
             total: Number(row.total) || 0,
+            tenderAmount: Number(row.tender_amount) || Number(row.total) || 0,
+            changeAmount: Number(row.change_amount) || 0,
             payMethod: pm,
             payMethodLabel: pmLabel,
             isSynced: true
@@ -6653,32 +6691,8 @@
           syncPendingOrdersToDatabase(true);
         }
 
-        // Populate Receipt Modal
-        const orderIdEl = document.getElementById("rcpt-order-id");
-        if (orderIdEl) orderIdEl.textContent = orderNumber;
-        const dateTimeEl = document.getElementById("rcpt-date-time");
-        if (dateTimeEl) dateTimeEl.textContent = new Date().toLocaleString("en-US", { timeZone: "Africa/Cairo", hour12: false });
-        const subtotalEl = document.getElementById("rcpt-subtotal");
-        if (subtotalEl) subtotalEl.textContent = subtotal.toFixed(2) + " ج.م";
-        const totalEl = document.getElementById("rcpt-total");
-        if (totalEl) totalEl.textContent = total.toFixed(2) + " ج.م";
-        const payMethodEl = document.getElementById("rcpt-pay-method");
-        if (payMethodEl) payMethodEl.textContent = paymentMethod === "cash" ? "نقداً (كاش)" : "فيزا / شبكة";
-        const cashierEl = document.getElementById("rcpt-cashier-label");
-        if (cashierEl) cashierEl.textContent = cashierName;
-
-        const itemsContainer = document.getElementById("rcpt-items-list");
-        if (itemsContainer) {
-          itemsContainer.innerHTML = cart.map(i => `
-            <div class="flex justify-between items-center text-[11px]">
-              <div>
-                <span class="font-bold">${i.nameAr || i.sku}</span>
-                <span class="text-slate-500 block text-[10px]">${i.quantity} × ${Number(i.unitPrice).toFixed(2)}</span>
-              </div>
-              <strong class="font-mono">${(Number(i.unitPrice) * Number(i.quantity)).toFixed(2)} ج.م</strong>
-            </div>
-          `).join('');
-        }
+        // Populate Receipt Modal (unified with Online POS + per-row tax)
+        populateReceiptModal(newOrder, new Date().toLocaleString("en-US", { timeZone: "Africa/Cairo", hour12: false }));
 
         // Open Receipt Modal
         const modal = document.getElementById("receipt-modal");
@@ -6793,30 +6807,80 @@
       `).join('');
     }
 
+    function populateReceiptModal(order, formattedDateTime) {
+      if (!order) return;
+      const subtotal = Number(order.subtotal) || 0;
+      const discount = Number(order.discountAmount) || 0;
+      const vat = Number(order.taxAmount) || 0;
+      const total = Number(order.total) || 0;
+      const tender = Number(order.tenderAmount) || total;
+      const change = Number(order.changeAmount) || 0;
+
+      const setTxt = (id, txt) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = txt;
+      };
+
+      setTxt("rcpt-order-id", order.id || "-");
+      setTxt("rcpt-date-time", formattedDateTime || order.time || "-");
+      setTxt("rcpt-cashier-label", order.cashier || "-");
+      setTxt("rcpt-customer-name", order.customerName || "عميل نقدي / صالة");
+
+      const ot = order.orderType || "takeaway";
+      setTxt("rcpt-order-type", ot === "dine_in" ? "صالة (Dine-in)" : ot === "delivery" ? "توصيل (Delivery)" : "سفري / تيك أواي");
+
+      setTxt("rcpt-subtotal", subtotal.toFixed(2) + " ج.م");
+      setTxt("rcpt-total", total.toFixed(2) + " ج.م");
+
+      const pm = order.payMethod || "cash";
+      setTxt("rcpt-pay-method", pm === "cash" ? "نقداً (كاش)" : pm === "card" ? "فيزا / شبكة" : "محفظة إلكترونية");
+      setTxt("rcpt-tender", tender.toFixed(2) + " ج.م");
+      setTxt("rcpt-change", change.toFixed(2) + " ج.م");
+
+      const discRow = document.getElementById("rcpt-discount-row");
+      if (discRow) {
+        if (discount > 0) {
+          discRow.classList.remove("hidden");
+          setTxt("rcpt-discount", "-" + discount.toFixed(2) + " ج.م");
+        } else {
+          discRow.classList.add("hidden");
+        }
+      }
+
+      const vatRow = document.getElementById("rcpt-vat-row");
+      if (vatRow) {
+        if (vat > 0) {
+          vatRow.classList.remove("hidden");
+          setTxt("rcpt-vat", "+" + vat.toFixed(2) + " ج.م");
+        } else {
+          vatRow.classList.add("hidden");
+        }
+      }
+
+      const itemsContainer = document.getElementById("rcpt-items-list");
+      if (itemsContainer && Array.isArray(order.items)) {
+        itemsContainer.innerHTML = order.items.map(i => {
+          const qty = Number(i.quantity) || 1;
+          const unitPrice = Number(i.unitPrice) || 0;
+          const lineTotal = qty * unitPrice;
+          const rowTax = vat > 0 && subtotal > 0 ? (lineTotal / subtotal) * vat : 0;
+          return `
+            <div class="flex items-center justify-between text-[10px]">
+              <span class="flex-1 text-start truncate pe-2 font-sans font-bold">${i.nameAr || i.sku || "صنف"}</span>
+              <span class="w-10 text-center font-mono shrink-0">${qty}</span>
+              <span class="w-14 text-center font-mono shrink-0">${rowTax.toFixed(2)}</span>
+              <span class="w-16 text-end font-bold font-mono shrink-0">${lineTotal.toFixed(2)}</span>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
     function reprintOrderReceipt(orderId) {
       const order = MY_ORDERS.find(o => o.id === orderId);
       if (!order) return;
 
-      document.getElementById("rcpt-order-id").textContent = order.id;
-      document.getElementById("rcpt-date-time").textContent = order.time;
-      document.getElementById("rcpt-subtotal").textContent = order.subtotal.toFixed(2) + " ج.م";
-      document.getElementById("rcpt-total").textContent = order.total.toFixed(2) + " ج.م";
-      document.getElementById("rcpt-pay-method").textContent = order.payMethod === "cash" ? "نقداً (كاش)" : "فيزا / شبكة";
-      document.getElementById("rcpt-cashier-label").textContent = order.cashier;
-
-      const itemsContainer = document.getElementById("rcpt-items-list");
-      if (itemsContainer && order.items) {
-        itemsContainer.innerHTML = order.items.map(i => `
-          <div class="flex justify-between items-center text-[11px]">
-            <div>
-              <span class="font-bold">${i.nameAr}</span>
-              <span class="text-slate-500 block text-[10px]">${i.quantity} × ${i.unitPrice.toFixed(2)}</span>
-            </div>
-            <strong class="font-mono">${(i.unitPrice * i.quantity).toFixed(2)} ج.م</strong>
-          </div>
-        `).join('');
-      }
-
+      populateReceiptModal(order, order.time);
       document.getElementById("receipt-modal").classList.remove("hidden");
     }
 
