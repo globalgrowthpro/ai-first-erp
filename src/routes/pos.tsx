@@ -2201,10 +2201,11 @@ export function PosPage() {
             console.error("Failed to insert pos_order_items to Supabase:", itemsErr);
           }
 
-          // Update cashier shift in Supabase pos_shifts
+          // Update cashier shift in Supabase pos_shifts (scoped by BOTH branch_id and cashier_id)
           const { data: existingShift } = await supabase
             .from("pos_shifts")
             .select("id, total_sales, cash_sales, card_sales, wallet_sales, orders_count")
+            .eq("branch_id", selectedBranch.id)
             .eq("cashier_id", activeCashier.id)
             .eq("status", "open")
             .maybeSingle();
@@ -2222,10 +2223,11 @@ export function PosPage() {
               })
               .eq("id", existingShift.id);
           } else {
+            const branchShiftNumber = `SHF-${selectedBranch.id.slice(0, 4).toUpperCase()}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Math.floor(100 + Math.random() * 899)}`;
             await supabase
               .from("pos_shifts")
               .insert({
-                shift_number: activeShift.shiftNumber,
+                shift_number: branchShiftNumber,
                 branch_id: selectedBranch.id,
                 cashier_id: activeCashier.id,
                 cashier_name: activeCashierDisplayName,
