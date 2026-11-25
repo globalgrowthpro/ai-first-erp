@@ -73,7 +73,6 @@ import {
   useInventoryStore,
   calculateBuildableQuantity,
   getEffectiveProductPrice,
-  KNOWN_VIP_CLIENTS,
   PRODUCT_IMAGE_MAP,
   resolveProductImage,
 } from "@/lib/inventory-store";
@@ -655,20 +654,10 @@ export function PosPage() {
   const navigate = useNavigate();
   const { addDocument, documents, nextCode } = useSalesStore();
   const { partners } = usePartnersStore();
-  const liveCustomers = useMemo(() => {
-    const fromStore = partners.filter((p) => p.type === "customer");
-    const existingNames = new Set(fromStore.map((p) => p.name.ar.toLowerCase()));
-    const fallbackVip = KNOWN_VIP_CLIENTS.filter(
-      (c) => !existingNames.has(c.name.toLowerCase())
-    ).map((c) => ({
-      id: c.id,
-      code: c.id,
-      name: { ar: c.name, en: c.nameEn },
-      type: "customer" as const,
-      phone: c.phone,
-    }));
-    return [...fromStore, ...fallbackVip];
-  }, [partners]);
+  const liveCustomers = useMemo(
+    () => partners.filter((p) => p.type === "customer"),
+    [partners]
+  );
 
   const hasOnlyPosPermission =
     currentUser?.role === "pos_cashier" ||

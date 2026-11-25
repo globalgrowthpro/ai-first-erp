@@ -46,7 +46,6 @@ import {
   type BomComponentItem,
   calculateBuildableQuantity,
   getCategoryStyle,
-  KNOWN_VIP_CLIENTS,
 } from "@/lib/inventory-store";
 import { usePartnersStore } from "@/lib/partners-store";
 
@@ -249,20 +248,19 @@ export function ProductsTab({
 
   const { partners } = usePartnersStore();
   const allClientOptions = useMemo(() => {
-    const list = [...KNOWN_VIP_CLIENTS];
-    const existing = new Set(list.map((c) => c.name.toLowerCase()));
-    if (partners && partners.length > 0) {
-      for (const p of partners) {
-        if (p.type === "customer" && !existing.has(p.name.ar.toLowerCase())) {
-          list.push({
-            id: p.id,
-            name: p.name.ar,
-            nameEn: p.name.en,
-            type: "retail" as any,
-            phone: p.phone,
-          });
-          existing.add(p.name.ar.toLowerCase());
-        }
+    if (!partners || partners.length === 0) return [];
+    const seen = new Set<string>();
+    const list: Array<{ id: string; name: string; nameEn: string; type: any; phone: string }> = [];
+    for (const p of partners) {
+      if (p.type === "customer" && !seen.has(p.id)) {
+        list.push({
+          id: p.id,
+          name: p.name.ar,
+          nameEn: p.name.en,
+          type: p.group || ("retail" as any),
+          phone: p.phone,
+        });
+        seen.add(p.id);
       }
     }
     return list;
@@ -761,10 +759,8 @@ export function ProductsTab({
           }
           return clientIds
             .map((cid) => {
-              const partner = partners.find((p) => p.id === cid);
+              const partner = partners.find((p) => p.id === cid || p.name.ar === cid);
               if (partner) return pick(partner.name.ar, partner.name.en);
-              const known = KNOWN_VIP_CLIENTS.find((k) => k.id === cid);
-              if (known) return pick(known.name, known.nameEn);
               return cid;
             })
             .join("، ");
@@ -2309,42 +2305,48 @@ export function ProductsTab({
                           />
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto pe-1">
-                          {filteredClientOptions.map((c) => {
-                            const isSelected = selectedVipClientIds.includes(c.name) || (c.id && selectedVipClientIds.includes(c.id));
-                            return (
-                              <label
-                                key={c.id || c.name}
-                                className={cn(
-                                  "flex items-center gap-2 p-1.5 rounded-md text-xs cursor-pointer transition-colors border select-none",
-                                  isSelected
-                                    ? "bg-amber-500/15 border-amber-500/50 font-bold text-amber-950 dark:text-amber-100 shadow-2xs"
-                                    : "bg-card border-border/50 hover:bg-secondary/70 text-foreground"
-                                )}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={isSelected}
-                                  onChange={(e) => {
-                                    const val = c.name;
-                                    if (e.target.checked) {
-                                      setSelectedVipClientIds((prev) => [...prev.filter((id) => id !== "ALL_VIP"), val]);
-                                    } else {
-                                      setSelectedVipClientIds((prev) => prev.filter((id) => id !== val && id !== c.id));
-                                    }
-                                  }}
-                                  className="rounded border-border text-amber-600 focus:ring-amber-500 size-3.5 cursor-pointer shrink-0"
-                                />
-                                <div className="flex-1 min-w-0">
-                                  <div className="truncate text-[11px] font-bold">🏢 {c.name}</div>
-                                  {c.phone && (
-                                    <div className="text-[9.5px] text-muted-foreground font-mono leading-none">
-                                      {c.phone}
-                                    </div>
+                          {filteredClientOptions.length === 0 ? (
+                            <div className="col-span-full py-4 text-center text-[11px] text-muted-foreground">
+                              {pick("لا يوجد عملاء مسجلون في قاعدة البيانات بعد", "No customers found in database yet")}
+                            </div>
+                          ) : (
+                            filteredClientOptions.map((c) => {
+                              const isSelected = selectedVipClientIds.includes(c.name) || (c.id && selectedVipClientIds.includes(c.id));
+                              return (
+                                <label
+                                  key={c.id || c.name}
+                                  className={cn(
+                                    "flex items-center gap-2 p-1.5 rounded-md text-xs cursor-pointer transition-colors border select-none",
+                                    isSelected
+                                      ? "bg-amber-500/15 border-amber-500/50 font-bold text-amber-950 dark:text-amber-100 shadow-2xs"
+                                      : "bg-card border-border/50 hover:bg-secondary/70 text-foreground"
                                   )}
-                                </div>
-                              </label>
-                            );
-                          })}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    onChange={(e) => {
+                                      const val = c.name;
+                                      if (e.target.checked) {
+                                        setSelectedVipClientIds((prev) => [...prev.filter((id) => id !== "ALL_VIP"), val]);
+                                      } else {
+                                        setSelectedVipClientIds((prev) => prev.filter((id) => id !== val && id !== c.id));
+                                      }
+                                    }}
+                                    className="rounded border-border text-amber-600 focus:ring-amber-500 size-3.5 cursor-pointer shrink-0"
+                                  />
+                                  <div className="flex-1 min-w-0">
+                                    <div className="truncate text-[11px] font-bold">🏢 {c.name}</div>
+                                    {c.phone && (
+                                      <div className="text-[9.5px] text-muted-foreground font-mono leading-none">
+                                        {c.phone}
+                                      </div>
+                                    )}
+                                  </div>
+                                </label>
+                              );
+                            })
+                          )}
                         </div>
                       </div>
                     )}
