@@ -3838,8 +3838,8 @@ export function PosPage() {
               </button>
             </div>
 
-            {/* Authentic 80mm Receipt Content */}
-            <div className="flex-1 overflow-y-auto p-5 font-mono text-black bg-white select-text space-y-3 text-xs leading-relaxed">
+            {/* Authentic 80mm Xprinter Receipt Content */}
+            <div id="printable-receipt" className="flex-1 overflow-y-auto p-3.5 font-sans font-bold text-black bg-white select-text space-y-2.5 text-xs leading-relaxed">
               {/* Receipt Header */}
               <div className="text-center space-y-1.5 border-b border-dashed border-zinc-400 pb-3">
                 <div className="flex justify-center mb-1">
