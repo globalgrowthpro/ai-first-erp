@@ -5363,92 +5363,134 @@
       showToast(currentLanguage === "ar" ? "تم التحويل للغة العربية" : "Switched to English interface", "info");
     }
 
-    // Dynamic Live Cloud Catalog Synchronization
+    // Dynamic Live Cloud Catalog Synchronization (authenticated + real stock_levels)
     async function syncLiveCatalogFromCloud() {
-      if (!navigator.onLine) {
-        updateNetworkBannerState(false, 0);
+      const loadFromCache = () => {
+        try {
+          const cached = localStorage.getItem("wazeer_pos_cached_products");
+          if (cached) {
+            const parsed = JSON.parse(cached);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              PRODUCTS = parsed;
+              updateCategoryTabsDynamic();
+              renderProducts();
+              return true;
+            }
+          }
+        } catch (e) {}
+        return false;
+      };
+
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        loadFromCache();
         return false;
       }
 
       const syncBtn = document.getElementById("net-sync-action-btn");
       const syncLabel = document.getElementById("sync-btn-label");
-      if (syncLabel) syncLabel.textContent = "جارِ التحديث...";
+      if (syncLabel) syncLabel.textContent = currentLanguage === "ar" ? "جارِ التحديث..." : "Syncing...";
       if (syncBtn) syncBtn.classList.add("animate-pulse");
 
       const startTime = performance.now();
 
       try {
-        // Fetch active sellable products from Supabase REST API
+        const tok = await getSupabaseAuthToken(false);
+        if (!tok) {
+          loadFromCache();
+          return false;
+        }
         const headers = {
-          'apikey': SUPABASE_CONFIG.anonKey,
-          'Authorization': 'Bearer ' + SUPABASE_CONFIG.anonKey,
-          'Accept': 'application/json'
+          "apikey": SUPABASE_CONFIG.anonKey,
+          "Authorization": `Bearer ${tok}`,
+          "Accept": "application/json"
         };
 
-        const [prodRes, catRes] = await Promise.all([
-          fetch(SUPABASE_CONFIG.url + '/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,category_id,image_url,is_raw_material,is_active&is_raw_material=eq.false&is_active=eq.true&order=name_ar', { headers }).catch(() => null),
-          fetch(SUPABASE_CONFIG.url + '/rest/v1/categories?select=id,code,name_ar,name_en&order=name_ar', { headers }).catch(() => null)
+        const [prodRes, catRes, stockRes, whRes] = await Promise.all([
+          fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat&is_raw_material=eq.false&is_active=eq.true&order=name_ar", { headers }).catch(() => null),
+          fetch(SUPABASE_CONFIG.url + "/rest/v1/categories?select=id,code,name_ar,name_en&order=name_ar", { headers }).catch(() => null),
+          fetch(SUPABASE_CONFIG.url + "/rest/v1/stock_levels?select=product_id,warehouse_id,quantity", { headers }).catch(() => null),
+          fetch(SUPABASE_CONFIG.url + "/rest/v1/warehouses?select=id,code,name_ar,name_en", { headers }).catch(() => null)
         ]);
-
-        const latency = Math.round(performance.now() - startTime);
 
         if (prodRes && prodRes.ok) {
           const cloudProducts = await prodRes.json();
-          let cloudCategories = [];
-          if (catRes && catRes.ok) {
-            cloudCategories = await catRes.json();
-          }
+          const cloudCategories = (catRes && catRes.ok) ? await catRes.json() : [];
+          const cloudStock = (stockRes && stockRes.ok) ? await stockRes.json() : [];
+          const cloudWarehouses = (whRes && whRes.ok) ? await whRes.json() : [];
 
-          if (cloudProducts && cloudProducts.length > 0) {
-            // Transform and normalize live cloud products
+          if (Array.isArray(cloudProducts) && cloudProducts.length > 0) {
             const catDict = {};
-            cloudCategories.forEach(c => { catDict[c.id] = c.name_ar; });
+            (cloudCategories || []).forEach(c => { catDict[c.id] = c; });
 
-            const mapped = cloudProducts.map(p => ({
-              sku: p.sku || p.id,
-              barcode: p.barcode || ('622' + (p.sku || '').replace(/[^0-9]/g, '').padStart(8, '0')),
-              nameAr: p.name_ar,
-              nameEn: p.name_en || p.name_ar,
-              category: catDict[p.category_id] || p.product_group || 'أصناف عامة',
-              categoryId: p.category_id || 'general',
-              price: Number(p.sale_price || 0),
-              costPrice: Number(p.cost_price || 0),
-              stock: 50,
-              unit: 'علبة',
-              image: (p.image_url || 'products/rice-pistachio.jpg').replace(/^\//, ''),
-              isAvailable: true
-            }));
+            const branchId = typeof resolveBranchId === "function" ? resolveBranchId() : "korba";
+            const branchWhIds = new Set(
+              (cloudWarehouses || [])
+                .filter(w => {
+                  const code = (w.code || "").toLowerCase();
+                  return code.includes(branchId.toLowerCase()) ||
+                    (currentBranchName && w.name_ar && w.name_ar.includes(currentBranchName.split("—")[0].trim()));
+                })
+                .map(w => w.id)
+            );
 
-            // Replace in-memory products with live database records
-            PRODUCTS = mapped;
-            localStorage.setItem("wazeer_pos_cached_products", JSON.stringify(mapped));
-            localStorage.setItem("wazeer_pos_cached_at", new Date().toISOString());
+            const stockByProd = {};
+            const branchStockByProd = {};
+            (cloudStock || []).forEach(sl => {
+              const q = Number(sl.quantity) || 0;
+              stockByProd[sl.product_id] = (stockByProd[sl.product_id] || 0) + q;
+              if (branchWhIds.has(sl.warehouse_id)) {
+                branchStockByProd[sl.product_id] = (branchStockByProd[sl.product_id] || 0) + q;
+              }
+            });
 
-            updateNetworkBannerState(true, latency, "تم تحديث الكتالوج بنجاح من قاعدة البيانات الحية");
-            updateCategoryTabsDynamic();
-            renderProducts();
-            return true;
+            const mapped = cloudProducts
+              .filter(p => p.show_on_pos !== false && (!p.branch_id || p.branch_id === branchId))
+              .map(p => {
+                const catObj = catDict[p.category_id];
+                const realStock = branchWhIds.size > 0
+                  ? (branchStockByProd[p.id] !== undefined ? branchStockByProd[p.id] : (stockByProd[p.id] || 0))
+                  : (stockByProd[p.id] !== undefined ? stockByProd[p.id] : 0);
+                return {
+                  id: p.id,
+                  sku: p.sku || p.id,
+                  barcode: p.barcode || ("622" + (p.sku || "").replace(/[^0-9]/g, "").padStart(8, "0")),
+                  nameAr: p.name_ar,
+                  nameEn: p.name_en || p.name_ar,
+                  category: (catObj && catObj.name_ar) || p.product_group || "أصناف عامة",
+                  categoryNameAr: (catObj && catObj.name_ar) || p.product_group || "أصناف عامة",
+                  categoryNameEn: (catObj && catObj.name_en) || p.product_group || "General",
+                  categoryId: p.category_id || "general",
+                  price: Number(p.sale_price || 0),
+                  costPrice: Number(p.cost_price || 0),
+                  stock: Math.max(0, Math.round(realStock * 100) / 100),
+                  vat: Number(p.vat || 0),
+                  unit: "علبة",
+                  image: (p.image_url || "products/rice-pistachio.jpg").replace(/^\//, ""),
+                  isAvailable: true
+                };
+              });
+
+            if (mapped.length > 0) {
+              PRODUCTS = mapped;
+              try {
+                localStorage.setItem("wazeer_pos_cached_products", JSON.stringify(mapped));
+                localStorage.setItem("wazeer_pos_cached_at", new Date().toISOString());
+              } catch (e) {}
+
+              updateCategoryTabsDynamic();
+              renderProducts();
+              return true;
+            }
           }
         }
       } catch (err) {
         console.warn("[Cloud Catalog Sync] Network fetch error:", err);
       } finally {
-        if (syncLabel) syncLabel.textContent = "مزامنة الآن";
+        if (syncLabel) syncLabel.textContent = tr("syncNow");
         if (syncBtn) syncBtn.classList.remove("animate-pulse");
       }
 
-      // Check if we have previously cached live products
-      const cached = localStorage.getItem("wazeer_pos_cached_products");
-      if (cached) {
-        try {
-          PRODUCTS = JSON.parse(cached);
-          updateCategoryTabsDynamic();
-          renderProducts();
-        } catch(e) {}
-      }
-
-      const latency = Math.round(performance.now() - startTime);
-      updateNetworkBannerState(navigator.onLine, latency);
+      loadFromCache();
       return false;
     }
 
@@ -6337,10 +6379,13 @@
       // Clear password for security
       if (pInput) pInput.value = "";
 
-      // Authenticate with Supabase & flush any pending offline orders
+      // Authenticate with Supabase, load real catalog, & flush any pending offline orders
       if (isOnline) {
         getSupabaseAuthToken(true).then((tok) => {
-          if (tok) syncPendingOrdersToDatabase();
+          if (tok) {
+            syncLiveCatalogFromCloud();
+            syncPendingOrdersToDatabase();
+          }
         }).catch(() => {});
       }
     }
@@ -6587,6 +6632,7 @@
         }
       } else {
         cart.push({
+          id: prod.id || null,
           sku: prod.sku,
           nameAr: prod.nameAr,
           nameEn: prod.nameEn || prod.nameAr,
@@ -7729,6 +7775,7 @@
       updatePendingSyncBadges();
       populateSyncTable();
       startRealNetworkProbing();
+      syncLiveCatalogFromCloud();
       if (isTerminalLocked) {
         lockTerminal();
       } else {
