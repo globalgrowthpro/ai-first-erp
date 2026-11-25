@@ -5749,8 +5749,10 @@
       const num = parseInt(selected.trim(), 10);
       if (!isNaN(num) && num >= 1 && num <= ALL_BRANCHES.length) {
         updatePosBranchUI(ALL_BRANCHES[num - 1]);
+        if (typeof syncLiveCatalogFromCloud === "function") syncLiveCatalogFromCloud();
       } else if (selected.trim().length > 2) {
         updatePosBranchUI(selected.trim());
+        if (typeof syncLiveCatalogFromCloud === "function") syncLiveCatalogFromCloud();
       }
     }
 
@@ -7397,6 +7399,9 @@
 
       const unsyncedBefore = MY_ORDERS.filter(o => !o.isSynced).length;
       const syncedCount = await syncPendingOrdersToDatabase(false);
+      if (typeof syncLiveCatalogFromCloud === "function") {
+        await syncLiveCatalogFromCloud();
+      }
       const remaining = MY_ORDERS.filter(o => !o.isSynced).length;
 
       if (syncBtn) syncBtn.textContent = remaining === 0 ? "تمت المزامنة" : `${remaining} معلق`;
