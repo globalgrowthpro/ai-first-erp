@@ -710,14 +710,14 @@
   <!-- ========================================================================= -->
   <!-- 4. MODALS: THERMAL 80MM RECEIPT MODAL                                     -->
   <!-- ========================================================================= -->
-  <div id="receipt-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="receipt-modal" onclick="if(event.target===this) closeReceiptModal()" class="hidden fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 flex flex-col max-h-[90vh]">
       <div class="bg-[#D10056] text-white p-3 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-2">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1Z"></path></svg>
-          <span class="font-black text-xs">إيصال سداد — وزير الحلو</span>
+          <span class="font-black text-xs" data-i18n="rcptModalTitle">إيصال سداد — وزير الحلو</span>
         </div>
-        <button onclick="closeReceiptModal()" class="text-white/80 hover:text-white">✕</button>
+        <button type="button" onclick="closeReceiptModal()" class="size-7 rounded-full bg-white/15 hover:bg-white/30 text-white flex items-center justify-center cursor-pointer relative z-10 font-bold">✕</button>
       </div>
 
       <!-- Printable 80mm Receipt Body -->
@@ -761,10 +761,10 @@
         <!-- Receipt Line Items (Unified with Online POS + Per-Row Tax) -->
         <div class="border-b border-dashed border-slate-300 py-2 space-y-1.5">
           <div class="flex items-center justify-between text-[10px] font-bold border-b border-slate-300 pb-1">
-            <span class="flex-1 text-start">الصنف</span>
-            <span class="w-10 text-center shrink-0">الكمية</span>
-            <span class="w-14 text-center shrink-0">الضريبة</span>
-            <span class="w-16 text-end shrink-0">الإجمالي</span>
+            <span class="flex-1 text-start" data-i18n="rcptColItem">الصنف</span>
+            <span class="w-10 text-center shrink-0" data-i18n="rcptColQty">الكمية</span>
+            <span class="w-14 text-center shrink-0" data-i18n="rcptColTax">الضريبة</span>
+            <span class="w-16 text-end shrink-0" data-i18n="rcptColTotal">الإجمالي</span>
           </div>
           <div class="space-y-1" id="rcpt-items-list">
             <!-- Populated dynamically -->
@@ -814,12 +814,12 @@
       </div>
 
       <div class="p-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
-        <button onclick="closeReceiptModal()" class="px-4 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-100">
+        <button type="button" onclick="closeReceiptModal()" class="px-4 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-100 cursor-pointer relative z-10" data-i18n="closeBtn">
           إغلاق
         </button>
-        <button onclick="window.print()" class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-xs flex items-center gap-1.5">
+        <button type="button" onclick="window.print()" class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-xs flex items-center gap-1.5 cursor-pointer">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
-          <span>طباعة بون فوري</span>
+          <span data-i18n="printBtn">طباعة بون فوري</span>
         </button>
       </div>
     </div>
@@ -6887,7 +6887,10 @@
 
         // Open Receipt Modal
         const modal = document.getElementById("receipt-modal");
-        if (modal) modal.classList.remove("hidden");
+        if (modal) {
+          modal.style.display = "";
+          modal.classList.remove("hidden");
+        }
 
         // Clear Cart & Update UI
         cart = [];
@@ -6916,7 +6919,11 @@
     }
 
     function closeReceiptModal() {
-      document.getElementById("receipt-modal").classList.add("hidden");
+      const modal = document.getElementById("receipt-modal");
+      if (modal) {
+        modal.classList.add("hidden");
+        modal.style.display = "none";
+      }
     }
 
     // Sync Queue Modal
@@ -7075,7 +7082,11 @@
       if (!order) return;
 
       populateReceiptModal(order, order.time);
-      document.getElementById("receipt-modal").classList.remove("hidden");
+      const modal = document.getElementById("receipt-modal");
+      if (modal) {
+        modal.style.display = "";
+        modal.classList.remove("hidden");
+      }
     }
 
     
@@ -7298,7 +7309,19 @@
         if (e.key === "F5") { e.preventDefault(); selectPaymentMethod("card"); }
         if (e.key === "F6") { e.preventDefault(); selectPaymentMethod("wallet"); }
         if (e.key === "F7") { e.preventDefault(); selectPaymentMethod("voucher"); }
-        if (e.key === "Escape") { lockTerminal(); }
+        if (e.key === "Escape") {
+          const rcptModal = document.getElementById("receipt-modal");
+          if (rcptModal && !rcptModal.classList.contains("hidden") && rcptModal.style.display !== "none") {
+            closeReceiptModal();
+            return;
+          }
+          const ordersModal = document.getElementById("my-orders-modal");
+          if (ordersModal && !ordersModal.classList.contains("hidden")) {
+            closeMyOrdersModal();
+            return;
+          }
+          lockTerminal();
+        }
       });
     }
 
