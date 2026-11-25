@@ -1,0 +1,499 @@
+import { useMemo, useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import {
+  Building2,
+  Calendar,
+  Download,
+  Printer,
+  RefreshCw,
+  Store,
+} from "lucide-react";
+import { useI18n } from "@/lib/i18n";
+import { BRANCH_NAMES_MAP, usePosOrdersStore } from "@/lib/pos-orders-store";
+
+export const Route = createFileRoute("/branch-sales")({
+  head: () => ({
+    meta: [
+      { title: "تقرير مبيعات الفروع — وزير الحلو — Hafez ERP" },
+      {
+        name: "description",
+        content: "تقرير مبيعات الفروع التفصيلي من قاعدة البيانات الحية: الطلبات، مبيعات الأصناف، الضريبة، الخصم، الخدمة، وصافي المبيعات.",
+      },
+    ],
+  }),
+  component: BranchSalesReportPage,
+});
+
+function getCairoDateKey(dateInput: string | number | Date): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Cairo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(dateInput));
+  } catch {
+    return "";
+  }
+}
+
+interface BranchSummaryRow {
+  branchId: string;
+  branchNameAr: string;
+  branchNameEn: string;
+  ordersCount: number;
+  itemsSales: number;
+  itemsTax: number;
+  discount: number;
+  service: number;
+  tax: number;
+  minChargeDiff: number;
+  roundingDiff: number;
+  netSales: number;
+}
+
+function BranchSalesReportPage() {
+  const { pick, lang } = useI18n();
+  const { orders, loading, refresh } = usePosOrdersStore();
+
+  const todayCairo = useMemo(() => getCairoDateKey(new Date()), []);
+  const [fromDate, setFromDate] = useState<string>(todayCairo);
+  const [toDate, setToDate] = useState<string>(todayCairo);
+  const [selectedBranch, setSelectedBranch] = useState<string>("all");
+
+  const applyPreset = (preset: "today" | "week" | "month" | "all") => {
+    const now = new Date();
+    const today = getCairoDateKey(now);
+    if (preset === "today") {
+      setFromDate(today);
+      setToDate(today);
+    } else if (preset === "week") {
+      const start = new Date(now);
+      start.setDate(start.getDate() - 6);
+      setFromDate(getCairoDateKey(start));
+      setToDate(today);
+    } else if (preset === "month") {
+      setFromDate(today.slice(0, 8) + "01");
+      setToDate(today);
+    } else {
+      setFromDate("");
+      setToDate("");
+    }
+  };
+
+  const filteredOrders = useMemo(() => {
+    return orders.filter((o) => {
+      if (o.status === "cancelled") return false;
+      if (selectedBranch !== "all" && o.branchId !== selectedBranch) return false;
+      if (fromDate || toDate) {
+        const dKey = getCairoDateKey(o.createdAt);
+        if (!dKey) return false;
+        if (fromDate && dKey < fromDate) return false;
+        if (toDate && dKey > toDate) return false;
+      }
+      return true;
+    });
+  }, [orders, selectedBranch, fromDate, toDate]);
+
+  const branchRows = useMemo<BranchSummaryRow[]>(() => {
+    const map = new Map<string, BranchSummaryRow>();
+
+    for (const o of filteredOrders) {
+      const key = o.branchId || "korba";
+      const mappedBranch = BRANCH_NAMES_MAP[key];
+      const existing = map.get(key) || {
+        branchId: key,
+        branchNameAr: mappedBranch?.ar || o.branchName?.ar || key,
+        branchNameEn: mappedBranch?.en || o.branchName?.en || key,
+        ordersCount: 0,
+        itemsSales: 0,
+        itemsTax: 0,
+        discount: 0,
+        service: 0,
+        tax: 0,
+        minChargeDiff: 0,
+        roundingDiff: 0,
+        netSales: 0,
+      };
+
+      const subtotal = Number(o.subtotal) || 0;
+      const vat = Number(o.vatAmount) || 0;
+      const discount = Number(o.discountAmount) || 0;
+      const service = Number(o.deliveryFee) || 0;
+      const total = Number(o.total) || 0;
+      const computedNet = subtotal - discount + vat + service;
+      const roundingDiff = Math.round((total - computedNet) * 100) / 100;
+
+      existing.ordersCount += 1;
+      existing.itemsSales += subtotal;
+      existing.itemsTax += vat;
+      existing.discount += discount;
+      existing.service += service;
+      existing.tax += vat;
+      existing.roundingDiff += Math.abs(roundingDiff) >= 0.01 ? roundingDiff : 0;
+      existing.netSales += total;
+
+      map.set(key, existing);
+    }
+
+    return Array.from(map.values()).sort((a, b) =>
+      a.branchNameEn.localeCompare(b.branchNameEn)
+    );
+  }, [filteredOrders]);
+
+  const totals = useMemo(() => {
+    return branchRows.reduce(
+      (acc, r) => ({
+        ordersCount: acc.ordersCount + r.ordersCount,
+        itemsSales: acc.itemsSales + r.itemsSales,
+        itemsTax: acc.itemsTax + r.itemsTax,
+        discount: acc.discount + r.discount,
+        service: acc.service + r.service,
+        tax: acc.tax + r.tax,
+        minChargeDiff: acc.minChargeDiff + r.minChargeDiff,
+        roundingDiff: acc.roundingDiff + r.roundingDiff,
+        netSales: acc.netSales + r.netSales,
+      }),
+      {
+        ordersCount: 0,
+        itemsSales: 0,
+        itemsTax: 0,
+        discount: 0,
+        service: 0,
+        tax: 0,
+        minChargeDiff: 0,
+        roundingDiff: 0,
+        netSales: 0,
+      }
+    );
+  }, [branchRows]);
+
+  const branchFilterOptions = useMemo(() => {
+    const entries = Object.entries(BRANCH_NAMES_MAP).filter(
+      ([id]) => !id.includes("-")
+    );
+    return entries.map(([id, info]) => ({ id, ar: info.ar, en: info.en }));
+  }, []);
+
+  const handleExportCsv = () => {
+    const header = [
+      pick("الفرع", "Branch"),
+      pick("الطلبات", "Orders"),
+      pick("مبيعات الأصناف", "Items Sales"),
+      pick("ضريبة الأصناف", "Items Tax"),
+      pick("الخصم", "Discount"),
+      pick("الخدمة", "Service"),
+      pick("الضريبة", "Tax"),
+      pick("فرق الحد الأدنى", "Min Charge Diff"),
+      pick("فرق التقريب", "Rounding Diff"),
+      pick("صافي المبيعات", "Net Sales"),
+    ].join(",");
+
+    const rowsCsv = branchRows.map((r) =>
+      [
+        `"${(lang === "ar" ? r.branchNameAr : r.branchNameEn).replace(/"/g, '""')}"`,
+        r.ordersCount,
+        r.itemsSales.toFixed(2),
+        r.itemsTax.toFixed(2),
+        r.discount.toFixed(2),
+        r.service.toFixed(2),
+        r.tax.toFixed(2),
+        r.minChargeDiff.toFixed(2),
+        r.roundingDiff.toFixed(2),
+        r.netSales.toFixed(2),
+      ].join(",")
+    );
+
+    rowsCsv.push(
+      [
+        `"${pick("الإجمالي", "Total")}"`,
+        totals.ordersCount,
+        totals.itemsSales.toFixed(2),
+        totals.itemsTax.toFixed(2),
+        totals.discount.toFixed(2),
+        totals.service.toFixed(2),
+        totals.tax.toFixed(2),
+        totals.minChargeDiff.toFixed(2),
+        totals.roundingDiff.toFixed(2),
+        totals.netSales.toFixed(2),
+      ].join(",")
+    );
+
+    const blob = new Blob(["\uFEFF" + [header, ...rowsCsv].join("\r\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `branch-sales-${fromDate || "all"}-${toDate || "all"}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Header & Controls */}
+      <div className="rounded-2xl border border-border bg-card p-4 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="size-10 rounded-xl bg-cyan-500/15 text-cyan-700 dark:text-cyan-400 flex items-center justify-center border border-cyan-500/25">
+              <Store className="size-5" />
+            </div>
+            <div>
+              <h1 className="text-base font-black text-foreground">
+                {pick("تقرير مبيعات الفروع", "Branch Sales Summary Report")}
+              </h1>
+              <p className="text-xs text-muted-foreground">
+                {pick(
+                  "إجمالي مبيعات الفروع الحية من قاعدة البيانات (توقيت القاهرة)",
+                  "Live branch sales summary from Supabase database (Africa/Cairo)"
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={refresh}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-background hover:bg-muted text-xs font-bold cursor-pointer"
+            >
+              <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+              <span>{pick("تحديث", "Refresh")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-background hover:bg-muted text-xs font-bold cursor-pointer"
+            >
+              <Printer className="size-3.5" />
+              <span>{pick("طباعة", "Print")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+            >
+              <Download className="size-3.5" />
+              <span>{pick("تصدير Excel", "Export Excel")}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Filter Bar (Chain/Branch + From/To Dates + Quick Presets) */}
+        <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-border/60 text-xs">
+          <div className="flex items-center gap-1.5">
+            <Building2 className="size-3.5 text-muted-foreground" />
+            <span className="font-bold text-muted-foreground">
+              {pick("السلسلة:", "Chain:")}
+            </span>
+            <select
+              value={selectedBranch}
+              onChange={(e) => setSelectedBranch(e.target.value)}
+              className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-bold"
+            >
+              <option value="all">{pick("الكل (جميع الفروع)", "All Branches")}</option>
+              {branchFilterOptions.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {pick(b.ar, b.en)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <Calendar className="size-3.5 text-muted-foreground" />
+            <span className="font-bold text-muted-foreground">{pick("من:", "From:")}</span>
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="rounded-lg border border-border bg-background px-2 py-1 text-xs font-mono font-bold"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <span className="font-bold text-muted-foreground">{pick("إلى:", "To:")}</span>
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+              className="rounded-lg border border-border bg-background px-2 py-1 text-xs font-mono font-bold"
+            />
+          </div>
+
+          <div className="flex items-center gap-1 ms-auto">
+            <button
+              type="button"
+              onClick={() => applyPreset("today")}
+              className="px-2.5 py-1 rounded-lg border border-border bg-muted/50 hover:bg-muted font-bold cursor-pointer"
+            >
+              {pick("اليوم", "Today")}
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPreset("week")}
+              className="px-2.5 py-1 rounded-lg border border-border bg-muted/50 hover:bg-muted font-bold cursor-pointer"
+            >
+              {pick("آخر 7 أيام", "7 Days")}
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPreset("month")}
+              className="px-2.5 py-1 rounded-lg border border-border bg-muted/50 hover:bg-muted font-bold cursor-pointer"
+            >
+              {pick("هذا الشهر", "This Month")}
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPreset("all")}
+              className="px-2.5 py-1 rounded-lg border border-border bg-muted/50 hover:bg-muted font-bold cursor-pointer"
+            >
+              {pick("الكل", "All")}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Summary Banner + Classic Branch Table */}
+      <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
+        <div className="bg-cyan-100 dark:bg-cyan-950/60 border-b border-cyan-300 dark:border-cyan-800 px-4 py-2 flex flex-wrap items-center justify-around gap-4 text-xs font-black text-slate-900 dark:text-cyan-100">
+          <span>
+            {pick("السلسلة:", "Chain:")}{" "}
+            {selectedBranch === "all"
+              ? pick("الكل", "All")
+              : pick(
+                  BRANCH_NAMES_MAP[selectedBranch]?.ar || selectedBranch,
+                  BRANCH_NAMES_MAP[selectedBranch]?.en || selectedBranch
+                )}
+          </span>
+          <span>
+            {pick("من:", "From:")} <span className="font-mono">{fromDate || "—"}</span>
+          </span>
+          <span>
+            {pick("إلى:", "To:")} <span className="font-mono">{toDate || "—"}</span>
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs border-collapse">
+            <thead>
+              <tr className="bg-cyan-100/80 dark:bg-cyan-950/40 text-slate-900 dark:text-cyan-100 border-b border-border font-black">
+                <th className="p-2.5 text-start border-e border-border/60 whitespace-nowrap">
+                  {pick("الفرع", "Branch")}
+                </th>
+                <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
+                  {pick("الطلبات", "Orders")}
+                </th>
+                <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
+                  {pick("مبيعات الأصناف", "Items Sales")}
+                </th>
+                <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
+                  {pick("ضريبة الأصناف", "Items Tax")}
+                </th>
+                <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
+                  {pick("الخصم", "Discount")}
+                </th>
+                <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
+                  {pick("الخدمة", "Service")}
+                </th>
+                <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
+                  {pick("الضريبة", "Tax")}
+                </th>
+                <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
+                  {pick("فرق الحد الأدنى", "Min Diff")}
+                </th>
+                <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
+                  {pick("فرق التقريب", "Rounding")}
+                </th>
+                <th className="p-2.5 text-center whitespace-nowrap">
+                  {pick("صافي المبيعات", "Net Sales")}
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/70">
+              {branchRows.length === 0 ? (
+                <tr>
+                  <td colSpan={10} className="p-8 text-center text-muted-foreground font-bold">
+                    {loading
+                      ? pick("جاري تحميل مبيعات الفروع من قاعدة البيانات...", "Loading branch sales from database...")
+                      : pick("لا توجد مبيعات مسجلة في الفترة المحددة", "No sales found for the selected period")}
+                  </td>
+                </tr>
+              ) : (
+                branchRows.map((row) => (
+                  <tr key={row.branchId} className="hover:bg-muted/40 transition-colors">
+                    <td className="p-2.5 font-bold text-foreground bg-amber-50/70 dark:bg-amber-950/20 border-e border-border/60 whitespace-nowrap">
+                      {pick(row.branchNameAr, row.branchNameEn)}
+                    </td>
+                    <td className="p-2.5 text-center font-mono font-bold text-indigo-700 dark:text-indigo-300 border-e border-border/60">
+                      {row.ordersCount}
+                    </td>
+                    <td className="p-2.5 text-center font-mono border-e border-border/60">
+                      {row.itemsSales.toFixed(2)}
+                    </td>
+                    <td className="p-2.5 text-center font-mono border-e border-border/60">
+                      {row.itemsTax.toFixed(2)}
+                    </td>
+                    <td className="p-2.5 text-center font-mono border-e border-border/60">
+                      {row.discount.toFixed(2)}
+                    </td>
+                    <td className="p-2.5 text-center font-mono border-e border-border/60">
+                      {row.service.toFixed(2)}
+                    </td>
+                    <td className="p-2.5 text-center font-mono border-e border-border/60">
+                      {row.tax.toFixed(2)}
+                    </td>
+                    <td className="p-2.5 text-center font-mono border-e border-border/60">
+                      {row.minChargeDiff.toFixed(2)}
+                    </td>
+                    <td className="p-2.5 text-center font-mono border-e border-border/60">
+                      {row.roundingDiff.toFixed(2)}
+                    </td>
+                    <td className="p-2.5 text-center font-mono font-black text-indigo-800 dark:text-indigo-300">
+                      {row.netSales.toFixed(2)}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+            <tfoot>
+              <tr className="bg-cyan-100/90 dark:bg-cyan-950/60 border-t-2 border-cyan-400 dark:border-cyan-700 font-black text-slate-900 dark:text-cyan-100">
+                <td className="p-2.5 text-start border-e border-border/60">
+                  {pick("الإجمالي", "Total")}
+                </td>
+                <td className="p-2.5 text-center font-mono border-e border-border/60">
+                  {totals.ordersCount}
+                </td>
+                <td className="p-2.5 text-center font-mono border-e border-border/60">
+                  {totals.itemsSales.toFixed(2)}
+                </td>
+                <td className="p-2.5 text-center font-mono border-e border-border/60">
+                  {totals.itemsTax.toFixed(2)}
+                </td>
+                <td className="p-2.5 text-center font-mono border-e border-border/60">
+                  {totals.discount.toFixed(2)}
+                </td>
+                <td className="p-2.5 text-center font-mono border-e border-border/60">
+                  {totals.service.toFixed(2)}
+                </td>
+                <td className="p-2.5 text-center font-mono border-e border-border/60">
+                  {totals.tax.toFixed(2)}
+                </td>
+                <td className="p-2.5 text-center font-mono border-e border-border/60">
+                  {totals.minChargeDiff.toFixed(2)}
+                </td>
+                <td className="p-2.5 text-center font-mono border-e border-border/60">
+                  {totals.roundingDiff.toFixed(2)}
+                </td>
+                <td className="p-2.5 text-center font-mono text-indigo-900 dark:text-cyan-200">
+                  {totals.netSales.toFixed(2)}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}

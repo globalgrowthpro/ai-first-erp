@@ -1387,7 +1387,12 @@ export function PosPage() {
         stock: effectiveStock,
         unit: { ar: "علبة", en: "box" },
         badge,
-        image: resolveProductImage(p),
+        image: resolveProductImage({
+          sku: p.sku,
+          name: p.name,
+          category: catName,
+          ...(p.image ? { image: p.image } : {}),
+        }),
         colorTheme: getCategoryColorTheme(catName),
       };
     });
@@ -1707,7 +1712,10 @@ export function PosPage() {
       );
     }
 
-    const vipCheck = getEffectiveProductPrice(product, selectedCustomer.name);
+    const vipCheck = getEffectiveProductPrice(
+      { sellingPrice: product.price, price: product.price, sku: product.sku, id: product.id },
+      selectedCustomer.name
+    );
     let finalUnitPrice = vipCheck.isVipApplied ? vipCheck.effectivePrice : product.price;
     let promoDiscountAmount = 0;
     let appliedPromoRule: any = null;
@@ -5195,7 +5203,10 @@ export function PosPage() {
                       setCart((prevCart) => {
                         let vipCount = 0;
                         const updated = prevCart.map((item) => {
-                          const vipCheck = getEffectiveProductPrice(item.product, custName);
+                          const vipCheck = getEffectiveProductPrice(
+                            { sellingPrice: item.product.price, price: item.product.price, sku: item.product.sku, id: item.product.id },
+                            custName
+                          );
                           const targetPrice = vipCheck.isVipApplied ? vipCheck.effectivePrice : item.product.price;
                           if (targetPrice !== item.unitPrice) {
                             if (vipCheck.isVipApplied) vipCount++;

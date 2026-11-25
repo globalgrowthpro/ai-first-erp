@@ -15,6 +15,7 @@ import { Route as AiRouteImport } from './routes/ai'
 import { Route as AiModulesRouteImport } from './routes/ai-modules'
 import { Route as AssetsRouteImport } from './routes/assets'
 import { Route as AuditRouteImport } from './routes/audit'
+import { Route as BranchSalesRouteImport } from './routes/branch-sales'
 import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as DiscountsRouteImport } from './routes/discounts'
 import { Route as DispatchRouteImport } from './routes/dispatch'
@@ -65,6 +66,11 @@ const AssetsRoute = AssetsRouteImport.update({
 const AuditRoute = AuditRouteImport.update({
   id: '/audit',
   path: '/audit',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BranchSalesRoute = BranchSalesRouteImport.update({
+  id: '/branch-sales',
+  path: '/branch-sales',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CustomersRoute = CustomersRouteImport.update({
@@ -180,6 +186,7 @@ export interface FileRoutesByFullPath {
   '/ai-modules': typeof AiModulesRoute
   '/assets': typeof AssetsRoute
   '/audit': typeof AuditRoute
+  '/branch-sales': typeof BranchSalesRoute
   '/customers': typeof CustomersRoute
   '/discounts': typeof DiscountsRoute
   '/dispatch': typeof DispatchRoute
@@ -209,6 +216,7 @@ export interface FileRoutesByTo {
   '/ai-modules': typeof AiModulesRoute
   '/assets': typeof AssetsRoute
   '/audit': typeof AuditRoute
+  '/branch-sales': typeof BranchSalesRoute
   '/customers': typeof CustomersRoute
   '/discounts': typeof DiscountsRoute
   '/dispatch': typeof DispatchRoute
@@ -239,6 +247,7 @@ export interface FileRoutesById {
   '/ai-modules': typeof AiModulesRoute
   '/assets': typeof AssetsRoute
   '/audit': typeof AuditRoute
+  '/branch-sales': typeof BranchSalesRoute
   '/customers': typeof CustomersRoute
   '/discounts': typeof DiscountsRoute
   '/dispatch': typeof DispatchRoute
@@ -270,6 +279,7 @@ export interface FileRouteTypes {
     | '/ai-modules'
     | '/assets'
     | '/audit'
+    | '/branch-sales'
     | '/customers'
     | '/discounts'
     | '/dispatch'
@@ -299,6 +309,7 @@ export interface FileRouteTypes {
     | '/ai-modules'
     | '/assets'
     | '/audit'
+    | '/branch-sales'
     | '/customers'
     | '/discounts'
     | '/dispatch'
@@ -328,6 +339,7 @@ export interface FileRouteTypes {
     | '/ai-modules'
     | '/assets'
     | '/audit'
+    | '/branch-sales'
     | '/customers'
     | '/discounts'
     | '/dispatch'
@@ -358,6 +370,7 @@ export interface RootRouteChildren {
   AiModulesRoute: typeof AiModulesRoute
   AssetsRoute: typeof AssetsRoute
   AuditRoute: typeof AuditRoute
+  BranchSalesRoute: typeof BranchSalesRoute
   CustomersRoute: typeof CustomersRoute
   DiscountsRoute: typeof DiscountsRoute
   DispatchRoute: typeof DispatchRoute
@@ -423,6 +436,13 @@ declare module '@tanstack/react-router' {
       path: '/audit'
       fullPath: '/audit'
       preLoaderRoute: typeof AuditRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/branch-sales': {
+      id: '/branch-sales'
+      path: '/branch-sales'
+      fullPath: '/branch-sales'
+      preLoaderRoute: typeof BranchSalesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/customers': {
@@ -582,6 +602,7 @@ const rootRouteChildren: RootRouteChildren = {
   AiModulesRoute: AiModulesRoute,
   AssetsRoute: AssetsRoute,
   AuditRoute: AuditRoute,
+  BranchSalesRoute: BranchSalesRoute,
   CustomersRoute: CustomersRoute,
   DiscountsRoute: DiscountsRoute,
   DispatchRoute: DispatchRoute,
