@@ -437,12 +437,12 @@ export function AdminPosShiftsView() {
       }
 
       // 5. Build Audit Log map for shift reconciliation
-      const auditMap = new Map<string, any>();
+      const auditMap = new Map<string, { payload: any; createdAt?: string }>();
       if (auditLogs) {
         for (const log of auditLogs) {
           const shiftNum = log.entity_id;
           if (shiftNum && !auditMap.has(shiftNum)) {
-            auditMap.set(shiftNum, log.payload);
+            auditMap.set(shiftNum, { payload: log.payload, createdAt: log.created_at });
           }
         }
       }
@@ -453,8 +453,9 @@ export function AdminPosShiftsView() {
         for (const s of dbShifts) {
           const shortShiftNum = formatShortShiftId(s.shift_number);
           const branchName = resolveBranchName(s.branch_id, bMap);
-          const auditPayload =
+          const auditEntry =
             auditMap.get(s.shift_number) || (shortShiftNum ? auditMap.get(shortShiftNum) : undefined);
+          const auditPayload = auditEntry?.payload;
 
           const startingAmount = Number(s.opening_cash || 0);
           const cashSales = Number(s.cash_sales || 0);
@@ -474,16 +475,19 @@ export function AdminPosShiftsView() {
 
           if (auditPayload) {
             closingCashierAddAmount = Number(auditPayload.actual_cash ?? auditPayload.actualCash ?? 0);
-            variance = Number(auditPayload.variance ?? 0);
+            // Dynamically compute variance against live system expected cash (startingAmount + cashSales)
+            variance = Math.round((closingCashierAddAmount - closingActualAmount) * 100) / 100;
             notes = auditPayload.notes || undefined;
             varianceStatus =
               variance === 0 ? "balanced" : variance > 0 ? "surplus" : "shortage";
             shiftClosed = true;
+            closedAtTime = closedAtTime || auditPayload.closed_at || auditEntry?.createdAt || s.updated_at;
           } else if (shiftClosed) {
             // Closed in DB without separate audit row
             closingCashierAddAmount = closingActualAmount;
             variance = 0;
             varianceStatus = "balanced";
+            closedAtTime = closedAtTime || s.updated_at;
           }
 
           const rawDate = s.opened_at || s.created_at || new Date().toISOString();
@@ -1933,6 +1937,8 @@ export function AdminPosShiftsView() {
                         <div>
                           {shift.closedAt ? (
                             <span>➔ {formatShiftTime(shift.closedAt, lang)}</span>
+                          ) : shift.status === "closed" ? (
+                            <span className="text-blue-600 font-bold">{lang === "ar" ? "مغلقة" : "Closed"}</span>
                           ) : (
                             <span className="text-emerald-600 font-bold">{lang === "ar" ? "مستمرة" : "Active"}</span>
                           )}
@@ -2104,6 +2110,10 @@ export function AdminPosShiftsView() {
                               <span>
                                 {shift.closedAt ? (
                                   formatShiftTime(shift.closedAt, lang)
+                                ) : shift.status === "closed" ? (
+                                  <span className="text-blue-600 dark:text-blue-400 font-bold">
+                                    {lang === "ar" ? "مغلقة" : "Closed"}
+                                  </span>
                                 ) : (
                                   <span className="text-emerald-600 dark:text-emerald-400 font-bold">
                                     {lang === "ar" ? "مستمرة" : "Active"}
@@ -2538,6 +2548,50 @@ export function AdminPosShiftsView() {
                   ))
                 )}
               </tbody>
+              {branchReport.rows.length > 0 && (() => {
+                const totalShifts = branchReport.rows.reduce((s, r) => s + r.shiftsCount, 0);
+                const totalOrders = branchReport.rows.reduce((s, r) => s + r.ordersCount, 0);
+                const totalCash = branchReport.rows.reduce((s, r) => s + r.cashSales, 0);
+                const totalCardWallet = branchReport.rows.reduce((s, r) => s + r.cardSales + r.walletSales, 0);
+                const totalVariance = branchReport.rows.reduce((s, r) => s + r.variance, 0);
+                return (
+                  <tfoot>
+                    <tr className="border-t-2 border-border bg-muted/50 font-black text-xs">
+                      <td className="py-3 px-3 text-start" colSpan={2}>
+                        {lang === "ar" ? "الإجمالي العام للفروع" : "Total All Branches"}
+                      </td>
+                      <td className="py-3 px-3 text-center font-mono">
+                        {totalShifts} {lang === "ar" ? "وردية" : "shifts"}
+                      </td>
+                      <td className="py-3 px-3 text-center font-mono text-primary">
+                        {totalOrders} {lang === "ar" ? "طلب" : "orders"}
+                      </td>
+                      <td className="py-3 px-3 text-end font-mono text-emerald-700 dark:text-emerald-300">
+                        {money(branchReport.grandBranchRevenue)}
+                      </td>
+                      <td className="py-3 px-3 text-end font-mono">{money(totalCash)}</td>
+                      <td className="py-3 px-3 text-end font-mono text-blue-600">{money(totalCardWallet)}</td>
+                      <td className="py-3 px-3 text-end font-mono text-muted-foreground">
+                        {money(Math.round(branchReport.avgBranchRevenue))}
+                      </td>
+                      <td className="py-3 px-3 text-center">
+                        <span
+                          className={`px-2 py-0.5 rounded-full font-mono text-[11px] font-bold ${
+                            totalVariance === 0
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : totalVariance > 0
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                              : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                          }`}
+                        >
+                          {totalVariance > 0 ? `+${money(totalVariance)}` : totalVariance === 0 ? "0.00" : money(totalVariance)}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-center font-mono">100.0%</td>
+                    </tr>
+                  </tfoot>
+                );
+              })()}
             </table>
           </div>
         </div>
