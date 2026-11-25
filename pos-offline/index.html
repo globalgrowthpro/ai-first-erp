@@ -333,7 +333,7 @@
               <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
               <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
             </span>
-            <span data-i18n="shiftActive">نشطة</span>
+            <span id="header-shift-status" class="font-mono">0 ج.م</span>
           </span>
         </div>
       </button>
@@ -5413,23 +5413,48 @@
         });
         let headers = makeHdrs(tok);
 
-        let [prodRes, catRes, stockRes, whRes] = await Promise.all([
-          fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat&is_raw_material=eq.false&is_active=eq.true&order=name_ar", { headers }).catch(() => null),
+        let [prodRes, catRes, stockRes, whRes, discRes, bomRes, bomLinesRes] = await Promise.all([
+          fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,reorder_level,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat&is_active=eq.true&order=name_ar", { headers }).catch(() => null),
           fetch(SUPABASE_CONFIG.url + "/rest/v1/categories?select=id,code,name_ar,name_en&order=name_ar", { headers }).catch(() => null),
           fetch(SUPABASE_CONFIG.url + "/rest/v1/stock_levels?select=product_id,warehouse_id,quantity", { headers }).catch(() => null),
-          fetch(SUPABASE_CONFIG.url + "/rest/v1/warehouses?select=id,code,name_ar,name_en", { headers }).catch(() => null)
+          fetch(SUPABASE_CONFIG.url + "/rest/v1/warehouses?select=id,code,name_ar,name_en", { headers }).catch(() => null),
+          fetch(SUPABASE_CONFIG.url + "/rest/v1/discounts?select=*&is_active=eq.true", { headers }).catch(() => null),
+          fetch(SUPABASE_CONFIG.url + "/rest/v1/boms?select=id,product_id,is_active&is_active=eq.true", { headers }).catch(() => null),
+          fetch(SUPABASE_CONFIG.url + "/rest/v1/bom_lines?select=bom_id,component_product_id,quantity", { headers }).catch(() => null)
         ]);
 
         if (prodRes && prodRes.status === 401) {
           const refreshed = await getSupabaseAuthToken(true);
           if (refreshed) {
             headers = makeHdrs(refreshed);
-            [prodRes, catRes, stockRes, whRes] = await Promise.all([
-              fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat&is_raw_material=eq.false&is_active=eq.true&order=name_ar", { headers }).catch(() => null),
+            [prodRes, catRes, stockRes, whRes, discRes, bomRes, bomLinesRes] = await Promise.all([
+              fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,reorder_level,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat&is_active=eq.true&order=name_ar", { headers }).catch(() => null),
               fetch(SUPABASE_CONFIG.url + "/rest/v1/categories?select=id,code,name_ar,name_en&order=name_ar", { headers }).catch(() => null),
               fetch(SUPABASE_CONFIG.url + "/rest/v1/stock_levels?select=product_id,warehouse_id,quantity", { headers }).catch(() => null),
-              fetch(SUPABASE_CONFIG.url + "/rest/v1/warehouses?select=id,code,name_ar,name_en", { headers }).catch(() => null)
+              fetch(SUPABASE_CONFIG.url + "/rest/v1/warehouses?select=id,code,name_ar,name_en", { headers }).catch(() => null),
+              fetch(SUPABASE_CONFIG.url + "/rest/v1/discounts?select=*&is_active=eq.true", { headers }).catch(() => null),
+              fetch(SUPABASE_CONFIG.url + "/rest/v1/boms?select=id,product_id,is_active&is_active=eq.true", { headers }).catch(() => null),
+              fetch(SUPABASE_CONFIG.url + "/rest/v1/bom_lines?select=bom_id,component_product_id,quantity", { headers }).catch(() => null)
             ]);
+          }
+        }
+
+        if (discRes && discRes.ok) {
+          const cloudDiscounts = await discRes.json().catch(() => []);
+          if (Array.isArray(cloudDiscounts)) {
+            const mappedDisc = cloudDiscounts.map(d => ({
+              id: d.id,
+              code: d.code,
+              nameAr: d.name_ar || d.name || "",
+              type: d.type || "percentage",
+              value: Number(d.value || 0),
+              maxDiscountAmount: d.max_discount_amount ? Number(d.max_discount_amount) : undefined,
+              scope: d.scope || "all_products",
+              categories: d.category_ids || [],
+              skus: d.product_ids || [],
+              isActive: Boolean(d.is_active)
+            }));
+            try { localStorage.setItem("wazeer_erp_discounts_v1", JSON.stringify(mappedDisc)); } catch (e) {}
           }
         }
 
@@ -5438,6 +5463,8 @@
           const cloudCategories = (catRes && catRes.ok) ? await catRes.json() : [];
           const cloudStock = (stockRes && stockRes.ok) ? await stockRes.json() : [];
           const cloudWarehouses = (whRes && whRes.ok) ? await whRes.json() : [];
+          const cloudBoms = (bomRes && bomRes.ok) ? await bomRes.json() : [];
+          const cloudBomLines = (bomLinesRes && bomLinesRes.ok) ? await bomLinesRes.json() : [];
 
           if (Array.isArray(cloudProducts) && cloudProducts.length > 0) {
             const catDict = {};
@@ -5464,13 +5491,34 @@
               }
             });
 
+            // Build BOM map for ON_DEMAND_ASSEMBLY products
+            const bomByProdId = {};
+            (cloudBoms || []).forEach(b => { bomByProdId[b.product_id] = b.id; });
+            const linesByBomId = {};
+            (cloudBomLines || []).forEach(l => {
+              if (!linesByBomId[l.bom_id]) linesByBomId[l.bom_id] = [];
+              linesByBomId[l.bom_id].push(l);
+            });
+
             const mapped = cloudProducts
-              .filter(p => p.show_on_pos !== false && (!p.branch_id || p.branch_id === branchId))
+              .filter(p => !p.is_raw_material && p.show_on_pos !== false && (!p.branch_id || p.branch_id === branchId))
               .map(p => {
                 const catObj = catDict[p.category_id];
-                const realStock = branchWhIds.size > 0
+                let realStock = branchWhIds.size > 0
                   ? (branchStockByProd[p.id] !== undefined ? branchStockByProd[p.id] : (stockByProd[p.id] || 0))
                   : (stockByProd[p.id] !== undefined ? stockByProd[p.id] : 0);
+
+                const bomId = bomByProdId[p.id];
+                if ((p.product_group === "ON_DEMAND_ASSEMBLY" || bomId) && bomId && linesByBomId[bomId]?.length) {
+                  let minBuildable = Infinity;
+                  for (const line of linesByBomId[bomId]) {
+                    const compStock = stockByProd[line.component_product_id] || 0;
+                    const reqQty = Number(line.quantity) || 1;
+                    minBuildable = Math.min(minBuildable, Math.floor(compStock / reqQty));
+                  }
+                  if (Number.isFinite(minBuildable)) realStock = minBuildable;
+                }
+
                 return {
                   id: p.id,
                   sku: p.sku || p.id,
@@ -5483,6 +5531,7 @@
                   categoryId: p.category_id || "general",
                   price: Number(p.sale_price || 0),
                   costPrice: Number(p.cost_price || 0),
+                  reorderLevel: Number(p.reorder_level || 5),
                   stock: Math.max(0, Math.round(realStock * 100) / 100),
                   vat: Number(p.vat || 0),
                   unit: "علبة",
@@ -5972,6 +6021,11 @@
         barPendingEl.textContent = currentLanguage === "ar"
           ? `${pendingOrdersCount} فاتورة (${Math.round(pendingRev).toLocaleString()} ج.م)`
           : `${pendingOrdersCount} invoice(s) (${Math.round(pendingRev).toLocaleString()} EGP)`;
+      }
+      const shiftStatusEl = document.getElementById("header-shift-status");
+      if (shiftStatusEl && typeof getActiveOfflineShift === "function" && typeof computeOfflineShiftTotals === "function") {
+        const shStats = computeOfflineShiftTotals(getActiveOfflineShift());
+        shiftStatusEl.textContent = `${Math.round(shStats.totalSales).toLocaleString()} ${cur()}`;
       }
     }
 
@@ -6492,12 +6546,12 @@
     ];
 
     function calculateProductDiscount(prod) {
-      let rules = DEFAULT_DISCOUNT_RULES;
+      let rules = [];
       try {
         const stored = localStorage.getItem("wazeer_erp_discounts_v1");
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed) && parsed.length > 0) {
+          if (Array.isArray(parsed)) {
             rules = parsed.map(r => ({
               ...r,
               categories: r.categoryIds || r.categories || [],
@@ -6575,7 +6629,14 @@
         const promo = calculateProductDiscount(prod);
         const displayTitle = currentLanguage === "ar" ? prod.nameAr : (prod.nameEn || prod.nameAr);
         const displayCat = currentLanguage === "ar" ? prod.category : (prod.categoryNameEn || prod.category);
-        const stockLabel = currentLanguage === "ar" ? `رصيد: ${prod.stock}` : `Stock: ${prod.stock}`;
+        const stockLabel = prod.stock <= 0
+          ? (currentLanguage === "ar" ? "نفد من المخزن" : "Out of Stock")
+          : (currentLanguage === "ar" ? `رصيد: ${prod.stock}` : `Stock: ${prod.stock}`);
+        const stockBadgeCls = prod.stock <= 0
+          ? "bg-rose-600 text-white"
+          : (prod.reorderLevel && prod.stock <= prod.reorderLevel)
+          ? "bg-amber-600 text-white"
+          : "bg-emerald-600 text-white";
         const ccy = cur();
 
         return `
@@ -6603,8 +6664,8 @@
                 ` : ''}
               </div>
 
-              <!-- Bottom-Right Badge: Stock (Emerald Pill) -->
-              <span class="absolute bottom-2.5 start-2.5 text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-600 text-white shadow-xs pointer-events-none">
+              <!-- Bottom-Right Badge: Stock (Dynamic Color Pill) -->
+              <span class="absolute bottom-2.5 start-2.5 text-[10px] font-bold px-2 py-0.5 rounded-md ${stockBadgeCls} shadow-xs pointer-events-none">
                 ${stockLabel}
               </span>
 
