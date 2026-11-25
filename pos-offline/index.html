@@ -158,7 +158,7 @@
   <!-- ========================================================================= -->
   <!-- 0. MANDATORY CASHIER LOGIN & PIN AUTHENTICATION GATE                      -->
   <!-- ========================================================================= -->
-  <div id="cashier-login-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+  <div id="cashier-login-modal" class="fixed inset-0 z-[80] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 flex flex-col">
       
       <!-- Modal Top Branding -->
@@ -5592,7 +5592,9 @@
       REGISTERED_ACCOUNTS.find(a => a.username === "cashier_october") ||
       REGISTERED_ACCOUNTS[1] ||
       REGISTERED_ACCOUNTS[0];
-    let isTerminalLocked = false;
+    let isTerminalLocked = (() => {
+      try { return sessionStorage.getItem("wazeer_pos_session_auth") !== "1"; } catch (e) { return true; }
+    })();
     let isOnline = navigator.onLine;
     let currentCategory = "all";
     let searchQuery = "";
@@ -6318,6 +6320,7 @@
       // Authentication SUCCESS
       activeCashier = account;
       isTerminalLocked = false;
+      try { sessionStorage.setItem("wazeer_pos_session_auth", "1"); } catch (e) {}
       hideLoginError();
       document.getElementById("cashier-login-modal").classList.add("hidden");
 
@@ -6344,6 +6347,7 @@
 
     function lockTerminal() {
       isTerminalLocked = true;
+      try { sessionStorage.removeItem("wazeer_pos_session_auth"); } catch (e) {}
       const modal = document.getElementById("cashier-login-modal");
       if (modal) modal.classList.remove("hidden");
       const pInput = document.getElementById("login-password-input");
@@ -6571,7 +6575,7 @@
     }
 
     function addToCart(sku) {
-      if (isTerminalLocked) { if (activeCashier) isTerminalLocked = false; else { lockTerminal(); return; } }
+      if (isTerminalLocked) { lockTerminal(); return; }
       const prod = PRODUCTS.find(p => p.sku === sku);
       if (!prod) return;
 
@@ -6852,13 +6856,9 @@
 
     // Checkout & Receipt Modal
     function checkoutOrder() {
-      // Auto-unlock if activeCashier is set
       if (isTerminalLocked) {
-        if (!activeCashier) {
-          lockTerminal();
-          return;
-        }
-        isTerminalLocked = false;
+        lockTerminal();
+        return;
       }
 
       if (!cart || cart.length === 0) {
@@ -7729,6 +7729,11 @@
       updatePendingSyncBadges();
       populateSyncTable();
       startRealNetworkProbing();
+      if (isTerminalLocked) {
+        lockTerminal();
+      } else {
+        document.getElementById("cashier-login-modal")?.classList.add("hidden");
+      }
     });
 
 
