@@ -409,7 +409,7 @@ function Accounting() {
           <div className="flex items-center gap-2">
             <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 text-xs font-bold shadow-2xs">
               <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>{pick("بيانات حية مباشرة (Supabase)", "Live Supabase Data")}</span>
+              <span>{pick("بيانات مباشرة", "Live Supabase Data")}</span>
             </div>
 
             <button

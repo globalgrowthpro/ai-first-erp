@@ -31,11 +31,25 @@ powershell -NoProfile -Command "try { if ((Invoke-WebRequest -Uri 'http://127.0.
 IF %ERRORLEVEL% NEQ 0 (
     ECHO [STATUS] Starting local offline web server on port 8099...
     START /MIN "WazeerPOSServer" powershell -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%\server.ps1" -Port 8099 -RootDirectory "%SCRIPT_DIR%"
-    powershell -NoProfile -Command "Start-Sleep -Milliseconds 600" >nul 2>&1
+    powershell -NoProfile -Command "$ok=$false; for($i=0;$i -lt 30;$i++){ Start-Sleep -Milliseconds 250; try{ if((Invoke-WebRequest -Uri 'http://127.0.0.1:8099/index.html' -UseBasicParsing -TimeoutSec 1).StatusCode -eq 200){ $ok=$true; break } }catch{} }; if(-not $ok){ exit 1 }" >nul 2>&1
 )
 
-ECHO [STATUS] Connected to Local POS Web Server: http://localhost:8099
-SET "TARGET_URL=http://localhost:8099/index.html"
+powershell -NoProfile -Command "try { if ((Invoke-WebRequest -Uri 'http://localhost:8099/index.html' -UseBasicParsing -TimeoutSec 1).StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
+IF %ERRORLEVEL% EQU 0 (
+    ECHO [STATUS] Connected to Local POS Web Server: http://localhost:8099
+    SET "TARGET_URL=http://localhost:8099/index.html"
+    GOTO LAUNCH_BROWSER
+)
+
+powershell -NoProfile -Command "try { if ((Invoke-WebRequest -Uri 'http://127.0.0.1:8099/index.html' -UseBasicParsing -TimeoutSec 1).StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
+IF %ERRORLEVEL% EQU 0 (
+    ECHO [STATUS] Connected to Local POS Web Server: http://127.0.0.1:8099
+    SET "TARGET_URL=http://127.0.0.1:8099/index.html"
+    GOTO LAUNCH_BROWSER
+)
+
+ECHO [WARNING] Local HTTP server could not bind port 8099. Opening local file directly...
+SET "TARGET_URL=%SCRIPT_DIR%\index.html"
 
 :LAUNCH_BROWSER
 REM Locate Chrome or Edge
