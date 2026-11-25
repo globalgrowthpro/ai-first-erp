@@ -745,10 +745,10 @@
           <div class="flex justify-center mb-1">
             <img src="wazeer-logo.png" alt="وزير الحلو" class="h-10 w-auto object-contain" onerror="this.onerror=null; this.src='logo.png';" />
           </div>
-          <h2 class="font-bold text-sm">سلسلة حلويات وزير الحلو</h2>
-          <p class="text-[10px] text-slate-500">شركة وزير الحلو للحلويات والمواد الغذائية ش.م.م</p>
-          <p class="text-[10px] font-bold text-slate-700" id="rcpt-branch-name">فرع الكوربة — مصر الجديدة</p>
-          <p class="text-[9px] text-slate-500 font-mono">س.ت: 489201 • ب.ض: 512-884-910</p>
+          <h2 id="rcpt-brand-title" class="font-bold text-sm" data-i18n="rcptBrandTitle">سلسلة حلويات وزير الحلو</h2>
+          <p id="rcpt-company-sub" class="text-[10px] text-slate-700" data-i18n="rcptCompanySub">شركة وزير الحلو للحلويات والمواد الغذائية ش.م.م</p>
+          <p class="text-[10px] font-bold text-slate-900" id="rcpt-branch-name">فرع الكوربة — مصر الجديدة</p>
+          <p id="rcpt-tax-reg" class="text-[9px] text-slate-700 font-mono" data-i18n="rcptTaxReg">ب.ض: 492-810-332 • س.ت: 89412</p>
           <div id="receipt-network-tag" class="inline-block px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[9px] font-bold border border-emerald-300">
             🟢 فاتورة متزامنة سحابياً (ONLINE)
           </div>
@@ -7682,9 +7682,50 @@
       showShiftModal();
     }
 
+    async function syncCompanySettingsFromCloud() {
+      const applySettings = (cs) => {
+        if (!cs) return;
+        if (cs.name_ar) I18N_DICT.ar.rcptBrandTitle = cs.name_ar;
+        if (cs.name_en) I18N_DICT.en.rcptBrandTitle = cs.name_en;
+        if (cs.name_en) I18N_DICT.ar.rcptCompanySub = cs.name_en;
+        if (cs.tax_number || cs.commercial_register) {
+          const tn = cs.tax_number || "492-810-332";
+          const cr = cs.commercial_register || "89412";
+          I18N_DICT.ar.rcptTaxReg = `ب.ض: ${tn} • س.ت: ${cr}`;
+          I18N_DICT.en.rcptTaxReg = `Tax ID: ${tn} • C.R: ${cr}`;
+        }
+        const bt = document.getElementById("rcpt-brand-title");
+        const csEl = document.getElementById("rcpt-company-sub");
+        const trEl = document.getElementById("rcpt-tax-reg");
+        if (bt) bt.textContent = tr("rcptBrandTitle");
+        if (csEl) csEl.textContent = tr("rcptCompanySub");
+        if (trEl) trEl.textContent = tr("rcptTaxReg");
+      };
+
+      try {
+        const cached = localStorage.getItem("wazeer_pos_company_settings");
+        if (cached) applySettings(JSON.parse(cached));
+      } catch (e) {}
+
+      if (!navigator.onLine) return;
+      try {
+        const res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/company_settings?limit=1`, {
+          headers: { "apikey": SUPABASE_CONFIG.anonKey, "Authorization": `Bearer ${SUPABASE_CONFIG.anonKey}` }
+        });
+        if (res.ok) {
+          const rows = await res.json();
+          if (Array.isArray(rows) && rows[0]) {
+            try { localStorage.setItem("wazeer_pos_company_settings", JSON.stringify(rows[0])); } catch (e) {}
+            applySettings(rows[0]);
+          }
+        }
+      } catch (e) {}
+    }
+
     // Initialize UI on load
     document.addEventListener("DOMContentLoaded", () => {
       initTheme();
+      syncCompanySettingsFromCloud();
       loadPersistedOrders();
       updatePosBranchUI(currentBranchName);
       updatePosCashierUI(activeCashier);
