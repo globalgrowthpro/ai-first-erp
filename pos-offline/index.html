@@ -937,6 +937,24 @@
   <!-- ========================================================================= -->
   <!-- 5. OUTBOX SYNC QUEUE MODAL                                                -->
   <!-- ========================================================================= -->
+  <!-- ========================================================================= -->
+  <!-- 4c. SHIFT OPENING & CLOSING MODAL (CASH DRAWER RECONCILIATION)            -->
+  <!-- ========================================================================= -->
+  <div id="shift-modal" onclick="if(event.target===this) closeShiftModal()" class="hidden fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="bg-[#D10056] text-white p-4 flex items-center justify-between shrink-0">
+        <div>
+          <h3 id="shift-modal-title" class="font-bold text-sm leading-tight">تقرير الوردية والصندوق النقدي</h3>
+          <p id="shift-modal-sub" class="text-[11px] text-white/85">📍 فرع الكوربة</p>
+        </div>
+        <button type="button" onclick="closeShiftModal()" class="size-7 rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center cursor-pointer font-bold">✕</button>
+      </div>
+      <div id="shift-modal-body" class="p-4 overflow-y-auto space-y-3 text-xs">
+        <!-- Populated dynamically by showShiftModal() -->
+      </div>
+    </div>
+  </div>
+
   <div id="sync-queue-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 flex flex-col max-h-[85vh]">
       <div class="bg-slate-900 text-white p-4 flex items-center justify-between">
@@ -6023,7 +6041,11 @@
                   })
                 });
               } else {
-                const shiftNum = `SHF-${branchId.toUpperCase()}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Math.floor(100 + Math.random() * 899)}`;
+                const localShift = typeof getActiveOfflineShift === "function" ? getActiveOfflineShift() : null;
+                const shiftNum = (localShift && localShift.branchId === branchId && localShift.shiftNumber)
+                  ? localShift.shiftNumber
+                  : `SHF-${branchId.toUpperCase()}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Math.floor(100 + Math.random() * 899)}`;
+                const openCash = (localShift && localShift.branchId === branchId) ? (Number(localShift.openingCash) || 0) : 0;
                 await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_shifts`, {
                   method: "POST",
                   headers,
@@ -6033,7 +6055,7 @@
                     cashier_id: cashierId,
                     cashier_name: cashierName,
                     status: "open",
-                    opening_cash: 0,
+                    opening_cash: openCash,
                     total_sales: orderTotal,
                     cash_sales: cashInc,
                     card_sales: cardInc,
@@ -7362,8 +7384,302 @@
       alert("لا توجد فواتير معلقة أخرى في الوقت الحالي.");
     }
 
+    const OFFLINE_SHIFT_KEY = "wazeer_pos_active_shift";
+
+    function getActiveOfflineShift() {
+      const branchId = resolveBranchId();
+      const cashierId = (activeCashier && (activeCashier.username || activeCashier.code)) || "cashier";
+      const cashierName = activeCashier ? `${activeCashier.name} (${activeCashier.code})` : "كاشير";
+      try {
+        const raw = localStorage.getItem(OFFLINE_SHIFT_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.shiftNumber && parsed.branchId === branchId) {
+            return parsed;
+          }
+        }
+      } catch (e) {}
+      const def = {
+        shiftNumber: `SHF-${branchId.slice(0, 4).toUpperCase()}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${activeCashier?.code || "101"}`,
+        branchId,
+        cashierId,
+        cashierName,
+        openedAt: new Date().toISOString(),
+        openingCash: 0,
+        status: "open",
+        closedAt: null,
+        actualCash: null,
+        variance: null,
+        notes: ""
+      };
+      saveActiveOfflineShift(def);
+      return def;
+    }
+
+    function saveActiveOfflineShift(shiftObj) {
+      try { localStorage.setItem(OFFLINE_SHIFT_KEY, JSON.stringify(shiftObj)); } catch (e) {}
+    }
+
+    function computeOfflineShiftTotals(shiftObj) {
+      const branchId = shiftObj.branchId || resolveBranchId();
+      const openedMs = shiftObj.openedAt ? new Date(shiftObj.openedAt).getTime() : 0;
+      const shiftOrders = (MY_ORDERS || []).filter((o) => {
+        if (o.branchId && o.branchId !== branchId) return false;
+        if (!openedMs || !o.createdAt) return true;
+        return new Date(o.createdAt).getTime() >= openedMs - 60000;
+      });
+      let totalSales = 0, cashSales = 0, cardSales = 0, walletSales = 0;
+      for (const o of shiftOrders) {
+        const t = Number(o.total) || 0;
+        totalSales += t;
+        if (o.payMethod === "cash") cashSales += t;
+        else if (o.payMethod === "card") cardSales += t;
+        else walletSales += t;
+      }
+      return { ordersCount: shiftOrders.length, totalSales, cashSales, cardSales, walletSales };
+    }
+
+    function closeShiftModal() {
+      const m = document.getElementById("shift-modal");
+      if (m) {
+        m.classList.add("hidden");
+        m.style.display = "none";
+      }
+    }
+
     function showShiftModal() {
-      alert(`تقرير وردية الكاشير: ${activeCashier.name}\nالفرع: ${currentBranchName}\nإجمالي مبيعات الوردية: 4,890.00 ج.م\nعدد الفواتير: ${pendingOrdersCount} فاتورة\nحالة الصندوق: متطابق ومغلق`);
+      const modal = document.getElementById("shift-modal");
+      const body = document.getElementById("shift-modal-body");
+      const titleEl = document.getElementById("shift-modal-title");
+      const subEl = document.getElementById("shift-modal-sub");
+      if (!modal || !body) return;
+
+      const isAr = currentLanguage === "ar";
+      const ccy = cur();
+      const shift = getActiveOfflineShift();
+      const stats = computeOfflineShiftTotals(shift);
+      const openingCash = Number(shift.openingCash) || 0;
+      const expectedCash = openingCash + stats.cashSales;
+
+      if (titleEl) titleEl.textContent = isAr ? "تقرير الوردية والصندوق النقدي" : "Shift & Cash Drawer";
+      if (subEl) subEl.textContent = `${shift.cashierName} • 📍 ${currentBranchName}`;
+
+      if (shift.status === "closed") {
+        const actual = Number(shift.actualCash) || 0;
+        const variance = Math.round((actual - expectedCash) * 100) / 100;
+        body.innerHTML = `
+          <div class="p-3 rounded-2xl bg-blue-50 border border-blue-200 text-blue-900 font-bold flex items-center justify-between">
+            <span>${isAr ? "حالة الوردية: مغلقة ومطابقة" : "Shift Status: Closed & Audited"}</span>
+            <span class="font-mono">${shift.shiftNumber}</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><span class="text-slate-500 block text-[10px]">${isAr ? "الافتتاحي:" : "Opening Cash:"}</span><strong class="font-mono">${openingCash.toFixed(2)} ${ccy}</strong></div>
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><span class="text-slate-500 block text-[10px]">${isAr ? "مبيعات الكاش:" : "Cash Sales:"}</span><strong class="font-mono text-emerald-700">${stats.cashSales.toFixed(2)} ${ccy}</strong></div>
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><span class="text-slate-500 block text-[10px]">${isAr ? "المتوقع بالدرج:" : "Expected Cash:"}</span><strong class="font-mono">${expectedCash.toFixed(2)} ${ccy}</strong></div>
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><span class="text-slate-500 block text-[10px]">${isAr ? "الفعلي المحصى:" : "Counted Cash:"}</span><strong class="font-mono">${actual.toFixed(2)} ${ccy}</strong></div>
+          </div>
+          <div class="p-3 rounded-xl border ${variance === 0 ? "bg-emerald-50 border-emerald-200 text-emerald-800" : variance > 0 ? "bg-amber-50 border-amber-200 text-amber-800" : "bg-rose-50 border-rose-200 text-rose-800"} font-black flex justify-between">
+            <span>${isAr ? "الفارق (Ups/Down):" : "Variance:"}</span>
+            <span class="font-mono">${variance > 0 ? "+" : ""}${variance.toFixed(2)} ${ccy}</span>
+          </div>
+          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+            <label class="block font-bold">${isAr ? "العهدة الافتتاحية للوردية الجديدة:" : "Opening Cash for New Shift:"}</label>
+            <div class="flex gap-2">
+              <input type="number" min="0" step="any" id="shift-new-opening-input" value="0" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 font-mono font-bold bg-white" />
+              <button type="button" onclick="openNewOfflineShift()" class="px-4 py-2 rounded-xl bg-[#D10056] text-white font-black cursor-pointer">${isAr ? "فتح وردية جديدة" : "Open New Shift"}</button>
+            </div>
+          </div>
+        `;
+      } else {
+        body.innerHTML = `
+          <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold flex items-center justify-between">
+            <span>${isAr ? "🟢 وردية نشطة" : "🟢 Active Shift"}</span>
+            <span class="font-mono">${shift.shiftNumber}</span>
+          </div>
+          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+            <div>
+              <span class="text-[10px] text-slate-500 block">${isAr ? "العهدة الافتتاحية (Opening Cash):" : "Opening Cash Float:"}</span>
+              <strong class="font-mono text-sm">${openingCash.toFixed(2)} ${ccy}</strong>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <input type="number" min="0" step="any" id="shift-opening-input" value="${openingCash}" class="w-24 px-2 py-1 rounded-lg border border-slate-300 font-mono font-bold text-center bg-white" />
+              <button type="button" onclick="saveOfflineOpeningCash()" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">${isAr ? "اعتماد" : "Save"}</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="p-2 rounded-xl bg-slate-50 border border-slate-200"><span class="text-[10px] text-slate-500 block">${isAr ? "الطلبات" : "Orders"}</span><strong class="font-mono">${stats.ordersCount}</strong></div>
+            <div class="p-2 rounded-xl bg-slate-50 border border-slate-200"><span class="text-[10px] text-slate-500 block">${isAr ? "مبيعات الكاش" : "Cash Sales"}</span><strong class="font-mono text-emerald-700">${stats.cashSales.toFixed(2)}</strong></div>
+            <div class="p-2 rounded-xl bg-slate-50 border border-slate-200"><span class="text-[10px] text-slate-500 block">${isAr ? "الإجمالي" : "Total"}</span><strong class="font-mono">${stats.totalSales.toFixed(2)}</strong></div>
+          </div>
+          <div class="p-3 rounded-2xl border-2 border-[#D10056]/25 space-y-2">
+            <label class="block font-black">${isAr ? "النقدية الفعلية بالدرج لإغلاق الوردية *" : "Counted Cash on Hand to Close Shift *"}</label>
+            <input type="number" min="0" step="any" id="shift-counted-cash-input" oninput="previewOfflineShiftVariance(${expectedCash})" placeholder="0.00" class="w-full px-3 py-2 text-lg font-mono font-black rounded-xl border border-slate-300 bg-white" />
+            <div id="shift-variance-preview" class="text-[11px] font-bold text-slate-500">${isAr ? "المتوقع سيستمياً:" : "Expected in drawer:"} ${expectedCash.toFixed(2)} ${ccy}</div>
+            <input type="text" id="shift-close-notes-input" placeholder="${isAr ? "ملاحظات الإغلاق (اختياري)..." : "Closing notes (optional)..."}" class="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50" />
+            <div class="flex gap-2 pt-1">
+              <button type="button" onclick="closeOfflineShift()" class="flex-1 py-2.5 rounded-xl bg-[#D10056] hover:opacity-95 text-white font-black cursor-pointer">${isAr ? "تأكيد جرد الصندوق وتقفيل الوردية" : "Confirm Count & Close Shift"}</button>
+              <button type="button" onclick="closeShiftModal()" class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white font-bold cursor-pointer">${isAr ? "إغلاق" : "Cancel"}</button>
+            </div>
+          </div>
+        `;
+      }
+
+      modal.style.display = "";
+      modal.classList.remove("hidden");
+    }
+
+    function previewOfflineShiftVariance(expectedCash) {
+      const el = document.getElementById("shift-variance-preview");
+      const valStr = document.getElementById("shift-counted-cash-input")?.value || "";
+      if (!el) return;
+      const isAr = currentLanguage === "ar";
+      const ccy = cur();
+      if (!valStr.trim()) {
+        el.textContent = `${isAr ? "المتوقع سيستمياً:" : "Expected in drawer:"} ${Number(expectedCash).toFixed(2)} ${ccy}`;
+        return;
+      }
+      const diff = Math.round((Number(valStr) - Number(expectedCash)) * 100) / 100;
+      el.textContent = diff === 0
+        ? (isAr ? "✅ الصندوق متطابق (0.00)" : "✅ Drawer Balanced (0.00)")
+        : diff > 0
+        ? `${isAr ? "📈 زيادة بالدرج:" : "📈 Surplus:"} +${diff.toFixed(2)} ${ccy}`
+        : `${isAr ? "⚠️ عجز بالدرج:" : "⚠️ Shortage:"} ${diff.toFixed(2)} ${ccy}`;
+    }
+
+    async function saveOfflineOpeningCash() {
+      const val = Number(document.getElementById("shift-opening-input")?.value);
+      if (isNaN(val) || val < 0) {
+        showToast(currentLanguage === "ar" ? "يرجى إدخال مبلغ صحيح (0 أو أكثر)" : "Enter a valid amount", "error");
+        return;
+      }
+      const shift = getActiveOfflineShift();
+      shift.openingCash = val;
+      saveActiveOfflineShift(shift);
+      if (isOnline) {
+        try {
+          const tok = await getSupabaseAuthToken(false);
+          if (tok) {
+            const hdrs = { "apikey": SUPABASE_CONFIG.anonKey, "Authorization": `Bearer ${tok}`, "Content-Type": "application/json" };
+            const q = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_shifts?branch_id=eq.${encodeURIComponent(shift.branchId)}&cashier_id=eq.${encodeURIComponent(shift.cashierId)}&status=eq.open&select=id&limit=1`, { headers: hdrs });
+            const rows = q.ok ? await q.json() : [];
+            if (Array.isArray(rows) && rows[0]?.id) {
+              await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_shifts?id=eq.${rows[0].id}`, { method: "PATCH", headers: hdrs, body: JSON.stringify({ opening_cash: val, updated_at: new Date().toISOString() }) });
+            } else {
+              await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_shifts`, { method: "POST", headers: hdrs, body: JSON.stringify({ shift_number: shift.shiftNumber, branch_id: shift.branchId, cashier_id: shift.cashierId, cashier_name: shift.cashierName, opened_at: shift.openedAt, opening_cash: val, status: "open", total_sales: 0, cash_sales: 0, card_sales: 0, wallet_sales: 0, orders_count: 0 }) });
+            }
+          }
+        } catch (e) {}
+      }
+      showToast(currentLanguage === "ar" ? "تم اعتماد الرصيد الافتتاحي للوردية" : "Opening cash saved", "success");
+      showShiftModal();
+    }
+
+    async function openNewOfflineShift() {
+      const val = Math.max(0, Number(document.getElementById("shift-new-opening-input")?.value) || 0);
+      const branchId = resolveBranchId();
+      const cashierId = (activeCashier && (activeCashier.username || activeCashier.code)) || "cashier";
+      const cashierName = activeCashier ? `${activeCashier.name} (${activeCashier.code})` : "كاشير";
+      const shiftNum = `SHF-${branchId.slice(0, 4).toUpperCase()}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Math.floor(100 + Math.random() * 899)}`;
+      const newShift = {
+        shiftNumber: shiftNum,
+        branchId,
+        cashierId,
+        cashierName,
+        openedAt: new Date().toISOString(),
+        openingCash: val,
+        status: "open",
+        closedAt: null,
+        actualCash: null,
+        variance: null,
+        notes: ""
+      };
+      saveActiveOfflineShift(newShift);
+      if (isOnline) {
+        try {
+          const tok = await getSupabaseAuthToken(false);
+          if (tok) {
+            await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_shifts`, {
+              method: "POST",
+              headers: { "apikey": SUPABASE_CONFIG.anonKey, "Authorization": `Bearer ${tok}`, "Content-Type": "application/json" },
+              body: JSON.stringify({ shift_number: shiftNum, branch_id: branchId, cashier_id: cashierId, cashier_name: cashierName, opened_at: newShift.openedAt, opening_cash: val, status: "open", total_sales: 0, cash_sales: 0, card_sales: 0, wallet_sales: 0, orders_count: 0 })
+            });
+          }
+        } catch (e) {}
+      }
+      showToast(currentLanguage === "ar" ? "تم فتح وردية جديدة بنجاح" : "New shift opened", "success");
+      showShiftModal();
+    }
+
+    async function closeOfflineShift() {
+      const raw = document.getElementById("shift-counted-cash-input")?.value || "";
+      if (!raw.trim() || isNaN(Number(raw)) || Number(raw) < 0) {
+        showToast(currentLanguage === "ar" ? "يرجى إدخال النقدية الفعلية بالدرج" : "Please enter counted cash", "error");
+        return;
+      }
+      const actualCash = Number(raw);
+      const notes = document.getElementById("shift-close-notes-input")?.value || "";
+      const shift = getActiveOfflineShift();
+      const stats = computeOfflineShiftTotals(shift);
+      const expectedCash = (Number(shift.openingCash) || 0) + stats.cashSales;
+      const variance = Math.round((actualCash - expectedCash) * 100) / 100;
+      const vStatus = variance === 0 ? "balanced" : variance > 0 ? "surplus" : "shortage";
+      const closedAt = new Date().toISOString();
+
+      shift.status = "closed";
+      shift.closedAt = closedAt;
+      shift.actualCash = actualCash;
+      shift.variance = variance;
+      shift.notes = notes;
+      saveActiveOfflineShift(shift);
+
+      if (isOnline) {
+        try {
+          const tok = await getSupabaseAuthToken(false);
+          if (tok) {
+            const hdrs = { "apikey": SUPABASE_CONFIG.anonKey, "Authorization": `Bearer ${tok}`, "Content-Type": "application/json" };
+            await fetch(`${SUPABASE_CONFIG.url}/rest/v1/audit_log`, {
+              method: "POST",
+              headers: hdrs,
+              body: JSON.stringify({
+                action: vStatus === "shortage" ? "SHIFT_CLOSE_SHORTAGE" : vStatus === "surplus" ? "SHIFT_CLOSE_SURPLUS" : "SHIFT_CLOSE_BALANCED",
+                actor_name: shift.cashierName,
+                entity: "pos_shifts",
+                entity_id: shift.shiftNumber,
+                source: "human",
+                payload: {
+                  cashier_id: shift.cashierId,
+                  cashier_name: shift.cashierName,
+                  branch_id: shift.branchId,
+                  opening_cash: shift.openingCash,
+                  cash_sales: stats.cashSales,
+                  card_sales: stats.cardSales,
+                  wallet_sales: stats.walletSales,
+                  total_sales: stats.totalSales,
+                  orders_count: stats.ordersCount,
+                  expected_cash: expectedCash,
+                  actual_cash: actualCash,
+                  variance: variance,
+                  status: vStatus,
+                  notes: notes,
+                  closed_at: closedAt
+                }
+              })
+            });
+            const q = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_shifts?branch_id=eq.${encodeURIComponent(shift.branchId)}&cashier_id=eq.${encodeURIComponent(shift.cashierId)}&status=eq.open&select=id&limit=1`, { headers: hdrs });
+            const rows = q.ok ? await q.json() : [];
+            if (Array.isArray(rows) && rows[0]?.id) {
+              await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_shifts?id=eq.${rows[0].id}`, { method: "PATCH", headers: hdrs, body: JSON.stringify({ status: "closed", closed_at: closedAt, opening_cash: shift.openingCash, updated_at: closedAt }) });
+            } else {
+              await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_shifts`, { method: "POST", headers: hdrs, body: JSON.stringify({ shift_number: shift.shiftNumber, branch_id: shift.branchId, cashier_id: shift.cashierId, cashier_name: shift.cashierName, opened_at: shift.openedAt, closed_at: closedAt, opening_cash: shift.openingCash, total_sales: stats.totalSales, cash_sales: stats.cashSales, card_sales: stats.cardSales, wallet_sales: stats.walletSales, orders_count: stats.ordersCount, status: "closed" }) });
+            }
+          }
+        } catch (e) {
+          console.warn("Shift close sync notice:", e);
+        }
+      }
+
+      showToast(currentLanguage === "ar" ? "تم إغلاق الوردية واعتماد جرد الصندوق بنجاح" : "Shift closed & audited", "success");
+      showShiftModal();
     }
 
     // Initialize UI on load
