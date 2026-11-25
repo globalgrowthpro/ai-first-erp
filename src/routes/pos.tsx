@@ -1257,7 +1257,54 @@ export function PosPage() {
     }
   };
 
-  const handleStartNewShift = () => {
+  const handleUpdateOpeningCash = async () => {
+    const val = Number(openingCashInput);
+    if (isNaN(val) || val < 0) {
+      toast.error(lang === "ar" ? "يرجى إدخال مبلغ افتتاحي صحيح (0 أو أكثر)" : "Please enter a valid opening cash amount (0 or more)");
+      return;
+    }
+    const updatedShift: CashierShiftData = { ...activeShift, openingCash: val };
+    setUserShifts((prev) => ({ ...prev, [activeCashier.id]: updatedShift }));
+    try {
+      const { data: existing } = await supabase
+        .from("pos_shifts")
+        .select("id")
+        .eq("branch_id", selectedBranch.id)
+        .eq("cashier_id", activeCashier.id)
+        .eq("status", "open")
+        .maybeSingle();
+      if (existing) {
+        await supabase
+          .from("pos_shifts")
+          .update({ opening_cash: val, updated_at: new Date().toISOString() })
+          .eq("id", existing.id);
+      } else {
+        await supabase.from("pos_shifts").insert({
+          shift_number: updatedShift.shiftNumber,
+          branch_id: selectedBranch.id,
+          cashier_id: activeCashier.id,
+          cashier_name: activeCashierDisplayName,
+          status: "open",
+          opening_cash: val,
+          total_sales: updatedShift.totalSales,
+          cash_sales: updatedShift.cashSales,
+          card_sales: updatedShift.cardSales,
+          wallet_sales: updatedShift.walletSales,
+          orders_count: updatedShift.ordersCount,
+        });
+      }
+      toast.success(
+        lang === "ar"
+          ? `تم اعتماد الرصيد الافتتاحي للدرج (${money(val)}) بنجاح`
+          : `Opening cash float (${money(val)}) saved`
+      );
+    } catch (err) {
+      console.error("Failed to save opening cash:", err);
+    }
+  };
+
+  const handleStartNewShift = async () => {
+    const openingVal = Math.max(0, Number(openingCashInput) || 0);
     const branchPrefix = selectedBranch.id.includes("-")
       ? selectedBranch.id.split("-")[0]?.slice(0, 4).toUpperCase()
       : selectedBranch.id.slice(0, 4).toUpperCase();
@@ -1271,7 +1318,7 @@ export function PosPage() {
     const resetShift: CashierShiftData = {
       shiftNumber: newShiftNumber,
       openedAt: newOpenedAt,
-      openingCash: 1000,
+      openingCash: openingVal,
       totalSales: 0,
       cashSales: 0,
       cardSales: 0,
@@ -1280,6 +1327,24 @@ export function PosPage() {
     };
 
     setUserShifts((prev) => ({ ...prev, [activeCashier.id]: resetShift }));
+
+    try {
+      await supabase.from("pos_shifts").insert({
+        shift_number: newShiftNumber,
+        branch_id: selectedBranch.id,
+        cashier_id: activeCashier.id,
+        cashier_name: activeCashierDisplayName,
+        status: "open",
+        opening_cash: openingVal,
+        total_sales: 0,
+        cash_sales: 0,
+        card_sales: 0,
+        wallet_sales: 0,
+        orders_count: 0,
+      });
+    } catch (err) {
+      console.error("Failed to insert new open shift:", err);
+    }
 
     setReconciledShifts((prev) => {
       const next = { ...prev };
@@ -1291,8 +1356,8 @@ export function PosPage() {
     setCountedCashNotes("");
     toast.success(
       lang === "ar"
-        ? `تم فتح وردية جديدة بنجاح (رقم: ${newShiftNumber}) بعهدة افتتاحية 1,000 ج.م`
-        : `New shift opened successfully with 1,000 EGP float`
+        ? `تم فتح وردية جديدة بنجاح (رقم: ${newShiftNumber}) بعهدة افتتاحية ${money(openingVal)}`
+        : `New shift opened successfully with ${money(openingVal)} float`
     );
   };
 
@@ -1545,6 +1610,7 @@ export function PosPage() {
 
   // Shift & Cash Drawer Modal
   const [showShiftModal, setShowShiftModal] = useState(false);
+  const [openingCashInput, setOpeningCashInput] = useState<string>("0");
 
   // Filtered Products
   const filteredProducts = useMemo(() => {
@@ -4277,6 +4343,36 @@ export function PosPage() {
                 {/* ========================================================================= */}
                 {!currentReconciliation?.isClosed ? (
                   <div className="space-y-4">
+                    {/* Opening Cash Float Editor */}
+                    <div className="p-3 rounded-2xl bg-muted/30 border border-border/70 flex items-center justify-between gap-2">
+                      <div className="flex-1 min-w-0">
+                        <span className="text-[10px] font-bold text-muted-foreground block">
+                          {lang === "ar" ? "عهدة بداية الوردية (الافتتاحي):" : "Opening Cash Float:"}
+                        </span>
+                        <span className="text-xs font-mono font-black text-foreground">
+                          {money(activeShift.openingCash)}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={openingCashInput}
+                          onChange={(e) => setOpeningCashInput(e.target.value)}
+                          placeholder={String(activeShift.openingCash)}
+                          className="w-24 px-2 py-1 text-xs font-mono font-bold rounded-lg border border-border bg-card text-foreground text-center"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleUpdateOpeningCash}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          {lang === "ar" ? "اعتماد" : "Save"}
+                        </button>
+                      </div>
+                    </div>
+
                     {/* Input: Write down Cash on Hand */}
                     <div className="p-4 rounded-2xl bg-card border-2 border-primary/20 shadow-xs space-y-3">
                       <div>
@@ -4511,8 +4607,27 @@ export function PosPage() {
                       </span>
                     </div>
 
+                    {/* Opening Float Input for New Shift */}
+                    <div className="p-3 rounded-2xl bg-muted/30 border border-border/70 flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-foreground">
+                        {lang === "ar" ? "العهدة الافتتاحية للوردية الجديدة:" : "New Shift Opening Cash:"}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={openingCashInput}
+                          onChange={(e) => setOpeningCashInput(e.target.value)}
+                          placeholder="0.00"
+                          className="w-28 px-2.5 py-1.5 text-xs font-mono font-bold rounded-xl border border-border bg-card text-foreground text-center"
+                        />
+                        <span className="text-[11px] font-mono text-muted-foreground">{currencySymbol}</span>
+                      </div>
+                    </div>
+
                     {/* Post-closing actions */}
-                    <div className="flex gap-2 pt-2">
+                    <div className="flex gap-2 pt-1">
                       <button
                         type="button"
                         onClick={() => {
