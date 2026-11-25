@@ -2226,17 +2226,17 @@ export function AdminPosShiftsView() {
                         </td>
 
                         {/* 3. Total Entry */}
-                        <td className="py-3 px-3 text-center">
-                          <span className="font-mono font-black text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+                        <td className="py-3 px-3 text-center whitespace-nowrap">
+                          <span className="inline-flex items-center justify-center whitespace-nowrap font-mono font-black text-xs px-2.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
                             {shift.totalEntries} {lang === "ar" ? "طلب" : "orders"}
                           </span>
-                          <span className="text-[10px] text-muted-foreground font-mono block mt-0.5">
+                          <span className="text-[10px] text-muted-foreground font-mono block mt-0.5 whitespace-nowrap">
                             {money(shift.totalSales)}
                           </span>
                         </td>
 
                         {/* 4. Starting Amount */}
-                        <td className="py-3 px-3 text-end font-mono font-bold text-foreground">
+                        <td className="py-3 px-3 text-end font-mono font-bold text-foreground whitespace-nowrap">
                           {money(shift.startingAmount)}
                         </td>
 
