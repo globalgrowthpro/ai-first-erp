@@ -5363,10 +5363,17 @@
       showToast(currentLanguage === "ar" ? "تم التحويل للغة العربية" : "Switched to English interface", "info");
     }
 
+    let CLOUD_CATEGORIES = [];
+
     // Dynamic Live Cloud Catalog Synchronization (authenticated + real stock_levels)
     async function syncLiveCatalogFromCloud() {
       const loadFromCache = () => {
         try {
+          const cachedCats = localStorage.getItem("wazeer_pos_cached_categories");
+          if (cachedCats) {
+            const parsedCats = JSON.parse(cachedCats);
+            if (Array.isArray(parsedCats) && parsedCats.length > 0) CLOUD_CATEGORIES = parsedCats;
+          }
           const cached = localStorage.getItem("wazeer_pos_cached_products");
           if (cached) {
             const parsed = JSON.parse(cached);
@@ -5394,23 +5401,37 @@
       const startTime = performance.now();
 
       try {
-        const tok = await getSupabaseAuthToken(false);
+        let tok = await getSupabaseAuthToken(false);
         if (!tok) {
           loadFromCache();
           return false;
         }
-        const headers = {
+        const makeHdrs = (t) => ({
           "apikey": SUPABASE_CONFIG.anonKey,
-          "Authorization": `Bearer ${tok}`,
+          "Authorization": `Bearer ${t}`,
           "Accept": "application/json"
-        };
+        });
+        let headers = makeHdrs(tok);
 
-        const [prodRes, catRes, stockRes, whRes] = await Promise.all([
+        let [prodRes, catRes, stockRes, whRes] = await Promise.all([
           fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat&is_raw_material=eq.false&is_active=eq.true&order=name_ar", { headers }).catch(() => null),
           fetch(SUPABASE_CONFIG.url + "/rest/v1/categories?select=id,code,name_ar,name_en&order=name_ar", { headers }).catch(() => null),
           fetch(SUPABASE_CONFIG.url + "/rest/v1/stock_levels?select=product_id,warehouse_id,quantity", { headers }).catch(() => null),
           fetch(SUPABASE_CONFIG.url + "/rest/v1/warehouses?select=id,code,name_ar,name_en", { headers }).catch(() => null)
         ]);
+
+        if (prodRes && prodRes.status === 401) {
+          const refreshed = await getSupabaseAuthToken(true);
+          if (refreshed) {
+            headers = makeHdrs(refreshed);
+            [prodRes, catRes, stockRes, whRes] = await Promise.all([
+              fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat&is_raw_material=eq.false&is_active=eq.true&order=name_ar", { headers }).catch(() => null),
+              fetch(SUPABASE_CONFIG.url + "/rest/v1/categories?select=id,code,name_ar,name_en&order=name_ar", { headers }).catch(() => null),
+              fetch(SUPABASE_CONFIG.url + "/rest/v1/stock_levels?select=product_id,warehouse_id,quantity", { headers }).catch(() => null),
+              fetch(SUPABASE_CONFIG.url + "/rest/v1/warehouses?select=id,code,name_ar,name_en", { headers }).catch(() => null)
+            ]);
+          }
+        }
 
         if (prodRes && prodRes.ok) {
           const cloudProducts = await prodRes.json();
@@ -5470,6 +5491,11 @@
                 };
               });
 
+            if (Array.isArray(cloudCategories) && cloudCategories.length > 0) {
+              CLOUD_CATEGORIES = cloudCategories;
+              try { localStorage.setItem("wazeer_pos_cached_categories", JSON.stringify(cloudCategories)); } catch (e) {}
+            }
+
             if (mapped.length > 0) {
               PRODUCTS = mapped;
               try {
@@ -5504,6 +5530,15 @@
 
       const catCounts = {};
       const catEnMap = {};
+      if (Array.isArray(CLOUD_CATEGORIES) && CLOUD_CATEGORIES.length > 0) {
+        CLOUD_CATEGORIES.forEach(c => {
+          const name = c.name_ar || c.nameAr;
+          if (name) {
+            catCounts[name] = catCounts[name] || 0;
+            if (c.name_en || c.nameEn) catEnMap[name] = c.name_en || c.nameEn;
+          }
+        });
+      }
       PRODUCTS.forEach(p => {
         const cat = p.category || 'أصناف عامة';
         catCounts[cat] = (catCounts[cat] || 0) + 1;
