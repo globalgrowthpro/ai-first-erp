@@ -7506,11 +7506,6 @@
               <button type="button" onclick="saveOfflineOpeningCash()" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">${isAr ? "اعتماد" : "Save"}</button>
             </div>
           </div>
-          <div class="grid grid-cols-3 gap-2 text-center">
-            <div class="p-2 rounded-xl bg-slate-50 border border-slate-200"><span class="text-[10px] text-slate-500 block">${isAr ? "الطلبات" : "Orders"}</span><strong class="font-mono">${stats.ordersCount}</strong></div>
-            <div class="p-2 rounded-xl bg-slate-50 border border-slate-200"><span class="text-[10px] text-slate-500 block">${isAr ? "مبيعات الكاش" : "Cash Sales"}</span><strong class="font-mono text-emerald-700">${stats.cashSales.toFixed(2)}</strong></div>
-            <div class="p-2 rounded-xl bg-slate-50 border border-slate-200"><span class="text-[10px] text-slate-500 block">${isAr ? "الإجمالي" : "Total"}</span><strong class="font-mono">${stats.totalSales.toFixed(2)}</strong></div>
-          </div>
           <div class="p-3 rounded-2xl border-2 border-[#D10056]/25 space-y-2">
             <label class="block font-black">${isAr ? "النقدية الفعلية بالدرج لإغلاق الوردية *" : "Counted Cash on Hand to Close Shift *"}</label>
             <input type="number" min="0" step="any" id="shift-counted-cash-input" oninput="previewOfflineShiftVariance(${expectedCash})" placeholder="0.00" class="w-full px-3 py-2 text-lg font-mono font-black rounded-xl border border-slate-300 bg-white" />
