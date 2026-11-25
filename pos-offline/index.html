@@ -262,7 +262,7 @@
         </div>
         <div class="leading-tight hidden sm:block">
           <div class="flex items-center gap-1.5">
-            <span class="font-black text-xs text-slate-900 tracking-tight">وزير الحلو</span>
+            <span class="font-black text-xs text-slate-900 tracking-tight" data-i18n="brandName">وزير الحلو</span>
             <span class="text-[9px] px-1.5 py-0.5 rounded-md bg-[#D10056] text-white font-black tracking-wider shadow-2xs">
               POS
             </span>
@@ -308,13 +308,13 @@
       <button type="button" onclick="showShiftModal()" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-900 text-xs font-bold transition-all shadow-2xs cursor-pointer h-10 group" title="تقرير الوردية وحركة الصندوق">
         <svg class="w-3.5 h-3.5 text-amber-500 shrink-0 group-hover:rotate-12 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
         <div class="flex items-center gap-1.5">
-          <span class="text-xs font-bold text-slate-900">الوردية</span>
+          <span class="text-xs font-bold text-slate-900" data-i18n="shift">الوردية</span>
           <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 text-[10px] font-black border border-emerald-500/30 flex items-center gap-1.5">
             <span class="relative flex h-1.5 w-1.5">
               <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
               <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
             </span>
-            <span>نشطة</span>
+            <span data-i18n="shiftActive">نشطة</span>
           </span>
         </div>
       </button>
@@ -322,7 +322,7 @@
       <!-- My Orders Button -->
       <button type="button" onclick="switchViewTab('screen-orders')" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-900 text-xs font-bold transition-all shadow-2xs cursor-pointer h-10 group" title="سجل طلباتي">
         <svg class="w-3.5 h-3.5 text-[#D10056] shrink-0 group-hover:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1Z"></path><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"></path><path d="M12 17V7"></path></svg>
-        <span class="text-xs hidden sm:inline">طلباتي</span>
+        <span class="text-xs hidden sm:inline" data-i18n="myOrders">طلباتي</span>
         <span id="orders-badge-count" class="min-w-5 h-5 px-1.5 rounded-full bg-[#D10056]/10 text-[#D10056] font-mono text-[10px] font-black border border-[#D10056]/20 flex items-center justify-center">
           14
         </span>
@@ -331,7 +331,7 @@
       <!-- Parked Tickets Button -->
       <button type="button" onclick="showParkedTickets()" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 text-xs font-bold transition-all shadow-2xs cursor-pointer h-10" title="الفواتير المعلقة">
         <svg class="w-3.5 h-3.5 shrink-0 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
-        <span class="text-xs hidden sm:inline">المعلقات</span>
+        <span class="text-xs hidden sm:inline" data-i18n="parked">المعلقات</span>
         <span id="parked-badge-count" class="min-w-5 h-5 px-1.5 rounded-full bg-slate-100 text-slate-600 font-mono text-[10px] font-black flex items-center justify-center">
           0
         </span>
@@ -356,7 +356,7 @@
       <!-- Outbox Sync Pill (Interactive) -->
       <button type="button" onclick="switchViewTab('screen-sync')" class="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold transition-all shadow-2xs h-10 cursor-pointer" title="لوحة المزامنة وقائمة الفواتير المحلية">
         <span id="header-sync-dot" class="size-2 rounded-full bg-emerald-500"></span>
-        <span class="text-xs hidden sm:inline">المزامنة:</span>
+        <span class="text-xs hidden sm:inline" data-i18n="syncLabel">المزامنة:</span>
         <span id="header-pending-count" class="font-mono text-xs font-black text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded-md">
           14 فواتير
         </span>
@@ -402,12 +402,12 @@
     
     <div class="flex items-center gap-2">
       <div class="flex items-center gap-1.5 bg-white/80 px-2.5 py-0.5 rounded-lg border border-slate-200 text-[11px] font-mono">
-        <span class="text-slate-600">فواتير بانتظار الرفع:</span>
-        <strong id="bar-pending-orders" class="text-slate-800 font-bold">14 فاتورة (4,890 ج.م)</strong>
+        <span class="text-slate-600" data-i18n="pendingUpload">فواتير بانتظار الرفع:</span>
+        <strong id="bar-pending-orders" class="text-slate-800 font-bold">0</strong>
       </div>
       <button id="net-sync-action-btn" onclick="triggerImmediateSync()" class="px-2.5 py-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition shadow-2xs cursor-pointer flex items-center gap-1">
         <svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"></path></svg>
-        <span id="sync-btn-label">مزامنة الآن</span>
+        <span id="sync-btn-label" data-i18n="syncNow">مزامنة الآن</span>
       </button>
     </div>
   </div>
@@ -527,35 +527,35 @@
           <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-800 flex-1 min-w-0 shadow-2xs">
             <svg class="w-3.5 h-3.5 text-[#D10056] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
             <div class="truncate leading-tight flex-1 min-w-0">
-              <span class="truncate block font-bold text-[11px] text-slate-900">عميل نقدي سريع</span>
+              <span class="truncate block font-bold text-[11px] text-slate-900" data-i18n="walkInCustomer">عميل نقدي سريع</span>
               <span class="text-[9px] text-slate-500 font-mono block">Walk-in Customer</span>
             </div>
-            <span class="text-[10px] text-[#D10056] shrink-0 font-medium cursor-pointer">تغيير</span>
+            <span class="text-[10px] text-[#D10056] shrink-0 font-medium cursor-pointer" data-i18n="changeBtn">تغيير</span>
           </div>
 
           <!-- Order Types 3-way toggle -->
           <div class="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 shrink-0">
             <button type="button" onclick="setOrderType('takeaway')" id="btn-type-takeaway" class="px-2 py-1 text-[11px] font-bold rounded-lg flex items-center gap-1 transition-all bg-[#0f2744] text-white shadow-xs font-black">
               <svg class="w-3 h-3 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg>
-              <span class="hidden sm:inline">سفري</span>
+              <span class="hidden sm:inline" data-i18n="takeaway">سفري</span>
             </button>
             <button type="button" onclick="setOrderType('dine_in')" id="btn-type-dine_in" class="px-2 py-1 text-[11px] font-bold rounded-lg flex items-center gap-1 transition-all text-slate-600 hover:text-slate-900">
               <svg class="w-3 h-3 text-[#D10056]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 2v6a3 3 0 0 1-3 3 3 3 0 0 1-3-3V2"></path><path d="M15 2v14a2 2 0 0 1-2 2 2 2 0 0 1-2-2V2"></path><line x1="2" y1="2" x2="2" y2="22"></line></svg>
-              <span class="hidden sm:inline">صالة</span>
+              <span class="hidden sm:inline" data-i18n="dineIn">صالة</span>
             </button>
             <button type="button" onclick="setOrderType('delivery')" id="btn-type-delivery" class="px-2 py-1 text-[11px] font-bold rounded-lg flex items-center gap-1 transition-all text-slate-600 hover:text-slate-900">
               <svg class="w-3 h-3 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18.5" cy="17.5" r="3.5"></circle><circle cx="5.5" cy="17.5" r="3.5"></circle><circle cx="15" cy="5" r="1"></circle><path d="M12 17.5V14l-3-3 4-3 2 3h2"></path></svg>
-              <span class="hidden sm:inline">توصيل</span>
+              <span class="hidden sm:inline" data-i18n="delivery">توصيل</span>
             </button>
           </div>
 
           <!-- Platform Selector -->
           <div class="relative shrink-0">
-            <select class="text-[11px] font-bold py-1 px-2 pe-6 rounded-xl border border-slate-200 bg-white text-slate-800 appearance-none focus:outline-none cursor-pointer shadow-2xs">
-              <option value="direct">🏪 مباشر</option>
-              <option value="talabat">🛵 طلبات</option>
-              <option value="waffarha">🎟️ وفرها</option>
-              <option value="elmenus">🍔 المنيوز</option>
+            <select id="pos-platform-select" class="text-[11px] font-bold py-1 px-2 pe-6 rounded-xl border border-slate-200 bg-white text-slate-800 appearance-none focus:outline-none cursor-pointer shadow-2xs">
+              <option value="direct" data-i18n="platDirect">🏪 مباشر</option>
+              <option value="talabat" data-i18n="platTalabat">🛵 طلبات</option>
+              <option value="waffarha" data-i18n="platWaffarha">🎟️ وفرها</option>
+              <option value="elmenus" data-i18n="platElmenus">🍔 المنيوز</option>
             </select>
             <svg class="w-3 h-3 absolute end-1.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
           </div>
@@ -566,18 +566,18 @@
       <div class="px-2.5 py-1.5 bg-slate-100/60 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0 text-xs">
         <div class="flex items-center gap-2">
           <span class="text-[11px] font-bold text-slate-800">
-            <span id="cart-item-count">0</span> أصناف
-            <span class="text-[10px] text-slate-500 ms-1">(<span id="cart-piece-count">0</span> قطعة)</span>
+            <span id="cart-item-count">0</span> <span data-i18n="itemsUnit">أصناف</span>
+            <span class="text-[10px] text-slate-500 ms-1">(<span id="cart-piece-count">0</span> <span data-i18n="pcsUnit">قطعة</span>)</span>
           </span>
           <button type="button" onclick="clearCart()" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold text-rose-600 hover:bg-rose-50 border border-rose-200 transition shadow-2xs cursor-pointer">
             <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-            <span>مسح السلة</span>
+            <span data-i18n="clearCart">مسح السلة</span>
           </button>
         </div>
 
         <div class="flex items-center gap-1 text-[10px] text-slate-500">
           <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-          <span>تفريغ عند الخمول: معطّل</span>
+          <span data-i18n="idleClearOff">تفريغ عند الخمول: معطّل</span>
         </div>
       </div>
 
@@ -592,13 +592,13 @@
         <!-- Row 1: Summary Mini Breakdown & Quick Controls -->
         <div class="flex items-center justify-between text-xs text-slate-500 gap-2">
           <div class="flex items-center gap-2 flex-wrap">
-            <span>الفرعي: <strong class="font-mono text-slate-900" id="cart-subtotal-val">0.00 ج.م</strong></span>
-            <span id="cart-vat-label" class="hidden">ضريبة 14%: <strong class="font-mono text-slate-900" id="cart-vat-val">+0.00 ج.م</strong></span>
+            <span><span data-i18n="subtotalLabel">الفرعي:</span> <strong class="font-mono text-slate-900" id="cart-subtotal-val">0.00 ج.م</strong></span>
+            <span id="cart-vat-label" class="hidden"><span data-i18n="vat14Label">ضريبة 14%:</span> <strong class="font-mono text-slate-900" id="cart-vat-val">+0.00 ج.م</strong></span>
           </div>
 
           <div class="flex items-center gap-1 shrink-0">
             <!-- Quick Discount % -->
-            <button type="button" onclick="toggleDiscount()" id="discount-toggle-btn" class="px-1.5 py-0.5 rounded-md text-[10px] font-bold border border-slate-200 bg-slate-100 text-slate-600 hover:text-slate-900 transition">
+            <button type="button" onclick="toggleDiscount()" id="discount-toggle-btn" class="px-1.5 py-0.5 rounded-md text-[10px] font-bold border border-slate-200 bg-slate-100 text-slate-600 hover:text-slate-900 transition" data-i18n="discountBtn">
               %خصم
             </button>
             <!-- VAT Toggle -->
@@ -613,34 +613,34 @@
           <!-- 1. Cash -->
           <button type="button" onclick="selectPaymentMethod('cash')" id="pay-cash-btn" class="pay-method-btn active py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer bg-emerald-500/15 border-emerald-500/50 text-emerald-800 font-black shadow-xs ring-1 ring-emerald-500/30">
             <span>💵</span>
-            <span class="text-[10px] truncate">كاش (F4)</span>
+            <span class="text-[10px] truncate" data-i18n="payCash">كاش (F4)</span>
           </button>
           <!-- 2. Visa -->
           <button type="button" onclick="selectPaymentMethod('card')" id="pay-card-btn" class="pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-all cursor-pointer">
             <span>💳</span>
-            <span class="text-[10px] truncate">فيزا (F5)</span>
+            <span class="text-[10px] truncate" data-i18n="payCard">فيزا (F5)</span>
           </button>
           <!-- 3. Wallet -->
           <button type="button" onclick="selectPaymentMethod('wallet')" id="pay-wallet-btn" class="pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-all cursor-pointer">
             <span>📱</span>
-            <span class="text-[10px] truncate">محفظة (F6)</span>
+            <span class="text-[10px] truncate" data-i18n="payWallet">محفظة (F6)</span>
           </button>
           <!-- 4. Voucher -->
           <button type="button" onclick="selectPaymentMethod('voucher')" id="pay-voucher-btn" class="pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-all cursor-pointer">
             <span>🎟️</span>
-            <span class="text-[10px] truncate">وفرها (F7)</span>
+            <span class="text-[10px] truncate" data-i18n="payVoucher">وفرها (F7)</span>
           </button>
           <!-- 5. More -->
           <button type="button" onclick="switchViewTab('screen-sync')" class="py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border border-dashed border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-500 transition-all cursor-pointer">
             <span>⋯</span>
-            <span class="text-[10px]">المزيد</span>
+            <span class="text-[10px]" data-i18n="payMore">المزيد</span>
           </button>
         </div>
 
         <!-- Row 2b: Inline Cash Tender / Change Mini Bar -->
         <div id="cash-tender-bar" class="flex items-center justify-between gap-1.5 p-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs">
           <div class="flex items-center gap-1 shrink-0">
-            <span class="text-[10px] font-bold text-slate-600">المستلم:</span>
+            <span class="text-[10px] font-bold text-slate-600" data-i18n="tenderedLabel">المستلم:</span>
             <input
               type="number"
               id="tender-amount-input"
@@ -648,12 +648,12 @@
               oninput="handleTenderChange(this.value)"
               class="w-16 px-1.5 py-0.5 text-xs text-center font-mono font-bold rounded-lg border border-emerald-500/40 bg-white text-slate-900"
             />
-            <span class="text-[9px] text-slate-500">ج.م</span>
+            <span class="text-[9px] text-slate-500" data-i18n="currency">ج.م</span>
           </div>
 
           <!-- Quick tender buttons -->
           <div class="flex items-center gap-1 flex-wrap">
-            <button type="button" onclick="setExactTender()" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-white border border-slate-200 hover:bg-slate-50">
+            <button type="button" onclick="setExactTender()" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-white border border-slate-200 hover:bg-slate-50" data-i18n="exactBtn">
               بالضبط
             </button>
             <button type="button" onclick="addTender(50)" class="px-1 py-0.5 rounded text-[9px] font-mono font-bold bg-white border border-slate-200 hover:bg-slate-50">
@@ -671,7 +671,7 @@
           </div>
 
           <div class="text-end shrink-0">
-            <span class="text-[9px] text-slate-500 block leading-none">الباقي:</span>
+            <span class="text-[9px] text-slate-500 block leading-none" data-i18n="changeLabel">الباقي:</span>
             <span id="cash-change-val" class="font-mono text-xs font-black text-emerald-700">0.00 ج.م</span>
           </div>
         </div>
@@ -680,27 +680,27 @@
         <div class="flex items-stretch gap-2 pt-0.5">
           <!-- Grand Total Box -->
           <div class="px-3 py-2 rounded-2xl bg-gradient-to-r from-emerald-500/15 via-emerald-600/10 to-teal-500/15 border border-emerald-500/30 flex flex-col justify-center min-w-[130px] shrink-0">
-            <span class="text-[9px] font-black uppercase text-emerald-800 block leading-tight">الإجمالي الصافي</span>
+            <span class="text-[9px] font-black uppercase text-emerald-800 block leading-tight" data-i18n="netTotal">الإجمالي الصافي</span>
             <div class="flex items-baseline gap-1">
               <span id="cart-grand-total" class="text-xl sm:text-2xl font-black text-emerald-700 font-mono tracking-tight leading-none">
                 0.00 ج.م
               </span>
             </div>
             <span class="text-[9px] text-slate-500 leading-tight">
-              <span id="cart-total-items-badge">0</span> قطع / عبوات
+              <span id="cart-total-items-badge">0</span> <span data-i18n="pcsPacks">قطع / عبوات</span>
             </span>
           </div>
 
           <!-- Park Button -->
           <button type="button" onclick="parkTicket()" class="px-2.5 py-2 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-black flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer shrink-0 shadow-2xs" title="تعليق الطلب الحالي (F2)">
             <svg class="w-3.5 h-3.5 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
-            <span class="text-[9px]">تعليق (F2)</span>
+            <span class="text-[9px]" data-i18n="parkBtn">تعليق (F2)</span>
           </button>
 
           <!-- Primary Pay & Print Button -->
           <button type="button" onclick="checkoutOrder()" id="pay-primary-btn" class="flex-1 py-2 px-3 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-700 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white text-xs sm:text-sm font-black shadow-lg shadow-emerald-600/25 hover:shadow-emerald-600/40 active:scale-98 transition-all flex items-center justify-center gap-1.5 cursor-pointer">
             <span class="text-base shrink-0">💵</span>
-            <span class="truncate">سداد وطباعة (F1)</span>
+            <span class="truncate" data-i18n="payPrintBtn">سداد وطباعة (F1)</span>
           </button>
         </div>
       </div>
@@ -5139,21 +5139,190 @@
 
     let currentLanguage = localStorage.getItem("wazeer_pos_lang") || "ar";
 
-    // Toggle Language (AR / EN)
-    function toggleLanguage() {
-      currentLanguage = currentLanguage === "ar" ? "en" : "ar";
-      localStorage.setItem("wazeer_pos_lang", currentLanguage);
+    const I18N_DICT = {
+      ar: {
+        brandName: "وزير الحلو",
+        shift: "الوردية",
+        shiftActive: "نشطة",
+        myOrders: "طلباتي",
+        parked: "المعلقات",
+        syncLabel: "المزامنة:",
+        pendingUpload: "فواتير بانتظار الرفع:",
+        syncNow: "مزامنة الآن",
+        walkInCustomer: "عميل نقدي سريع",
+        changeBtn: "تغيير",
+        takeaway: "سفري",
+        dineIn: "صالة",
+        delivery: "توصيل",
+        platDirect: "🏪 مباشر",
+        platTalabat: "🛵 طلبات",
+        platWaffarha: "🎟️ وفرها",
+        platElmenus: "🍔 المنيوز",
+        itemsUnit: "أصناف",
+        pcsUnit: "قطعة",
+        clearCart: "مسح السلة",
+        idleClearOff: "تفريغ عند الخمول: معطّل",
+        subtotalLabel: "الفرعي:",
+        vat14Label: "ضريبة 14%:",
+        discountBtn: "%خصم",
+        payCash: "كاش (F4)",
+        payCard: "فيزا (F5)",
+        payWallet: "محفظة (F6)",
+        payVoucher: "وفرها (F7)",
+        payMore: "المزيد",
+        tenderedLabel: "المستلم:",
+        currency: "ج.م",
+        exactBtn: "بالضبط",
+        changeLabel: "الباقي:",
+        netTotal: "الإجمالي الصافي",
+        pcsPacks: "قطع / عبوات",
+        parkBtn: "تعليق (F2)",
+        payPrintBtn: "سداد وطباعة (F1)",
+        rcptModalTitle: "إيصال سداد — وزير الحلو",
+        rcptBrandTitle: "سلسلة حلويات وزير الحلو",
+        rcptCompanySub: "شركة وزير الحلو للحلويات والمواد الغذائية ش.م.م",
+        rcptTaxReg: "س.ت: 489201 • ب.ض: 512-884-910",
+        rcptOrderNumLabel: "رقم الفاتورة:",
+        rcptDateTimeLabel: "التاريخ والوقت:",
+        rcptCashierLabel: "الكاشير:",
+        rcptCustomerLabel: "العميل:",
+        rcptOrderTypeLabel: "نوع الطلب:",
+        rcptColItem: "الصنف",
+        rcptColQty: "الكمية",
+        rcptColTax: "الضريبة",
+        rcptColTotal: "الإجمالي",
+        rcptSubtotal: "المجموع الفرعي:",
+        rcptDiscount: "الخصم:",
+        rcptVat: "ضريبة القيمة المضافة (14%):",
+        rcptNetTotal: "الصافي الإجمالي:",
+        rcptPayMethod: "طريقة الدفع:",
+        rcptPaid: "المدفوع:",
+        rcptChange: "المتبقي:",
+        rcptThankYou: "شكراً لزيارتكم وزير الحلو — أصل الحلاوة المصرية!",
+        rcptHotline: "خدمة العملاء: 19999 • الخط الساخن",
+        closeBtn: "إغلاق",
+        printBtn: "طباعة بون فوري"
+      },
+      en: {
+        brandName: "Wazeer El-Helw",
+        shift: "Shift",
+        shiftActive: "Active",
+        myOrders: "My Orders",
+        parked: "Parked",
+        syncLabel: "Sync:",
+        pendingUpload: "Pending Upload:",
+        syncNow: "Sync Now",
+        walkInCustomer: "Walk-in Customer",
+        changeBtn: "Change",
+        takeaway: "Takeaway",
+        dineIn: "Dine-in",
+        delivery: "Delivery",
+        platDirect: "🏪 Direct",
+        platTalabat: "🛵 Talabat",
+        platWaffarha: "🎟️ Waffarha",
+        platElmenus: "🍔 Elmenus",
+        itemsUnit: "items",
+        pcsUnit: "pcs",
+        clearCart: "Clear Cart",
+        idleClearOff: "Idle Clear: Off",
+        subtotalLabel: "Subtotal:",
+        vat14Label: "VAT 14%:",
+        discountBtn: "%Discount",
+        payCash: "Cash (F4)",
+        payCard: "Card (F5)",
+        payWallet: "Wallet (F6)",
+        payVoucher: "Waffarha (F7)",
+        payMore: "More",
+        tenderedLabel: "Tendered:",
+        currency: "EGP",
+        exactBtn: "Exact",
+        changeLabel: "Change:",
+        netTotal: "Net Total",
+        pcsPacks: "pcs / packs",
+        parkBtn: "Park (F2)",
+        payPrintBtn: "Pay & Print (F1)",
+        rcptModalTitle: "Payment Receipt — Wazeer El-Helw",
+        rcptBrandTitle: "Wazeer El-Helw Confectionery",
+        rcptCompanySub: "Wazeer El-Helw Sweets & Food Co. S.A.E",
+        rcptTaxReg: "C.R: 489201 • Tax ID: 512-884-910",
+        rcptOrderNumLabel: "Order #:",
+        rcptDateTimeLabel: "Date & Time:",
+        rcptCashierLabel: "Cashier:",
+        rcptCustomerLabel: "Customer:",
+        rcptOrderTypeLabel: "Order Type:",
+        rcptColItem: "Item",
+        rcptColQty: "Qty",
+        rcptColTax: "Tax",
+        rcptColTotal: "Total",
+        rcptSubtotal: "Subtotal:",
+        rcptDiscount: "Discount:",
+        rcptVat: "VAT (14%):",
+        rcptNetTotal: "Net Total:",
+        rcptPayMethod: "Payment:",
+        rcptPaid: "Paid:",
+        rcptChange: "Change:",
+        rcptThankYou: "Thank you for visiting Wazeer El-Helw!",
+        rcptHotline: "Customer Service: 19999 • Hotline",
+        closeBtn: "Close",
+        printBtn: "Print Receipt"
+      }
+    };
+
+    function tr(key) {
+      return (I18N_DICT[currentLanguage] && I18N_DICT[currentLanguage][key]) || (I18N_DICT.ar[key] || key);
+    }
+
+    function cur() {
+      return currentLanguage === "ar" ? "ج.م" : "EGP";
+    }
+
+    function applyLanguage() {
       document.documentElement.lang = currentLanguage;
       document.documentElement.dir = currentLanguage === "ar" ? "rtl" : "ltr";
-      
+
       const langBtn = document.getElementById("header-lang-btn");
       if (langBtn) {
         langBtn.querySelector("span").textContent = currentLanguage === "ar" ? "EN" : "عربي";
       }
 
+      document.querySelectorAll("[data-i18n]").forEach((el) => {
+        const key = el.getAttribute("data-i18n");
+        if (key) el.textContent = tr(key);
+      });
+
+      const searchEl = document.getElementById("pos-search-input");
+      if (searchEl) {
+        searchEl.placeholder = currentLanguage === "ar"
+          ? "ابحث باسم الصنف، النكهة، أو امسح الباركود مباشرة (F3)..."
+          : "(F3) Search by item name, flavor, or scan barcode...";
+      }
+
+      const ordersFilterEl = document.getElementById("orders-filter-input");
+      if (ordersFilterEl) {
+        ordersFilterEl.placeholder = currentLanguage === "ar"
+          ? "بحث برقم الفاتورة أو اسم الصنف أو طريقة الدفع..."
+          : "Search by order #, item name, or payment method...";
+      }
+
+      const vatBtn = document.getElementById("vat-toggle-btn");
+      if (vatBtn) {
+        vatBtn.textContent = applyVat
+          ? (currentLanguage === "ar" ? "ضريبة 14%" : "VAT 14%")
+          : (currentLanguage === "ar" ? "بدون ضريبة" : "No VAT");
+      }
+
+      updateCategoryTabsDynamic();
       renderProducts();
       renderCart();
-      updateCategoryTabsDynamic();
+      updatePendingSyncBadges();
+      applyNetworkState(isOnline, 0);
+    }
+
+    // Toggle Language (AR / EN)
+    function toggleLanguage() {
+      currentLanguage = currentLanguage === "ar" ? "en" : "ar";
+      localStorage.setItem("wazeer_pos_lang", currentLanguage);
+      applyLanguage();
       showToast(currentLanguage === "ar" ? "تم التحويل للغة العربية" : "Switched to English interface", "info");
     }
 
@@ -5255,9 +5424,11 @@
       }
 
       const catCounts = {};
+      const catEnMap = {};
       PRODUCTS.forEach(p => {
         const cat = p.category || 'أصناف عامة';
         catCounts[cat] = (catCounts[cat] || 0) + 1;
+        if (!catEnMap[cat] && p.categoryNameEn) catEnMap[cat] = p.categoryNameEn;
       });
 
       const uniqueCats = Object.keys(catCounts);
@@ -5297,9 +5468,10 @@
           const isActive = currentCategory === catName;
           const icon = catIcons[catName] || '🏷️';
           const count = catCounts[catName] || 0;
+          const displayCat = currentLanguage === 'ar' ? catName : (catEnMap[catName] || catName);
           tabsHtml += `
             <button type="button" onclick="filterCategory('${catName}')" id="cat-${catName}" class="cat-pill ${isActive ? 'bg-[#D10056] text-white font-black shadow-sm' : 'bg-white border border-slate-200 text-slate-800 hover:bg-slate-50'} px-3.5 py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 cursor-pointer">
-              <span>${catName}</span>
+              <span>${displayCat}</span>
               <span class="text-xs">${icon}</span>
             </button>
           `;
@@ -5672,10 +5844,16 @@
       const badgeEl = document.getElementById("orders-badge-count");
       if (badgeEl && typeof MY_ORDERS !== "undefined") badgeEl.textContent = MY_ORDERS.length;
       const pendingEl = document.getElementById("header-pending-count");
-      if (pendingEl) pendingEl.textContent = pendingOrdersCount > 0 ? `${pendingOrdersCount} معلق` : "0 معلق";
+      if (pendingEl) {
+        pendingEl.textContent = currentLanguage === "ar"
+          ? (pendingOrdersCount > 0 ? `${pendingOrdersCount} معلق` : "0 معلق")
+          : (pendingOrdersCount > 0 ? `${pendingOrdersCount} pending` : "0 pending");
+      }
       const barPendingEl = document.getElementById("bar-pending-orders");
       if (barPendingEl) {
-        barPendingEl.textContent = `${pendingOrdersCount} فاتورة (${Math.round(pendingRev).toLocaleString()} ج.م)`;
+        barPendingEl.textContent = currentLanguage === "ar"
+          ? `${pendingOrdersCount} فاتورة (${Math.round(pendingRev).toLocaleString()} ج.م)`
+          : `${pendingOrdersCount} invoice(s) (${Math.round(pendingRev).toLocaleString()} EGP)`;
       }
     }
 
@@ -5943,16 +6121,20 @@
         bar.className = "transition-colors duration-300 px-4 py-1.5 flex items-center justify-between gap-3 text-xs shrink-0 select-none bg-emerald-500/10 border-b border-emerald-500/30 text-emerald-950";
         pulse.className = "size-2 rounded-full bg-emerald-500";
         title.className = "font-black text-emerald-800 text-xs";
-        title.textContent = `متصل بالإنترنت (Online) — المزامنة فورية (${latency > 0 ? latency + 'ms' : 'مباشر'})`;
+        title.textContent = currentLanguage === "ar"
+          ? `متصل بالإنترنت (Online) — المزامنة فورية (${latency > 0 ? latency + 'ms' : 'مباشر'})`
+          : `Online — Instant Sync (${latency > 0 ? latency + 'ms' : 'Live'})`;
         badge.className = "text-[10px] bg-emerald-600 text-white font-black px-2 py-0.5 rounded-full shadow-2xs";
-        badge.textContent = "سيرفر وزير الحلو متصل";
-        desc.textContent = "البيع متصل سحابياً مع حفظ محلي احتياطي فوري";
+        badge.textContent = currentLanguage === "ar" ? "سيرفر وزير الحلو متصل" : "Wazeer Cloud Connected";
+        desc.textContent = currentLanguage === "ar"
+          ? "البيع متصل سحابياً مع حفظ محلي احتياطي فوري"
+          : "Cloud sales active with instant local backup";
         syncDot.className = "size-2 rounded-full bg-emerald-500";
         actionBtn.className = "px-2.5 py-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition shadow-2xs cursor-pointer flex items-center gap-1";
         
         if (rcptTag) {
           rcptTag.className = "inline-block px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[9px] font-bold border border-emerald-300";
-          rcptTag.textContent = "🟢 فاتورة متزامنة سحابياً (ONLINE)";
+          rcptTag.textContent = currentLanguage === "ar" ? "🟢 فاتورة متزامنة سحابياً (ONLINE)" : "🟢 Cloud Synced Invoice (ONLINE)";
         }
 
         // Automatically sync any pending offline orders whenever internet is active
@@ -6251,9 +6433,11 @@
 
       const filtered = PRODUCTS.filter(p => {
         const matchesCat = currentCategory === "all" || p.category === currentCategory;
+        const q = searchQuery.toLowerCase();
         const matchesQuery = !searchQuery || 
-          p.nameAr.includes(searchQuery) || 
-          p.sku.toLowerCase().includes(searchQuery.toLowerCase());
+          (p.nameAr && p.nameAr.includes(searchQuery)) || 
+          (p.nameEn && p.nameEn.toLowerCase().includes(q)) ||
+          p.sku.toLowerCase().includes(q);
         return matchesCat && matchesQuery;
       });
 
@@ -6262,6 +6446,10 @@
         const inCartQty = inCartItem ? inCartItem.quantity : 0;
         const isSelected = inCartQty > 0;
         const promo = calculateProductDiscount(prod);
+        const displayTitle = currentLanguage === "ar" ? prod.nameAr : (prod.nameEn || prod.nameAr);
+        const displayCat = currentLanguage === "ar" ? prod.category : (prod.categoryNameEn || prod.category);
+        const stockLabel = currentLanguage === "ar" ? `رصيد: ${prod.stock}` : `Stock: ${prod.stock}`;
+        const ccy = cur();
 
         return `
           <div onclick="addToCart('${prod.sku}')" class="group relative bg-white rounded-3xl border transition-all duration-200 select-none overflow-hidden cursor-pointer active:scale-98 p-3 flex flex-col justify-between ${isSelected ? 'border-[#D10056] ring-1 ring-[#D10056]/30 shadow-md' : 'border-slate-200/90 hover:border-slate-300 shadow-2xs'}">
@@ -6269,7 +6457,7 @@
             <div class="relative w-full aspect-[4/3] rounded-2xl overflow-hidden bg-slate-100 mb-3 border border-slate-200/50">
               <img
                 src="${normalizePosImage(prod.image, prod.nameAr, prod.categoryNameAr)}"
-                alt="${prod.nameAr}"
+                alt="${displayTitle}"
                 loading="lazy"
                 class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                 onerror="this.onerror=null; this.src='products/rice-pistachio.jpg';"
@@ -6290,7 +6478,7 @@
 
               <!-- Bottom-Right Badge: Stock (Emerald Pill) -->
               <span class="absolute bottom-2.5 start-2.5 text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-600 text-white shadow-xs pointer-events-none">
-                رصيد: ${prod.stock}
+                ${stockLabel}
               </span>
 
               <!-- Top-Left Badge: In Cart Count (if selected) -->
@@ -6304,10 +6492,10 @@
             <!-- Product Title & Category -->
             <div class="mb-2 text-start">
               <h4 class="text-sm font-black transition-colors leading-tight line-clamp-1 ${isSelected ? 'text-[#D10056]' : 'text-slate-900'}">
-                ${prod.nameAr}
+                ${displayTitle}
               </h4>
               <span class="text-xs text-slate-400 font-medium mt-1 block truncate">
-                ${prod.category}
+                ${displayCat}
               </span>
             </div>
 
@@ -6318,7 +6506,7 @@
                 ${promo.hasDiscount ? `
                   <div class="flex items-baseline gap-1.5">
                     <span class="text-base font-black text-emerald-600 font-mono">
-                      ${promo.discountedPrice.toFixed(2)} ج.م
+                      ${promo.discountedPrice.toFixed(2)} ${ccy}
                     </span>
                     <span class="text-xs line-through text-slate-400 font-mono">
                       ${prod.price.toFixed(2)}
@@ -6326,7 +6514,7 @@
                   </div>
                 ` : `
                   <span class="text-base font-black text-slate-900 font-mono">
-                    ${prod.price.toFixed(2)} ج.م
+                    ${prod.price.toFixed(2)} ${ccy}
                   </span>
                 `}
               </div>
@@ -6356,6 +6544,7 @@
         cart.push({
           sku: prod.sku,
           nameAr: prod.nameAr,
+          nameEn: prod.nameEn || prod.nameAr,
           unitPrice: promo.discountedPrice,
           originalPrice: prod.price,
           discountAmount: promo.discountAmount,
@@ -6413,8 +6602,10 @@
       document.getElementById("cart-piece-count").textContent = totalPcs;
       document.getElementById("cart-total-items-badge").textContent = totalPcs;
 
-      document.getElementById("cart-subtotal-val").textContent = subtotal.toFixed(2) + " ج.م";
-      document.getElementById("cart-grand-total").textContent = grandTotal.toFixed(2) + " ج.م";
+      document.getElementById("cart-subtotal-val").textContent = subtotal.toFixed(2) + " " + cur();
+      document.getElementById("cart-grand-total").textContent = grandTotal.toFixed(2) + " " + cur();
+      const vatValEl = document.getElementById("cart-vat-val");
+      if (vatValEl) vatValEl.textContent = "+" + vatAmount.toFixed(2) + " " + cur();
       
       tenderAmount = grandTotal;
       const tenderInput = document.getElementById("tender-amount-input");
@@ -6425,8 +6616,8 @@
         container.innerHTML = `
           <div class="h-full min-h-[140px] flex flex-col items-center justify-center text-center p-4 text-slate-400">
             <svg class="w-10 h-10 opacity-30 mb-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="21" r="1"></circle><circle cx="19" cy="21" r="1"></circle><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"></path></svg>
-            <p class="text-xs font-bold text-slate-800">الفاتورة فارغة حالياً</p>
-            <span class="text-[10px] text-slate-400 mt-0.5">اختر من قائمة الأصناف لإضافتها مباشرة</span>
+            <p class="text-xs font-bold text-slate-800">${currentLanguage === "ar" ? "الفاتورة فارغة حالياً" : "Cart is empty"}</p>
+            <span class="text-[10px] text-slate-400 mt-0.5">${currentLanguage === "ar" ? "اختر من قائمة الأصناف لإضافتها مباشرة" : "Select items from the menu to add"}</span>
           </div>
         `;
         return;
@@ -6587,18 +6778,18 @@
 
     function updateChangeDisplay(total) {
       const change = Math.max(0, tenderAmount - total);
-      document.getElementById("cash-change-val").textContent = change.toFixed(2) + " ج.م";
+      document.getElementById("cash-change-val").textContent = change.toFixed(2) + " " + cur();
     }
 
     function toggleVat() {
       applyVat = !applyVat;
       const btn = document.getElementById("vat-toggle-btn");
       if (applyVat) {
-        btn.textContent = "ضريبة 14%";
+        btn.textContent = currentLanguage === "ar" ? "ضريبة 14%" : "VAT 14%";
         btn.className = "px-2 py-0.5 rounded-md text-[10px] font-bold border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 transition cursor-pointer shadow-2xs";
         document.getElementById("cart-vat-label").classList.remove("hidden");
       } else {
-        btn.textContent = "بدون ضريبة";
+        btn.textContent = currentLanguage === "ar" ? "بدون ضريبة" : "No VAT";
         btn.className = "px-2 py-0.5 rounded-md text-[10px] font-bold border border-slate-200 bg-slate-100 text-slate-600 transition cursor-pointer";
         document.getElementById("cart-vat-label").classList.add("hidden");
       }
@@ -6829,19 +7020,22 @@
       const ot = order.orderType || "takeaway";
       setTxt("rcpt-order-type", ot === "dine_in" ? "صالة (Dine-in)" : ot === "delivery" ? "توصيل (Delivery)" : "سفري / تيك أواي");
 
-      setTxt("rcpt-subtotal", subtotal.toFixed(2) + " ج.م");
-      setTxt("rcpt-total", total.toFixed(2) + " ج.م");
+      const ccy = cur();
+      setTxt("rcpt-subtotal", subtotal.toFixed(2) + " " + ccy);
+      setTxt("rcpt-total", total.toFixed(2) + " " + ccy);
 
       const pm = order.payMethod || "cash";
-      setTxt("rcpt-pay-method", pm === "cash" ? "نقداً (كاش)" : pm === "card" ? "فيزا / شبكة" : "محفظة إلكترونية");
-      setTxt("rcpt-tender", tender.toFixed(2) + " ج.م");
-      setTxt("rcpt-change", change.toFixed(2) + " ج.م");
+      setTxt("rcpt-pay-method", currentLanguage === "ar"
+        ? (pm === "cash" ? "نقداً (كاش)" : pm === "card" ? "فيزا / شبكة" : "محفظة إلكترونية")
+        : (pm === "cash" ? "Cash" : pm === "card" ? "Card / Visa" : "E-Wallet"));
+      setTxt("rcpt-tender", tender.toFixed(2) + " " + ccy);
+      setTxt("rcpt-change", change.toFixed(2) + " " + ccy);
 
       const discRow = document.getElementById("rcpt-discount-row");
       if (discRow) {
         if (discount > 0) {
           discRow.classList.remove("hidden");
-          setTxt("rcpt-discount", "-" + discount.toFixed(2) + " ج.م");
+          setTxt("rcpt-discount", "-" + discount.toFixed(2) + " " + ccy);
         } else {
           discRow.classList.add("hidden");
         }
@@ -6851,7 +7045,7 @@
       if (vatRow) {
         if (vat > 0) {
           vatRow.classList.remove("hidden");
-          setTxt("rcpt-vat", "+" + vat.toFixed(2) + " ج.م");
+          setTxt("rcpt-vat", "+" + vat.toFixed(2) + " " + ccy);
         } else {
           vatRow.classList.add("hidden");
         }
@@ -7126,8 +7320,7 @@
       loadPersistedOrders();
       updatePosBranchUI(currentBranchName);
       updatePosCashierUI(activeCashier);
-      renderProducts();
-      renderCart();
+      applyLanguage();
       setupKeyShortcuts();
       updatePendingSyncBadges();
       populateSyncTable();
