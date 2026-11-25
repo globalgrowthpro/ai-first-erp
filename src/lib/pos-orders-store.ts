@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { generateAllBranchesOctOrders } from "@/lib/branches-sales-seed";
 
@@ -435,8 +435,11 @@ export function usePosOrdersStore() {
   const [orders, setOrders] = useState<AdminPosOrder[]>(cachedLatestPosOrders);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const isFetchingRef = useRef(false);
 
   const fetchPosOrders = useCallback(async (silent = false) => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
     try {
       if (!silent) setLoading(true);
       setError(null);
@@ -446,6 +449,7 @@ export function usePosOrdersStore() {
       console.error("Error fetching POS orders for admin panel:", e);
       setError(e.message || "Failed to load POS orders");
     } finally {
+      isFetchingRef.current = false;
       if (!silent) setLoading(false);
     }
   }, []);
@@ -469,8 +473,16 @@ export function usePosOrdersStore() {
       .on("postgres_changes", { event: "*", schema: "public", table: "pos_order_items" }, scheduleRefresh)
       .subscribe();
 
+    // Auto-refresh live orders every 3 seconds when tab is visible
+    const pollInterval = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState !== "hidden") {
+        fetchPosOrders(true);
+      }
+    }, 3000);
+
     return () => {
       if (realtimeTimer) clearTimeout(realtimeTimer);
+      clearInterval(pollInterval);
       try {
         supabase.removeChannel(channel);
       } catch {}
