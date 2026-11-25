@@ -3920,23 +3920,34 @@ export function PosPage() {
               <div className="space-y-1.5 border-b border-dashed border-zinc-400 pb-3">
                 <div className="flex items-center justify-between text-[10px] font-bold border-b border-zinc-300 pb-1">
                   <span className="flex-1 text-start">الصنف</span>
-                  <span className="w-14 text-center shrink-0">الكمية</span>
-                  <span className="w-20 text-end shrink-0">الإجمالي</span>
+                  <span className="w-10 text-center shrink-0">الكمية</span>
+                  <span className="w-14 text-center shrink-0">الضريبة</span>
+                  <span className="w-16 text-end shrink-0">الإجمالي</span>
                 </div>
 
-                {lastCompletedOrder.items.map((item) => (
-                  <div key={item.id} className="flex items-center justify-between text-[10px]">
-                    <span className="flex-1 text-start truncate pe-2 font-sans font-bold">
-                      {pick(item.product.name.ar, item.product.name.en)}
-                    </span>
-                    <span className="w-14 text-center font-mono shrink-0">
-                      {item.quantity}
-                    </span>
-                    <span className="w-20 text-end font-bold font-mono shrink-0">
-                      {(item.quantity * item.unitPrice).toFixed(2)}
-                    </span>
-                  </div>
-                ))}
+                {lastCompletedOrder.items.map((item) => {
+                  const lineTotal = item.quantity * item.unitPrice;
+                  const rowTax =
+                    lastCompletedOrder.vat > 0 && lastCompletedOrder.subtotal > 0
+                      ? (lineTotal / lastCompletedOrder.subtotal) * lastCompletedOrder.vat
+                      : 0;
+                  return (
+                    <div key={item.id} className="flex items-center justify-between text-[10px]">
+                      <span className="flex-1 text-start truncate pe-2 font-sans font-bold">
+                        {pick(item.product.name.ar, item.product.name.en)}
+                      </span>
+                      <span className="w-10 text-center font-mono shrink-0">
+                        {item.quantity}
+                      </span>
+                      <span className="w-14 text-center font-mono shrink-0">
+                        {rowTax.toFixed(2)}
+                      </span>
+                      <span className="w-16 text-end font-bold font-mono shrink-0">
+                        {lineTotal.toFixed(2)}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
 
               {/* Totals Breakdown */}
