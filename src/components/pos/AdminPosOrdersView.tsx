@@ -446,10 +446,10 @@ function AdminPosOrdersInner() {
         ord.orderType === "takeaway"
           ? "تيك أواي / سفري"
           : ord.orderType === "dine_in"
-          ? `صالة محلي ${ord.tableNumber ? `(طاولة ${ord.tableNumber})` : ""}`
-          : ord.orderType === "delivery"
-          ? "توصيل منزلي"
-          : ord.orderType;
+            ? `صالة محلي ${ord.tableNumber ? `(طاولة ${ord.tableNumber})` : ""}`
+            : ord.orderType === "delivery"
+              ? "توصيل منزلي"
+              : ord.orderType;
 
       const orderDate = extractOrderDate(ord);
       const formatted = formatOrderDateTimeEnglish(ord.createdAt || ord.formattedDate);
@@ -481,12 +481,12 @@ function AdminPosOrdersInner() {
           ord.status === "completed"
             ? "مكتمل"
             : ord.status === "paid"
-            ? "مسدد"
-            : ord.status === "cancelled"
-            ? "ملغي"
-            : ord.status === "parked"
-            ? "معلق"
-            : ord.status,
+              ? "مسدد"
+              : ord.status === "cancelled"
+                ? "ملغي"
+                : ord.status === "parked"
+                  ? "معلق"
+                  : ord.status,
       };
     });
 
@@ -776,55 +776,50 @@ function AdminPosOrdersInner() {
               <button
                 type="button"
                 onClick={() => handleApplyPreset("today")}
-                className={`px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer ${
-                  datePreset === "today"
+                className={`px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer ${datePreset === "today"
                     ? "bg-[#0f2744] text-white font-black shadow-xs dark:bg-blue-800 dark:text-white"
                     : "text-muted-foreground hover:text-foreground hover:bg-muted/80 font-bold"
-                }`}
+                  }`}
               >
                 {pick("اليوم", "Today")}
               </button>
               <button
                 type="button"
                 onClick={() => handleApplyPreset("yesterday")}
-                className={`px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer ${
-                  datePreset === "yesterday"
+                className={`px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer ${datePreset === "yesterday"
                     ? "bg-[#0f2744] text-white font-black shadow-xs dark:bg-blue-800 dark:text-white"
                     : "text-muted-foreground hover:text-foreground hover:bg-muted/80 font-bold"
-                }`}
+                  }`}
               >
                 {pick("أمس", "Yesterday")}
               </button>
               <button
                 type="button"
                 onClick={() => handleApplyPreset("week")}
-                className={`px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer ${
-                  datePreset === "week"
+                className={`px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer ${datePreset === "week"
                     ? "bg-[#0f2744] text-white font-black shadow-xs dark:bg-blue-800 dark:text-white"
                     : "text-muted-foreground hover:text-foreground hover:bg-muted/80 font-bold"
-                }`}
+                  }`}
               >
                 {pick("آخر 7 أيام", "Last 7 Days")}
               </button>
               <button
                 type="button"
                 onClick={() => handleApplyPreset("month")}
-                className={`px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer ${
-                  datePreset === "month"
+                className={`px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer ${datePreset === "month"
                     ? "bg-[#0f2744] text-white font-black shadow-xs dark:bg-blue-800 dark:text-white"
                     : "text-muted-foreground hover:text-foreground hover:bg-muted/80 font-bold"
-                }`}
+                  }`}
               >
                 {pick("هذا الشهر", "This Month")}
               </button>
               <button
                 type="button"
                 onClick={() => handleApplyPreset("all")}
-                className={`px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer ${
-                  datePreset === "all" && !dateFrom && !dateTo
+                className={`px-2.5 py-1 rounded-lg text-[11px] transition-all cursor-pointer ${datePreset === "all" && !dateFrom && !dateTo
                     ? "bg-[#0f2744] text-white font-black shadow-xs dark:bg-blue-800 dark:text-white"
                     : "text-muted-foreground hover:text-foreground hover:bg-muted/80 font-bold"
-                }`}
+                  }`}
               >
                 {pick("كل التواريخ", "All Dates")}
               </button>
@@ -950,7 +945,7 @@ function AdminPosOrdersInner() {
             pick("الأصناف", "Items"),
             pick("طريقة السداد", "Payment"),
             pick("الإجمالي", "Total Amount"),
-            pick("التاريخ والوقت (توقيت القاهرة)", "Date & Time (Cairo)"),
+            pick("التاريخ والوقت", "Date & Time (Cairo)"),
             pick("إجراءات", "Actions"),
           ]}
         >
