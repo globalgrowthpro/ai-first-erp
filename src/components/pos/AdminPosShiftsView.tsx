@@ -398,8 +398,9 @@ export function AdminPosShiftsView() {
       setDynamicBranchMap(bMap);
 
       // 3. Process Orders
+      let mappedOrders: PosOrderAdminRecord[] = [];
       if (dbOrders) {
-        const mappedOrders: PosOrderAdminRecord[] = dbOrders.map((o: any) => ({
+        mappedOrders = dbOrders.map((o: any) => ({
           id: o.id,
           orderNumber: o.order_number,
           cashierId: o.cashier_id || "",
@@ -518,6 +519,88 @@ export function AdminPosShiftsView() {
             dateStr,
           });
         }
+      }
+
+      // 6b. Synthesize active shift rows for branches with real pos_orders that lack a pos_shifts row
+      const coveredBranchDates = new Set(
+        combinedRecords.map((r) => `${r.branchId}__${r.dateStr}`)
+      );
+      const orphanGroups = new Map<string, PosOrderAdminRecord[]>();
+      for (const ord of mappedOrders) {
+        if (ord.status === "cancelled") continue;
+        const dStr = normalizeDateOnly(ord.createdAt);
+        const key = `${ord.branchId}__${dStr}`;
+        if (!coveredBranchDates.has(key)) {
+          const arr = orphanGroups.get(key) || [];
+          arr.push(ord);
+          orphanGroups.set(key, arr);
+        }
+      }
+
+      for (const [key, groupOrders] of orphanGroups.entries()) {
+        const [bId, dStr] = key.split("__");
+        const branchId = bId || "korba";
+        const dateStr = dStr || normalizeDateOnly(new Date().toISOString());
+        const branchName = resolveBranchName(branchId, bMap);
+        const sorted = [...groupOrders].sort(
+          (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+        );
+        const firstOrd = sorted[0];
+        const lastOrd = sorted[sorted.length - 1];
+
+        let cashSales = 0;
+        let cardSales = 0;
+        let walletSales = 0;
+        let totalSales = 0;
+        for (const o of sorted) {
+          totalSales += o.total;
+          if (o.paymentMethod === "cash") cashSales += o.total;
+          else if (o.paymentMethod === "card") cardSales += o.total;
+          else walletSales += o.total;
+        }
+
+        const shiftNum = `SHF-${branchId.slice(0, 4).toUpperCase()}-${dateStr.replace(/-/g, "").slice(-4)}`;
+        const auditEntry = auditMap.get(shiftNum);
+        const auditPayload = auditEntry?.payload;
+        const closingActualAmount = cashSales;
+        let closingCashierAddAmount: number | null = null;
+        let variance: number | null = null;
+        let varianceStatus: "balanced" | "surplus" | "shortage" | "in_progress" = "in_progress";
+        let shiftClosed = false;
+        let closedAtTime: string | null = null;
+
+        if (auditPayload) {
+          closingCashierAddAmount = Number(auditPayload.actual_cash ?? auditPayload.actualCash ?? 0);
+          variance = Math.round((closingCashierAddAmount - closingActualAmount) * 100) / 100;
+          varianceStatus = variance === 0 ? "balanced" : variance > 0 ? "surplus" : "shortage";
+          shiftClosed = true;
+          closedAtTime = auditPayload.closed_at || auditEntry?.createdAt || lastOrd?.createdAt || null;
+        }
+
+        combinedRecords.push({
+          id: `live-${key}`,
+          shiftNumber: shiftNum,
+          branchId,
+          branchName,
+          cashierId: firstOrd?.cashierId || "cashier",
+          cashierName: firstOrd?.cashierName || "كاشير مناوب",
+          cashierCode: firstOrd?.cashierId?.replace(/\D/g, "").slice(-3) || "101",
+          openedAt: firstOrd?.createdAt || new Date().toISOString(),
+          closedAt: closedAtTime,
+          status: shiftClosed ? "closed" : "open",
+          totalEntries: sorted.length,
+          startingAmount: 0,
+          cashSales,
+          cardSales,
+          walletSales,
+          totalSales,
+          closingActualAmount,
+          closingCashierAddAmount,
+          variance,
+          varianceStatus,
+          notes: auditPayload?.notes || undefined,
+          dateStr,
+        });
       }
 
       setShifts(combinedRecords);
@@ -1285,15 +1368,33 @@ export function AdminPosShiftsView() {
         },
       });
 
-      // 2. Update pos_shifts in Supabase
-      await supabase
-        .from("pos_shifts")
-        .update({
-          status: "closed",
+      // 2. Update or insert pos_shifts in Supabase
+      if (shiftToClose.id.startsWith("live-")) {
+        await supabase.from("pos_shifts").insert({
+          shift_number: shiftToClose.shiftNumber,
+          branch_id: shiftToClose.branchId,
+          cashier_id: shiftToClose.cashierId,
+          cashier_name: shiftToClose.cashierName,
+          opened_at: shiftToClose.openedAt,
           closed_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        })
-        .eq("shift_number", shiftToClose.shiftNumber);
+          opening_cash: shiftToClose.startingAmount,
+          total_sales: shiftToClose.totalSales,
+          cash_sales: shiftToClose.cashSales,
+          card_sales: shiftToClose.cardSales,
+          wallet_sales: shiftToClose.walletSales,
+          orders_count: shiftToClose.totalEntries,
+          status: "closed",
+        });
+      } else {
+        await supabase
+          .from("pos_shifts")
+          .update({
+            status: "closed",
+            closed_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          })
+          .eq("shift_number", shiftToClose.shiftNumber);
+      }
 
       toast.success(
         lang === "ar"
