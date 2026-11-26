@@ -22,7 +22,9 @@ import {
 import { createPortal } from "react-dom";
 import { useI18n } from "@/lib/i18n";
 import { useAuthStore } from "@/lib/auth-store";
+import { useOrgStore } from "@/lib/org-store";
 import { BRANCH_NAMES_MAP, usePosOrdersStore, type AdminPosOrder } from "@/lib/pos-orders-store";
+import { resolveBranchName } from "@/components/pos/AdminPosShiftsView";
 import { useHrStore } from "@/lib/hr-store";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -77,6 +79,7 @@ function BranchManagerPage() {
   const isAdmin = currentUser.role === "admin";
   const { orders, loading: ordersLoading, refreshing, refresh: refreshOrders } = usePosOrdersStore();
   const { employees } = useHrStore();
+  const { users: orgUsers } = useOrgStore();
 
   const branchOptions = useMemo(() => {
     return Object.entries(BRANCH_NAMES_MAP).map(([id, names]) => ({
@@ -127,19 +130,47 @@ function BranchManagerPage() {
   const fetchBranchShifts = useCallback(async () => {
     setShiftsLoading(true);
     try {
-      const { data, error } = await supabase
-        .from("pos_shifts")
-        .select("*")
-        .eq("branch_id", selectedBranchId)
-        .order("opened_at", { ascending: false })
-        .limit(100);
+      const [{ data, error }, { data: dbBranches }] = await Promise.all([
+        supabase
+          .from("pos_shifts")
+          .select("*")
+          .order("opened_at", { ascending: false })
+          .limit(200),
+        supabase.from("branches").select("id, code, name_ar, name_en"),
+      ]);
 
       if (error) {
         console.error("Failed to fetch branch shifts:", error);
         return;
       }
 
-      const mapped: BranchShiftRow[] = (data || []).map((row: any) => ({
+      const bMap = new Map<string, { ar: string; en: string }>();
+      if (dbBranches) {
+        for (const b of dbBranches as any[]) {
+          if (b.id) bMap.set(b.id, { ar: b.name_ar || b.code, en: b.name_en || b.code });
+          if (b.code) bMap.set(b.code, { ar: b.name_ar || b.code, en: b.name_en || b.code });
+        }
+      }
+
+      const selLower = selectedBranchId.toLowerCase();
+      const targetAr = selectedBranchInfo.ar.replace("فرع ", "").split("—")[0]?.trim().toLowerCase() || "";
+
+      const matchingRows = (data || []).filter((row: any) => {
+        const rawBr = String(row.branch_id || "").trim();
+        const rawBrLower = rawBr.toLowerCase();
+        const shiftNumLower = String(row.shift_number || "").toLowerCase();
+        if (rawBr === selectedBranchId || rawBrLower.includes(selLower) || shiftNumLower.includes(selLower)) {
+          return true;
+        }
+        const resolved = resolveBranchName(rawBr, bMap);
+        return Boolean(
+          resolved.ar === selectedBranchInfo.ar ||
+            resolved.en === selectedBranchInfo.en ||
+            (targetAr && resolved.ar.toLowerCase().includes(targetAr))
+        );
+      });
+
+      const mapped: BranchShiftRow[] = matchingRows.map((row: any) => ({
         id: String(row.id),
         shiftNumber: String(row.shift_number || row.id),
         branchId: String(row.branch_id || selectedBranchId),
@@ -159,7 +190,7 @@ function BranchManagerPage() {
     } finally {
       setShiftsLoading(false);
     }
-  }, [selectedBranchId]);
+  }, [selectedBranchId, selectedBranchInfo]);
 
   useEffect(() => {
     fetchBranchShifts();
@@ -179,8 +210,17 @@ function BranchManagerPage() {
   // Orders scoped to this branch
   const todayKey = useMemo(() => getCairoDateKey(new Date()), []);
   const branchOrders = useMemo(() => {
-    return (orders || []).filter((o) => o.branchId === selectedBranchId);
-  }, [orders, selectedBranchId]);
+    const selLower = selectedBranchId.toLowerCase();
+    return (orders || []).filter((o) => {
+      const bId = (o.branchId || "").toLowerCase();
+      return (
+        o.branchId === selectedBranchId ||
+        bId.includes(selLower) ||
+        o.branchName?.ar === selectedBranchInfo.ar ||
+        o.branchName?.en === selectedBranchInfo.en
+      );
+    });
+  }, [orders, selectedBranchId, selectedBranchInfo]);
 
   const todayBranchOrders = useMemo(() => {
     return branchOrders.filter((o) => getCairoDateKey(o.createdAt) === todayKey);
@@ -259,6 +299,37 @@ function BranchManagerPage() {
       });
     }
 
+    // Include users assigned to this branch in profiles/orgStore
+    for (const u of orgUsers || []) {
+      const uBranch = u.branch || u.helpdeskBranch;
+      if (uBranch !== selectedBranchId) continue;
+      const uName = lang === "en" ? u.name.en || u.name.ar : u.name.ar || u.name.en;
+      const existing = Array.from(staffMap.values()).find(
+        (x) => x.id === u.id || (uName && x.name.includes(uName))
+      );
+      if (!existing) {
+        const activeShift = openShifts.find(
+          (s) => s.cashierId === u.id || (uName && s.cashierName.includes(uName))
+        );
+        const ordCount = todayBranchOrders.filter(
+          (o) => o.cashierId === u.id || (uName && o.cashierName.includes(uName))
+        ).length;
+        staffMap.set(u.id, {
+          id: u.id,
+          name: uName || u.email,
+          role:
+            u.role === "branch_manager"
+              ? pick("مدير الفرع", "Branch Manager")
+              : u.role === "pos_cashier"
+              ? pick("كاشير فرع", "Branch Cashier")
+              : pick("موظف فرع", "Branch Staff"),
+          onShift: Boolean(activeShift),
+          ...(activeShift ? { shiftNumber: activeShift.shiftNumber } : {}),
+          todayOrders: ordCount,
+        });
+      }
+    }
+
     // Also include any cashiers seen in branch shifts or today's orders
     for (const s of enrichedShifts) {
       const existing = Array.from(staffMap.values()).find(
@@ -280,7 +351,7 @@ function BranchManagerPage() {
     }
 
     return Array.from(staffMap.values());
-  }, [employees, selectedBranchInfo, openShifts, enrichedShifts, todayBranchOrders, lang, pick]);
+  }, [employees, orgUsers, selectedBranchId, selectedBranchInfo, openShifts, enrichedShifts, todayBranchOrders, lang, pick]);
 
   // Branch KPIs
   const kpis = useMemo(() => {
