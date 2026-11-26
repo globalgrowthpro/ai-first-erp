@@ -431,9 +431,12 @@ export function getLatestPosOrders(): AdminPosOrder[] {
   return cachedLatestPosOrders;
 }
 
-export function usePosOrdersStore() {
+export function usePosOrdersStore(options?: { autoRefresh?: boolean }) {
+  const autoRefresh = options?.autoRefresh ?? true;
   const [orders, setOrders] = useState<AdminPosOrder[]>(cachedLatestPosOrders);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
   const isFetchingRef = useRef(false);
 
@@ -442,20 +445,25 @@ export function usePosOrdersStore() {
     isFetchingRef.current = true;
     try {
       if (!silent) setLoading(true);
+      setRefreshing(true);
       setError(null);
       const data = await fetchLivePosOrders();
       setOrders(data);
+      setLastSyncedAt(new Date());
     } catch (e: any) {
       console.error("Error fetching POS orders for admin panel:", e);
       setError(e.message || "Failed to load POS orders");
     } finally {
       isFetchingRef.current = false;
       if (!silent) setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
     fetchPosOrders(false);
+
+    if (!autoRefresh) return;
 
     let realtimeTimer: ReturnType<typeof setTimeout> | null = null;
     const scheduleRefresh = () => {
@@ -480,14 +488,28 @@ export function usePosOrdersStore() {
       }
     }, 3000);
 
+    const handleVisibilityOrFocus = () => {
+      if (typeof document === "undefined" || document.visibilityState !== "hidden") {
+        fetchPosOrders(true);
+      }
+    };
+    if (typeof window !== "undefined") {
+      window.addEventListener("focus", handleVisibilityOrFocus);
+      document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+    }
+
     return () => {
       if (realtimeTimer) clearTimeout(realtimeTimer);
       clearInterval(pollInterval);
+      if (typeof window !== "undefined") {
+        window.removeEventListener("focus", handleVisibilityOrFocus);
+        document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      }
       try {
         supabase.removeChannel(channel);
       } catch {}
     };
-  }, [fetchPosOrders]);
+  }, [fetchPosOrders, autoRefresh]);
 
   // Computed summary metrics
   const metrics = useMemo(() => {
@@ -511,6 +533,8 @@ export function usePosOrdersStore() {
   return {
     orders,
     loading,
+    refreshing,
+    lastSyncedAt,
     error,
     metrics,
     refresh: () => fetchPosOrders(false),
