@@ -113,6 +113,9 @@ export function ProductsTab({
   const [nameEn, setNameEn] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [warehouseId, setWarehouseId] = useState("");
+  const [selectedWarehouseIds, setSelectedWarehouseIds] = useState<string[]>([]);
+  const [isAllBranches, setIsAllBranches] = useState(false);
+  const [warehouseDropdownOpen, setWarehouseDropdownOpen] = useState(false);
   const [unitId, setUnitId] = useState("");
   const [costPrice, setCostPrice] = useState(0);
   const [sellingPrice, setSellingPrice] = useState(0);
@@ -462,7 +465,11 @@ export function ProductsTab({
     setNameAr("");
     setNameEn("");
     setCategoryId(categories[0]?.id || "");
-    setWarehouseId(warehouses[0]?.id || "");
+    const firstWhId = warehouses[0]?.id || "";
+    setWarehouseId(firstWhId);
+    setSelectedWarehouseIds(firstWhId ? [firstWhId] : []);
+    setIsAllBranches(false);
+    setWarehouseDropdownOpen(false);
     setUnitId(units[0]?.id || "");
     setCostPrice(30);
     setSellingPrice(60);
@@ -492,6 +499,17 @@ export function ProductsTab({
     setNameEn(p.name.en);
     setCategoryId(p.categoryId);
     setWarehouseId(p.warehouseId);
+    if (p.branchId === "ALL") {
+      setIsAllBranches(true);
+      setSelectedWarehouseIds([]);
+    } else if (p.branchId && p.branchId.includes(",")) {
+      setIsAllBranches(false);
+      setSelectedWarehouseIds(p.branchId.split(",").map((s) => s.trim()).filter(Boolean));
+    } else {
+      setIsAllBranches(false);
+      setSelectedWarehouseIds(p.warehouseId ? [p.warehouseId] : []);
+    }
+    setWarehouseDropdownOpen(false);
     setUnitId(p.unitId);
     setCostPrice(p.costPrice);
     setSellingPrice(p.sellingPrice);
@@ -580,6 +598,13 @@ export function ProductsTab({
     const isAssembly = technicalType === "ON_DEMAND_ASSEMBLY" || components.length > 0;
     const trackInventory = technicalType !== "ON_DEMAND_ASSEMBLY";
 
+    const effectiveWarehouseId = selectedWarehouseIds[0] || warehouseId || warehouses[0]?.id || "";
+    const effectiveBranchId = isAllBranches
+      ? "ALL"
+      : selectedWarehouseIds.length > 1
+      ? selectedWarehouseIds.join(",")
+      : branchId || undefined;
+
     let targetProductId = editingProduct?.id;
 
     if (editingProduct) {
@@ -587,7 +612,7 @@ export function ProductsTab({
         sku: skuTrimmed,
         name: { ar: nameAr, en: nameEn || nameAr },
         categoryId,
-        warehouseId,
+        warehouseId: effectiveWarehouseId,
         unitId,
         costPrice: Number(costPrice),
         sellingPrice: Number(sellingPrice),
@@ -600,7 +625,7 @@ export function ProductsTab({
         isAssemblyProduct: isAssembly,
         trackInventory,
         group: group || undefined,
-        branchId: branchId || undefined,
+        branchId: effectiveBranchId,
         showOnPos,
         vipPrice: vipPrice && vipPrice > 0 ? vipPrice : undefined,
         vipClientIds: selectedVipClientIds,
@@ -613,7 +638,7 @@ export function ProductsTab({
         sku: skuTrimmed,
         name: { ar: nameAr, en: nameEn || nameAr },
         categoryId,
-        warehouseId,
+        warehouseId: effectiveWarehouseId,
         unitId,
         costPrice: Number(costPrice),
         sellingPrice: Number(sellingPrice),
@@ -626,7 +651,7 @@ export function ProductsTab({
         isAssemblyProduct: isAssembly,
         trackInventory,
         group: group || undefined,
-        branchId: branchId || undefined,
+        branchId: effectiveBranchId,
         showOnPos,
         vipPrice: vipPrice && vipPrice > 0 ? vipPrice : undefined,
         vipClientIds: selectedVipClientIds,
@@ -1999,12 +2024,86 @@ export function ProductsTab({
                       {categories.map(c => <option key={c.id} value={c.id}>{pick(c.name.ar, c.name.en)}</option>)}
                     </select>
                   </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">{pick("المخزن","Warehouse")}</label>
-                    <select value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}
-                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer">
-                      {warehouses.map(w => <option key={w.id} value={w.id}>{pick(w.name.ar, w.name.en)}</option>)}
-                    </select>
+                  <div className="relative">
+                    <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">
+                      {pick("المخزن / الفروع (متعدد)", "Warehouse / Branches (Multi)")}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setWarehouseDropdownOpen((o) => !o)}
+                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer flex items-center justify-between gap-1 text-start"
+                    >
+                      <span className="truncate">
+                        {isAllBranches
+                          ? pick("🌐 جميع الفروع والمخازن", "🌐 All Branches & Warehouses")
+                          : selectedWarehouseIds.length === 0
+                          ? pick("اختر المخزن / الفروع...", "Select branches...")
+                          : selectedWarehouseIds.length === 1
+                          ? (() => {
+                              const w = warehouses.find((x) => x.id === selectedWarehouseIds[0]);
+                              return w ? pick(w.name.ar, w.name.en) : selectedWarehouseIds[0];
+                            })()
+                          : pick(`تم تحديد ${selectedWarehouseIds.length} فروع`, `${selectedWarehouseIds.length} branches selected`)}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground shrink-0">▾</span>
+                    </button>
+
+                    {warehouseDropdownOpen && (
+                      <div className="absolute z-50 mt-1 w-full min-w-[240px] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg p-2 space-y-1.5 max-h-64 overflow-y-auto">
+                        <label className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-primary/10 text-primary font-bold text-xs cursor-pointer hover:bg-primary/15">
+                          <input
+                            type="checkbox"
+                            checked={isAllBranches}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setIsAllBranches(checked);
+                              if (checked) {
+                                setSelectedWarehouseIds([]);
+                              } else if (selectedWarehouseIds.length === 0 && warehouses[0]?.id) {
+                                setSelectedWarehouseIds([warehouses[0].id]);
+                                setWarehouseId(warehouses[0].id);
+                              }
+                            }}
+                            className="rounded border-primary text-primary"
+                          />
+                          <span>{pick("🌐 كل الفروع (تعميم على الجميع)", "🌐 All Branches")}</span>
+                        </label>
+
+                        <div className="border-t border-border/60 pt-1 space-y-0.5">
+                          {Array.from(
+                            new Map(warehouses.map((w) => [pick(w.name.ar, w.name.en), w])).values()
+                          ).map((w) => {
+                            const checked = !isAllBranches && selectedWarehouseIds.includes(w.id);
+                            return (
+                              <label
+                                key={w.id}
+                                className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-muted text-xs cursor-pointer"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  disabled={isAllBranches}
+                                  onChange={(e) => {
+                                    setIsAllBranches(false);
+                                    if (e.target.checked) {
+                                      const next = [...selectedWarehouseIds, w.id];
+                                      setSelectedWarehouseIds(next);
+                                      setWarehouseId(next[0] || "");
+                                    } else {
+                                      const next = selectedWarehouseIds.filter((id) => id !== w.id);
+                                      setSelectedWarehouseIds(next);
+                                      setWarehouseId(next[0] || warehouses[0]?.id || "");
+                                    }
+                                  }}
+                                  className="rounded border-border text-primary"
+                                />
+                                <span className="truncate">{pick(w.name.ar, w.name.en)}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                   <div>
                     <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">{pick("الوحدة","Unit")}</label>
