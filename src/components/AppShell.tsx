@@ -60,7 +60,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { SIDEBAR_NAV_CONFIG } from "@/lib/navigation";
+import { SIDEBAR_NAV_CONFIG, SIDEBAR_NAV_GROUPS } from "@/lib/navigation";
 
 const NAV_ICON_MAP: Record<string, any> = {
   "/": LayoutDashboard,
@@ -90,17 +90,17 @@ const NAV_ICON_MAP: Record<string, any> = {
   "/settings": ShieldCheck,
 };
 
-const erpNav = SIDEBAR_NAV_CONFIG.filter((i) => i.group === "erp").map((i) => ({
-  to: i.to,
-  key: i.key,
-  icon: NAV_ICON_MAP[i.to] || LayoutDashboard,
+const navGroups = SIDEBAR_NAV_GROUPS.map((group) => ({
+  id: group.id,
+  label: group.label,
+  items: SIDEBAR_NAV_CONFIG.filter((i) => i.group === group.id).map((i) => ({
+    to: i.to,
+    key: i.key,
+    icon: NAV_ICON_MAP[i.to] || LayoutDashboard,
+  })),
 }));
 
-const controlNav = SIDEBAR_NAV_CONFIG.filter((i) => i.group === "control").map((i) => ({
-  to: i.to,
-  key: i.key,
-  icon: NAV_ICON_MAP[i.to] || ShieldCheck,
-}));
+const allNavItems = navGroups.flatMap((g) => g.items);
 
 interface NotificationItem {
   id: string;
@@ -147,67 +147,86 @@ const INITIAL_NOTIFICATIONS: NotificationItem[] = [
   },
 ];
 
+function isNavItemAllowed(
+  itemTo: string,
+  allowedPages: string[],
+  isAdmin: boolean
+) {
+  if (itemTo === "/branches-users") return Boolean(isAdmin);
+  const hasWildcard = allowedPages.includes("*") || (isAdmin && allowedPages.length === 0);
+  return (
+    isAdmin ||
+    hasWildcard ||
+    allowedPages.includes(itemTo) ||
+    (itemTo === "/discounts" && allowedPages.includes("/sales")) ||
+    ((itemTo === "/customers" || itemTo === "/suppliers") &&
+      (allowedPages.includes("/partners") || allowedPages.includes("/customers") || allowedPages.includes("/suppliers")))
+  );
+}
+
 function NavList({
   items,
   label,
   allowedPages,
   isAdmin = false,
 }: {
-  items: typeof erpNav | typeof controlNav;
+  items: typeof allNavItems;
   label: string;
   allowedPages: string[];
   isAdmin?: boolean;
 }) {
   const { t } = useI18n();
   const { tickets } = useHelpdeskStore();
+  const [collapsed, setCollapsed] = useState(false);
   const activeTicketsCount = tickets.filter(
     (tk) => tk.status === "open" || tk.status === "in_progress"
   ).length;
 
-  const hasWildcard = allowedPages.includes("*") || (isAdmin && allowedPages.length === 0);
-  const visibleItems = items.filter((item) => {
-    if (item.to === "/branches-users") return Boolean(isAdmin);
-    return (
-      isAdmin ||
-      hasWildcard ||
-      allowedPages.includes(item.to) ||
-      (item.to === "/discounts" && allowedPages.includes("/sales")) ||
-      ((item.to === "/customers" || item.to === "/suppliers") &&
-        (allowedPages.includes("/partners") || allowedPages.includes("/customers") || allowedPages.includes("/suppliers")))
-    );
-  });
+  const visibleItems = items.filter((item) => isNavItemAllowed(item.to, allowedPages, isAdmin));
   if (visibleItems.length === 0) return null;
 
   return (
-    <div className="mt-5 first:mt-0">
-      <p className="px-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-ink-foreground/45">
-        {label}
-      </p>
-      <nav className="mt-1.5 space-y-0.5">
-        {visibleItems.map((item) => {
-          const { to, key, icon: Icon } = item;
-          const searchParam = "search" in item ? (item as any).search : undefined;
-          return (
-            <Link
-              key={`${to}-${key}`}
-              to={to}
-              search={searchParam}
-              activeOptions={{ exact: to === "/" || Boolean(searchParam) }}
-              className="group flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-semibold text-ink-foreground/75 transition-colors hover:bg-ink-foreground/10 hover:text-ink-foreground data-[status=active]:bg-primary data-[status=active]:text-primary-foreground"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Icon className="size-4 shrink-0" />
-                <span className="truncate">{t(key)}</span>
-              </div>
-              {to === "/helpdesk" && activeTicketsCount > 0 && (
-                <span className="px-1.5 py-0.2 text-[10px] font-mono font-bold rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-400 group-data-[status=active]:bg-primary-foreground/20 group-data-[status=active]:text-primary-foreground shrink-0">
-                  {activeTicketsCount}
-                </span>
-              )}
-            </Link>
-          );
-        })}
-      </nav>
+    <div className="mt-4 first:mt-0">
+      <button
+        type="button"
+        onClick={() => setCollapsed((prev) => !prev)}
+        className="flex w-full items-center justify-between px-2.5 py-1 text-[10px] font-bold tracking-[0.06em] text-ink-foreground/50 hover:text-ink-foreground/80 transition-colors cursor-pointer"
+      >
+        <span className="truncate">{label}</span>
+        <ChevronDown
+          className={cn(
+            "size-3 shrink-0 transition-transform duration-150",
+            collapsed && "-rotate-90 rtl:rotate-90"
+          )}
+        />
+      </button>
+      {!collapsed && (
+        <nav className="mt-1 space-y-0.5">
+          {visibleItems.map((item) => {
+            const { to, key, icon: Icon } = item;
+            const searchParam = "search" in item ? (item as any).search : undefined;
+            return (
+              <Link
+                key={`${to}-${key}`}
+                to={to}
+                search={searchParam}
+                activeOptions={{ exact: to === "/" || Boolean(searchParam) }}
+                className="group flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-semibold text-ink-foreground/75 transition-colors hover:bg-ink-foreground/10 hover:text-ink-foreground data-[status=active]:bg-primary data-[status=active]:text-primary-foreground"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Icon className="size-4 shrink-0" />
+                  <span className="truncate">{t(key)}</span>
+                </div>
+                {to === "/helpdesk" && activeTicketsCount > 0 && (
+                  <span className="px-1.5 py-0.2 text-[10px] font-mono font-bold rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-400 group-data-[status=active]:bg-primary-foreground/20 group-data-[status=active]:text-primary-foreground shrink-0">
+                    {activeTicketsCount}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+        </nav>
+      )}
     </div>
   );
 }
@@ -334,10 +353,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
 
-  const allowedNavItems = [...erpNav, ...controlNav].filter((item) => {
-    if (item.to === "/branches-users") return isAdmin;
-    return isAdmin || currentUser.allowedPages.includes("*") || currentUser.allowedPages.includes(item.to);
-  });
+  const allowedNavItems = allNavItems.filter((item) =>
+    isNavItemAllowed(item.to, currentUser.allowedPages, isAdmin)
+  );
 
   const searchResults = searchQuery.trim()
     ? allowedNavItems.filter((item) => {
@@ -359,24 +377,18 @@ export function AppShell({ children }: { children: ReactNode }) {
     setDrawerSearchQuery("");
   }, [location.pathname]);
 
-  const filteredDrawerErp = erpNav.filter((item) => {
-    const isAllowed = isAdmin || currentUser.allowedPages.includes("*") || currentUser.allowedPages.includes(item.to);
-    if (!isAllowed) return false;
-    if (!drawerSearchQuery.trim()) return true;
-    const title = t(item.key).toLowerCase();
-    const q = drawerSearchQuery.toLowerCase().trim();
-    return title.includes(q) || item.to.toLowerCase().includes(q);
-  });
-
-  const filteredDrawerControl = controlNav.filter((item) => {
-    if (item.to === "/branches-users" && !isAdmin) return false;
-    const isAllowed = isAdmin || currentUser.allowedPages.includes("*") || currentUser.allowedPages.includes(item.to);
-    if (!isAllowed) return false;
-    if (!drawerSearchQuery.trim()) return true;
-    const title = t(item.key).toLowerCase();
-    const q = drawerSearchQuery.toLowerCase().trim();
-    return title.includes(q) || item.to.toLowerCase().includes(q);
-  });
+  const filteredDrawerGroups = navGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => {
+        if (!isNavItemAllowed(item.to, currentUser.allowedPages, isAdmin)) return false;
+        if (!drawerSearchQuery.trim()) return true;
+        const title = t(item.key).toLowerCase();
+        const q = drawerSearchQuery.toLowerCase().trim();
+        return title.includes(q) || item.to.toLowerCase().includes(q);
+      }),
+    }))
+    .filter((group) => group.items.length > 0);
 
   // Close notifications, search & user menu on outside click
   useEffect(() => {
@@ -428,9 +440,16 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </Link>
 
-          <div className="mt-3.5 flex-1 overflow-y-auto">
-            <NavList items={erpNav} label={t("group_erp")} allowedPages={currentUser.allowedPages} isAdmin={isAdmin} />
-            <NavList items={controlNav} label={t("group_control")} allowedPages={currentUser.allowedPages} isAdmin={isAdmin} />
+          <div className="mt-3.5 flex-1 overflow-y-auto pr-0.5">
+            {navGroups.map((group) => (
+              <NavList
+                key={group.id}
+                items={group.items}
+                label={pick(group.label.ar, group.label.en)}
+                allowedPages={currentUser.allowedPages}
+                isAdmin={isAdmin}
+              />
+            ))}
           </div>
 
           <div className="rounded-lg border border-ink-foreground/15 bg-ink-foreground/5 p-2.5 space-y-0.5">
@@ -1107,52 +1126,31 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           {/* Drawer Scrollable Navigation Links */}
           <div className="flex-1 overflow-y-auto px-3 py-1 space-y-4">
-            <div>
-              <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-ink-foreground/50 mb-1">
-                {t("group_erp")}
-              </p>
-              <div className="space-y-0.5">
-                {filteredDrawerErp.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <Link
-                      key={item.to + ("search" in item && item.search?.tab ? item.search.tab : "")}
-                      to={item.to}
-                      search={"search" in item ? item.search : undefined}
-                      activeOptions={{ exact: item.to === "/" }}
-                      onClick={() => setIsMobileDrawerOpen(false)}
-                      className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold text-ink-foreground/80 hover:text-white hover:bg-ink-foreground/10 data-[status=active]:bg-primary data-[status=active]:text-white transition-colors"
-                    >
-                      <Icon className="size-4 shrink-0 text-primary group-data-[status=active]:text-white" />
-                      <span>{t(item.key)}</span>
-                    </Link>
-                  );
-                })}
+            {filteredDrawerGroups.map((group) => (
+              <div key={group.id}>
+                <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-ink-foreground/50 mb-1">
+                  {pick(group.label.ar, group.label.en)}
+                </p>
+                <div className="space-y-0.5">
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <Link
+                        key={item.to + ("search" in item && (item as any).search?.tab ? (item as any).search.tab : "")}
+                        to={item.to}
+                        search={"search" in item ? (item as any).search : undefined}
+                        activeOptions={{ exact: item.to === "/" }}
+                        onClick={() => setIsMobileDrawerOpen(false)}
+                        className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold text-ink-foreground/80 hover:text-white hover:bg-ink-foreground/10 data-[status=active]:bg-primary data-[status=active]:text-white transition-colors"
+                      >
+                        <Icon className="size-4 shrink-0 text-primary group-data-[status=active]:text-white" />
+                        <span>{t(item.key)}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-
-            <div>
-              <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-ink-foreground/50 mb-1">
-                {t("group_control")}
-              </p>
-              <div className="space-y-0.5">
-                {filteredDrawerControl.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <Link
-                      key={item.to}
-                      to={item.to}
-                      activeOptions={{ exact: false }}
-                      onClick={() => setIsMobileDrawerOpen(false)}
-                      className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold text-ink-foreground/80 hover:text-white hover:bg-ink-foreground/10 data-[status=active]:bg-primary data-[status=active]:text-white transition-colors"
-                    >
-                      <Icon className="size-4 shrink-0 text-primary group-data-[status=active]:text-white" />
-                      <span>{t(item.key)}</span>
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
+            ))}
           </div>
 
           {/* Drawer Bottom Actions */}
