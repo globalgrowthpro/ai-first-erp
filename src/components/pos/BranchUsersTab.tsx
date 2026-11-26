@@ -603,33 +603,28 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
                       <div className="text-[11px] font-mono text-muted-foreground">{u.email}</div>
                     </Td>
                     <Td>
-                      <select
-                        value={u.role}
-                        disabled={busy}
-                        onChange={(e) => handleAssignUserToBranch(u, u.branch || selectedBranchId, e.target.value)}
-                        className="rounded-lg border border-border bg-background px-2 py-1 text-xs font-semibold cursor-pointer"
-                      >
-                        {ROLE_OPTIONS.map((r) => (
-                          <option key={r.value} value={r.value}>
-                            {lang === "en" ? r.en : r.ar}
-                          </option>
-                        ))}
-                      </select>
+                      {(() => {
+                        const rObj = ROLE_OPTIONS.find((r) => r.value === u.role);
+                        const label = rObj ? (lang === "en" ? rObj.en : rObj.ar) : u.role;
+                        return (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-muted text-foreground text-xs font-semibold">
+                            {label}
+                          </span>
+                        );
+                      })()}
                     </Td>
                     <Td>
-                      <select
-                        value={BRANCH_NAMES_MAP[u.branch] ? u.branch : ""}
-                        disabled={busy}
-                        onChange={(e) => handleAssignUserToBranch(u, e.target.value)}
-                        className="rounded-lg border border-border bg-background px-2 py-1 text-xs font-semibold cursor-pointer"
-                      >
-                        <option value="">{pick("— غير معين —", "— Unassigned —")}</option>
-                        {branchOptions.map((b) => (
-                          <option key={b.id} value={b.id}>
-                            {lang === "en" ? b.en : b.ar}
-                          </option>
-                        ))}
-                      </select>
+                      {(() => {
+                        const bObj = BRANCH_NAMES_MAP[u.branch];
+                        const label = bObj
+                          ? (lang === "en" ? bObj.en : bObj.ar)
+                          : (u.helpdeskBranch || u.branch || pick("— غير معين —", "— Unassigned —"));
+                        return (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-muted/60 text-foreground text-xs font-medium">
+                            {label}
+                          </span>
+                        );
+                      })()}
                     </Td>
                     <Td>
                       <div className="flex flex-wrap items-center gap-1.5">
