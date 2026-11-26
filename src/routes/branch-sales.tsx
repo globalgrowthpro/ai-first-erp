@@ -9,6 +9,7 @@ import {
   Store,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import { useAuthStore } from "@/lib/auth-store";
 import { BRANCH_NAMES_MAP, usePosOrdersStore } from "@/lib/pos-orders-store";
 
 export const Route = createFileRoute("/branch-sales")({
@@ -54,12 +55,18 @@ interface BranchSummaryRow {
 
 function BranchSalesReportPage() {
   const { pick, lang } = useI18n();
+  const { currentUser } = useAuthStore();
   const { orders, loading, refresh } = usePosOrdersStore();
+
+  const isAdmin = currentUser.role === "admin";
+  const userAssignedBranch = currentUser.branchCode || currentUser.helpdeskBranch;
+  const isBranchRestricted = !isAdmin && Boolean(userAssignedBranch);
 
   const todayCairo = useMemo(() => getCairoDateKey(new Date()), []);
   const [fromDate, setFromDate] = useState<string>(todayCairo);
   const [toDate, setToDate] = useState<string>(todayCairo);
   const [selectedBranch, setSelectedBranch] = useState<string>("all");
+  const effectiveBranch = isBranchRestricted ? (userAssignedBranch as string) : selectedBranch;
 
   const applyPreset = (preset: "today" | "week" | "month" | "all") => {
     const now = new Date();
@@ -84,7 +91,7 @@ function BranchSalesReportPage() {
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
       if (o.status === "cancelled") return false;
-      if (selectedBranch !== "all" && o.branchId !== selectedBranch) return false;
+      if (effectiveBranch !== "all" && o.branchId !== effectiveBranch) return false;
       if (fromDate || toDate) {
         const dKey = getCairoDateKey(o.createdAt);
         if (!dKey) return false;
@@ -93,7 +100,7 @@ function BranchSalesReportPage() {
       }
       return true;
     });
-  }, [orders, selectedBranch, fromDate, toDate]);
+  }, [orders, effectiveBranch, fromDate, toDate]);
 
   const branchRows = useMemo<BranchSummaryRow[]>(() => {
     const map = new Map<string, BranchSummaryRow>();
@@ -285,20 +292,29 @@ function BranchSalesReportPage() {
           <div className="flex items-center gap-1.5">
             <Building2 className="size-3.5 text-muted-foreground" />
             <span className="font-bold text-muted-foreground">
-              {pick("السلسلة:", "Chain:")}
+              {pick("الفرع:", "Branch:")}
             </span>
-            <select
-              value={selectedBranch}
-              onChange={(e) => setSelectedBranch(e.target.value)}
-              className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-bold"
-            >
-              <option value="all">{pick("الكل (جميع الفروع)", "All Branches")}</option>
-              {branchFilterOptions.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {pick(b.ar, b.en)}
-                </option>
-              ))}
-            </select>
+            {isBranchRestricted ? (
+              <span className="rounded-lg border border-border bg-muted/60 px-2.5 py-1 text-xs font-bold text-foreground">
+                {pick(
+                  BRANCH_NAMES_MAP[effectiveBranch]?.ar || effectiveBranch,
+                  BRANCH_NAMES_MAP[effectiveBranch]?.en || effectiveBranch
+                )}
+              </span>
+            ) : (
+              <select
+                value={selectedBranch}
+                onChange={(e) => setSelectedBranch(e.target.value)}
+                className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-bold"
+              >
+                <option value="all">{pick("الكل (جميع الفروع)", "All Branches")}</option>
+                {branchFilterOptions.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {pick(b.ar, b.en)}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5">
