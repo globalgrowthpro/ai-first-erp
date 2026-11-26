@@ -60,37 +60,47 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { SIDEBAR_NAV_CONFIG } from "@/lib/navigation";
 
-const erpNav = [
-  { to: "/", key: "nav_dashboard", icon: LayoutDashboard },
-  { to: "/ai", key: "nav_ai", icon: Sparkles },
-  { to: "/pos", key: "nav_pos", icon: Store },
-  { to: "/pos-shifts", key: "nav_pos_shifts", icon: History },
-  { to: "/sales", key: "nav_sales", icon: ReceiptText },
-  { to: "/discounts", key: "nav_discounts", icon: BadgePercent },
-  { to: "/purchases", key: "nav_purchases", icon: ShoppingCart },
-  { to: "/accounting", key: "nav_accounting", icon: Calculator },
-  { to: "/treasury", key: "nav_treasury", icon: Landmark },
-  { to: "/inventory", key: "nav_inventory", icon: Boxes },
-  { to: "/manufacturing", key: "nav_manufacturing", icon: Factory },
-  { to: "/dispatch", key: "nav_dispatch", icon: Truck },
-  { to: "/assets", key: "nav_assets", icon: Laptop },
-  { to: "/customers", key: "nav_customers", icon: Users },
-  { to: "/suppliers", key: "nav_suppliers", icon: Building2 },
-  { to: "/hr", key: "nav_hr", icon: UserCheck },
-] as const;
+const NAV_ICON_MAP: Record<string, any> = {
+  "/": LayoutDashboard,
+  "/ai": Sparkles,
+  "/pos": Store,
+  "/pos-shifts": History,
+  "/sales": ReceiptText,
+  "/discounts": BadgePercent,
+  "/purchases": ShoppingCart,
+  "/accounting": Calculator,
+  "/treasury": Landmark,
+  "/inventory": Boxes,
+  "/manufacturing": Factory,
+  "/dispatch": Truck,
+  "/assets": Laptop,
+  "/customers": Users,
+  "/suppliers": Building2,
+  "/hr": UserCheck,
+  "/reports": BarChart3,
+  "/branch-sales": Store,
+  "/branch-manager": UserCheck,
+  "/branches-users": Users,
+  "/audit": ScrollText,
+  "/todo": CheckSquare,
+  "/helpdesk": LifeBuoy,
+  "/ai-modules": Bot,
+  "/settings": ShieldCheck,
+};
 
-const controlNav = [
-  { to: "/reports", key: "nav_reports", icon: BarChart3 },
-  { to: "/branch-sales", key: "nav_branch_sales", icon: Store },
-  { to: "/branch-manager", key: "nav_branch_manager", icon: UserCheck },
-  { to: "/branches-users", key: "nav_branches_users", icon: Users },
-  { to: "/audit", key: "nav_audit", icon: ScrollText },
-  { to: "/todo", key: "nav_todo", icon: CheckSquare },
-  { to: "/helpdesk", key: "nav_helpdesk", icon: LifeBuoy },
-  { to: "/ai-modules", key: "nav_ai_modules", icon: Bot },
-  { to: "/settings", key: "nav_settings", icon: ShieldCheck },
-] as const;
+const erpNav = SIDEBAR_NAV_CONFIG.filter((i) => i.group === "erp").map((i) => ({
+  to: i.to,
+  key: i.key,
+  icon: NAV_ICON_MAP[i.to] || LayoutDashboard,
+}));
+
+const controlNav = SIDEBAR_NAV_CONFIG.filter((i) => i.group === "control").map((i) => ({
+  to: i.to,
+  key: i.key,
+  icon: NAV_ICON_MAP[i.to] || ShieldCheck,
+}));
 
 interface NotificationItem {
   id: string;

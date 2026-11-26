@@ -1507,6 +1507,8 @@ export const positions: PositionItem[] = [
   { id: "pos-auditor", code: "QC-01", title: { ar: "مراجع داخلي ورقابة جودة", en: "Internal Compliance Auditor" }, departmentId: "dept-qc", level: "specialist" },
 ];
 
+import { SIDEBAR_NAV_CONFIG } from "./navigation";
+
 export interface SystemPage {
   id: string;
   path: string;
@@ -1514,29 +1516,32 @@ export interface SystemPage {
   badge: Bi;
 }
 
-export const systemPages: SystemPage[] = [
-  { id: "page-dashboard", path: "/", name: { ar: "لوحة التحكم التنفيذية", en: "Executive Dashboard" }, badge: { ar: "رئيسية", en: "Core" } },
-  { id: "page-pos", path: "/pos", name: { ar: "شاشة الكاشير ونقاط البيع (POS)", en: "Point of Sale (POS)" }, badge: { ar: "كاشير", en: "POS" } },
-  { id: "page-branch-manager", path: "/branch-manager", name: { ar: "لوحة مدير الفرع", en: "Branch Manager Panel" }, badge: { ar: "فرع", en: "Branch" } },
-  { id: "page-branch-sales", path: "/branch-sales", name: { ar: "مبيعات الفروع", en: "Branch Sales" }, badge: { ar: "فروع", en: "Branches" } },
-  { id: "page-branches-users", path: "/branches-users", name: { ar: "تعيين مديري وطاقم الفروع (Admin فقط)", en: "Branches User Management (Admin Only)" }, badge: { ar: "أدمن", en: "Admin" } },
-  { id: "page-sales", path: "/sales", name: { ar: "المبيعات وفواتير العملاء", en: "Sales & Invoices" }, badge: { ar: "تجاري", en: "Sales" } },
-  { id: "page-discounts", path: "/discounts", name: { ar: "الخصومات والعروض الترويجية", en: "Discounts & Offers" }, badge: { ar: "عروض", en: "Promo" } },
-  { id: "page-purchases", path: "/purchases", name: { ar: "المشتريات وأوامر التوريد", en: "Purchases & Orders" }, badge: { ar: "إمداد", en: "Supply" } },
-  { id: "page-accounting", path: "/accounting", name: { ar: "شجرة الحسابات والمالية", en: "Accounting & Ledger" }, badge: { ar: "مالي", en: "Finance" } },
-  { id: "page-inventory", path: "/inventory", name: { ar: "مخزون أصناف حلويات الوزير", en: "Inventory & Sweets" }, badge: { ar: "مخازن", en: "Stock" } },
+const EXTRA_SYSTEM_PAGES: SystemPage[] = [
   { id: "page-partners", path: "/partners", name: { ar: "العملاء والموردون والفنادق", en: "Customers & Vendors" }, badge: { ar: "علاقات", en: "CRM" } },
-  { id: "page-hr", path: "/hr", name: { ar: "الموارد البشرية وشؤون الموظفين", en: "HR & Employee Records" }, badge: { ar: "أفراد", en: "HR" } },
-  { id: "page-helpdesk", path: "/helpdesk", name: { ar: "الدعم الفني وخدمة العملاء", en: "Helpdesk & Support" }, badge: { ar: "دعم", en: "Support" } },
-  { id: "page-dispatch", path: "/dispatch", name: { ar: "التوزيع وتوجيه الأسطول", en: "Dispatch & Fleet" }, badge: { ar: "أسطول", en: "Fleet" } },
-  { id: "page-assets", path: "/assets", name: { ar: "إدارة الأصول والعهد", en: "Assets Management" }, badge: { ar: "أصول", en: "Assets" } },
-  { id: "page-reports", path: "/reports", name: { ar: "تقارير الأداء والأرباح الذكية", en: "Reports & Profitability" }, badge: { ar: "تحليل", en: "BI" } },
-  { id: "page-audit", path: "/audit", name: { ar: "سجل التدقيق والحركات الرقابية", en: "Audit Trail & Compliance" }, badge: { ar: "أمان", en: "Security" } },
-  { id: "page-todo", path: "/todo", name: { ar: "المهام والالتزامات الشهرية", en: "To-Do & Monthly Commitments" }, badge: { ar: "رقابة", en: "Control" } },
-  { id: "page-ai", path: "/ai", name: { ar: "غرفة عمليات الذكاء الاصطناعي", en: "AI Operations Center" }, badge: { ar: "ذكاء", en: "AI" } },
-  { id: "page-ai-modules", path: "/ai-modules", name: { ar: "وكلاء وموديلات الذكاء", en: "AI Modules & Agents" }, badge: { ar: "إعدادات AI", en: "AI Config" } },
-  { id: "page-settings", path: "/settings", name: { ar: "إعدادات الشركة والمستخدمين", en: "Settings & Branding" }, badge: { ar: "إدارة", en: "Admin" } },
+  { id: "page-sales-analysis", path: "/sales-analysis", name: { ar: "تحليل المبيعات التفصيلي", en: "Sales Analysis" }, badge: { ar: "تحليل", en: "BI" } },
 ];
+
+export const systemPages: SystemPage[] = (() => {
+  const seen = new Set<string>();
+  const list: SystemPage[] = [];
+  for (const nav of SIDEBAR_NAV_CONFIG) {
+    if (seen.has(nav.to)) continue;
+    seen.add(nav.to);
+    list.push({
+      id: `page-${nav.to === "/" ? "dashboard" : nav.to.replace(/^\//, "").replace(/\//g, "-")}`,
+      path: nav.to,
+      name: nav.name,
+      badge: nav.badge,
+    });
+  }
+  for (const extra of EXTRA_SYSTEM_PAGES) {
+    if (!seen.has(extra.path)) {
+      seen.add(extra.path);
+      list.push(extra);
+    }
+  }
+  return list;
+})();
 
 export interface SystemAction {
   id: string;
@@ -1544,13 +1549,19 @@ export interface SystemAction {
   category: "sales" | "purchases" | "accounting" | "inventory" | "admin" | "ai" | "hr" | "support" | "fleet";
 }
 
-export const systemActions: SystemAction[] = [
+const BASE_SYSTEM_ACTIONS: SystemAction[] = [
   { id: "invoice.create", name: { ar: "إنشاء واعتماد فواتير بيع", en: "Create Sales Invoices" }, category: "sales" },
   { id: "invoice.delete", name: { ar: "حذف أو إلغاء الفواتير المصدرة", en: "Delete/Void Invoices" }, category: "sales" },
+  { id: "pos.shift_open", name: { ar: "فتح ورديات الكاشير", en: "Open POS Shifts" }, category: "sales" },
+  { id: "pos.shift_close", name: { ar: "إغلاق ومطابقة ورديات الكاشير", en: "Close & Audit POS Shifts" }, category: "sales" },
+  { id: "branch_manager.view", name: { ar: "عرض لوحة مدير الفرع والموظفين", en: "View Branch Manager Panel" }, category: "sales" },
+  { id: "branches_users.manage", name: { ar: "تعيين مديري وطاقم الفروع (Admin)", en: "Assign Branch Managers & Staff (Admin)" }, category: "admin" },
   { id: "purchase.create", name: { ar: "إصدار أوامر توريد وشراء خامات", en: "Issue Purchase Orders" }, category: "purchases" },
+  { id: "purchase.pay", name: { ar: "سداد فواتير ومستحقات الموردين", en: "Settle Supplier Bills" }, category: "purchases" },
   { id: "payment.approve", name: { ar: "اعتماد سندات صرف ودفعات نقدية", en: "Approve Cash Payments" }, category: "accounting" },
   { id: "accounting.edit", name: { ar: "تعديل القيود وشجرة الحسابات", en: "Modify Journal Entries & COA" }, category: "accounting" },
   { id: "stock.adjust", name: { ar: "تسويات المخزون والجرد الدوري", en: "Stock Audits & Adjustments" }, category: "inventory" },
+  { id: "stocktake.post", name: { ar: "اعتماد وترحيل جرد الفروع", en: "Post Branch Stocktake" }, category: "inventory" },
   { id: "stock.transfer", name: { ar: "تحويل خامات بين الفروع والمطبخ", en: "Inter-branch Transfers" }, category: "inventory" },
   { id: "reports.export", name: { ar: "تصدير القوائم المالية والأرباح", en: "Export Financial Statements" }, category: "admin" },
   { id: "users.manage", name: { ar: "إدارة المستخدمين والأقسام والصلاحيات", en: "Manage Users & Permissions" }, category: "admin" },
@@ -1566,6 +1577,25 @@ export const systemActions: SystemAction[] = [
   { id: "helpdesk.close", name: { ar: "إغلاق التذكرة نهائياً (Close)", en: "Close Tickets" }, category: "support" },
   { id: "helpdesk.report", name: { ar: "تقارير وإحصائيات الدعم (Report)", en: "Helpdesk Reports" }, category: "support" },
 ];
+
+export const systemActions: SystemAction[] = (() => {
+  const seen = new Set(BASE_SYSTEM_ACTIONS.map((a) => a.id));
+  const list = [...BASE_SYSTEM_ACTIONS];
+  for (const nav of SIDEBAR_NAV_CONFIG) {
+    if (nav.to === "/") continue;
+    const slug = nav.to.replace(/^\//, "").replace(/[^a-z0-9]+/gi, "_");
+    const actionId = `${slug}.access`;
+    if (!seen.has(actionId)) {
+      seen.add(actionId);
+      list.push({
+        id: actionId,
+        name: { ar: `الوصول إلى: ${nav.name.ar}`, en: `Access: ${nav.name.en}` },
+        category: nav.adminOnly ? "admin" : "sales",
+      });
+    }
+  }
+  return list;
+})();
 
 export type AppUserRole =
   | "admin"

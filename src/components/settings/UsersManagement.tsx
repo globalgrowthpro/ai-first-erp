@@ -2832,7 +2832,7 @@ function UserFormModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto animate-in fade-in duration-200">
-      <div className="bg-card text-card-foreground rounded-2xl border border-border/70 shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden my-auto">
+      <div className="bg-card text-card-foreground rounded-2xl border border-border/70 shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden my-auto">
         {/* Header */}
         <div className="px-6 py-4 border-b border-border/60 bg-gradient-to-r from-card via-secondary/30 to-card flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
@@ -3292,7 +3292,7 @@ function UserFormModal({
                 </div>
 
                 {/* Pages Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[380px] overflow-y-auto p-1 scrollbar-thin">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[380px] overflow-y-auto p-1 scrollbar-thin">
                   {filteredPages.map((page) => {
                     const isAllowed = formData.allowedPages.includes(page.path);
                     return (
