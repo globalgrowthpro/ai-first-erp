@@ -166,7 +166,8 @@ class PosErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState>
 function AdminPosOrdersInner() {
   const { pick, money, lang } = useI18n();
   const { settings } = useCompanySettings();
-  const { orders = [], loading, metrics, refresh } = usePosOrdersStore();
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const { orders = [], loading, refreshing, lastSyncedAt, metrics, refresh } = usePosOrdersStore({ autoRefresh });
   const { categories: inventoryCategories, products: inventoryProducts } = useInventoryStore();
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -879,11 +880,32 @@ function AdminPosOrdersInner() {
           <div className="flex items-center gap-2 shrink-0 ms-auto">
             <button
               type="button"
-              onClick={refresh}
-              className="p-2 rounded-xl border border-border/70 hover:bg-muted text-foreground transition-colors cursor-pointer shadow-xs bg-background"
-              title={pick("تحديث البيانات", "Refresh data")}
+              onClick={() => setAutoRefresh((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer shadow-xs ${
+                autoRefresh
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                  : "border-border/70 bg-background text-muted-foreground hover:bg-muted"
+              }`}
+              title={pick(
+                autoRefresh ? "التحديث التلقائي مفعل (كل 3 ثوانٍ) — اضغط للإيقاف" : "التحديث التلقائي متوقف — اضغط للتفعيل",
+                autoRefresh ? "Auto-refresh ON (every 3s) — click to pause" : "Auto-refresh PAUSED — click to enable"
+              )}
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+              <span className={`w-2 h-2 rounded-full ${autoRefresh ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`} />
+              <span>{pick(autoRefresh ? "تحديث تلقائي" : "يدوي", autoRefresh ? "Auto" : "Manual")}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={refresh}
+              className="relative p-2 rounded-xl border border-border/70 hover:bg-muted text-foreground transition-colors cursor-pointer shadow-xs bg-background"
+              title={
+                lastSyncedAt
+                  ? pick(`تحديث البيانات (آخر مزامنة: ${lastSyncedAt.toLocaleTimeString()})`, `Refresh data (Last sync: ${lastSyncedAt.toLocaleTimeString()})`)
+                  : pick("تحديث البيانات", "Refresh data")
+              }
+            >
+              <RefreshCw className={`w-4 h-4 ${loading || refreshing ? "animate-spin text-emerald-600 dark:text-emerald-400" : ""}`} />
             </button>
 
             <button
@@ -919,10 +941,17 @@ function AdminPosOrdersInner() {
             <button
               type="button"
               onClick={refresh}
-              className="p-1 rounded-lg border border-border/70 hover:bg-muted text-foreground transition-colors cursor-pointer"
-              title={pick("تحديث البيانات", "Refresh data")}
+              className="relative inline-flex items-center gap-1 p-1.5 rounded-lg border border-border/70 hover:bg-muted text-foreground transition-colors cursor-pointer"
+              title={
+                lastSyncedAt
+                  ? pick(`تحديث تلقائي مفعل (آخر مزامنة: ${lastSyncedAt.toLocaleTimeString()})`, `Auto-refresh active (Last sync: ${lastSyncedAt.toLocaleTimeString()})`)
+                  : pick("تحديث البيانات", "Refresh data")
+              }
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${loading || refreshing ? "animate-spin text-emerald-600 dark:text-emerald-400" : ""}`} />
+              {autoRefresh && (
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              )}
             </button>
             <button
               type="button"
