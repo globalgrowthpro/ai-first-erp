@@ -865,16 +865,11 @@
   <div id="customer-modal" onclick="if(event.target===this) closeCustomerModal()" class="hidden fixed inset-0 z-[75] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden flex flex-col max-h-[85vh]">
       <div class="bg-[#D10056] text-white p-3.5 flex items-center justify-between shrink-0">
-        <span class="font-black text-xs">اختيار / إضافة عميل (Select Customer)</span>
+        <span class="font-black text-xs">اختيار العميل (Select Customer)</span>
         <button type="button" onclick="closeCustomerModal()" class="size-7 rounded-full bg-white/15 hover:bg-white/30 text-white flex items-center justify-center cursor-pointer font-bold">✕</button>
       </div>
-      <div class="p-3 border-b border-slate-200 space-y-2 shrink-0 bg-slate-50/70">
+      <div class="p-3 border-b border-slate-200 shrink-0 bg-slate-50/70">
         <input id="customer-search-input" type="text" oninput="renderCustomerList()" placeholder="ابحث بالاسم أو رقم الهاتف..." class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold focus:outline-none focus:border-[#D10056]" />
-        <div class="grid grid-cols-5 gap-1.5">
-          <input id="new-customer-name" type="text" placeholder="اسم العميل الجديد" class="col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold" />
-          <input id="new-customer-phone" type="text" placeholder="رقم الهاتف" class="col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-mono font-bold" />
-          <button type="button" onclick="addOfflineCustomer()" class="col-span-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black cursor-pointer">+ إضافة</button>
-        </div>
       </div>
       <div id="customer-list-container" class="flex-1 overflow-y-auto p-3 space-y-1.5"></div>
     </div>
@@ -7411,28 +7406,72 @@
       }
     }
 
-    const OFFLINE_CUSTOMERS_KEY = "wazeer_offline_customers_v1";
-    const DEFAULT_OFFLINE_CUSTOMERS = [
-      { id: "walkin", name: "عميل نقدي سريع", phone: "" },
-      { id: "c-1", name: "عميل صالة / ضيافة", phone: "01000000001" },
-      { id: "c-2", name: "فندق النيل ريتز كارلتون", phone: "01012345678" },
-      { id: "c-3", name: "شركة النور للتجارة", phone: "01122334455" },
-    ];
-    let selectedCustomer = { id: "walkin", name: "عميل نقدي سريع", phone: "" };
+    const OFFLINE_CUSTOMERS_KEY = "wazeer_offline_customers_v2";
+    const WALKIN_CUSTOMER = { id: "walkin", name: "عميل نقدي سريع", phone: "" };
+    let selectedCustomer = { ...WALKIN_CUSTOMER };
 
     function getOfflineCustomers() {
       try {
         const raw = localStorage.getItem(OFFLINE_CUSTOMERS_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed)) {
+            const withoutWalkin = parsed.filter((c) => c && c.id !== "walkin");
+            return [WALKIN_CUSTOMER, ...withoutWalkin];
+          }
         }
       } catch {}
-      return [...DEFAULT_OFFLINE_CUSTOMERS];
+      return [WALKIN_CUSTOMER];
     }
 
     function saveOfflineCustomers(list) {
-      try { localStorage.setItem(OFFLINE_CUSTOMERS_KEY, JSON.stringify(list)); } catch {}
+      try {
+        const realOnly = (list || []).filter((c) => c && c.id !== "walkin");
+        localStorage.setItem(OFFLINE_CUSTOMERS_KEY, JSON.stringify(realOnly));
+      } catch {}
+    }
+
+    async function fetchAndCacheRealCustomers() {
+      if (typeof isOnline !== "undefined" && !isOnline) return;
+      if (typeof SUPABASE_CONFIG === "undefined" || typeof getSupabaseAuthToken !== "function") return;
+      try {
+        let tok = await getSupabaseAuthToken(false);
+        if (!tok) return;
+        const makeHdrs = (t) => ({
+          "apikey": SUPABASE_CONFIG.anonKey,
+          "Authorization": `Bearer ${t}`,
+          "Accept": "application/json"
+        });
+        let res = await fetch(
+          `${SUPABASE_CONFIG.url}/rest/v1/partners?select=id,code,name_ar,name_en,type,phone&type=eq.customer&order=name_ar`,
+          { headers: makeHdrs(tok) }
+        );
+        if (res && res.status === 401) {
+          const refreshed = await getSupabaseAuthToken(true);
+          if (refreshed) {
+            res = await fetch(
+              `${SUPABASE_CONFIG.url}/rest/v1/partners?select=id,code,name_ar,name_en,type,phone&type=eq.customer&order=name_ar`,
+              { headers: makeHdrs(refreshed) }
+            );
+          }
+        }
+        if (res && res.ok) {
+          const rows = await res.json();
+          if (Array.isArray(rows)) {
+            const mapped = rows
+              .map((p) => ({
+                id: p.id,
+                name: (currentLanguage === "en" ? (p.name_en || p.name_ar) : (p.name_ar || p.name_en)) || "",
+                phone: p.phone || "",
+              }))
+              .filter((c) => c.name);
+            saveOfflineCustomers(mapped);
+            renderCustomerList();
+          }
+        }
+      } catch (err) {
+        console.warn("Customer sync notice:", err);
+      }
     }
 
     function updateSelectedCustomerChip() {
@@ -7447,21 +7486,7 @@
       if (!modal) return;
       modal.classList.remove("hidden");
       renderCustomerList();
-      if (typeof isOnline !== "undefined" && isOnline && typeof supabaseClient !== "undefined" && supabaseClient) {
-        supabaseClient.from("parties").select("id,name_ar,name_en,phone").eq("type", "customer").limit(50).then(({ data }) => {
-          if (Array.isArray(data) && data.length > 0) {
-            const list = getOfflineCustomers();
-            for (const p of data) {
-              const nm = p.name_ar || p.name_en;
-              if (nm && !list.some((c) => c.name === nm)) {
-                list.push({ id: p.id, name: nm, phone: p.phone || "" });
-              }
-            }
-            saveOfflineCustomers(list);
-            renderCustomerList();
-          }
-        }).catch(() => {});
-      }
+      fetchAndCacheRealCustomers();
     }
 
     function closeCustomerModal() {
@@ -7475,26 +7500,15 @@
       closeCustomerModal();
     }
 
-    function addOfflineCustomer() {
-      const nameIn = document.getElementById("new-customer-name");
-      const phoneIn = document.getElementById("new-customer-phone");
-      const name = (nameIn?.value || "").trim();
-      const phone = (phoneIn?.value || "").trim();
-      if (!name) return;
-      const list = getOfflineCustomers();
-      const entry = { id: "cust-" + Date.now(), name, phone };
-      list.splice(1, 0, entry);
-      saveOfflineCustomers(list);
-      if (nameIn) nameIn.value = "";
-      if (phoneIn) phoneIn.value = "";
-      selectOfflineCustomer(entry.id, entry.name, entry.phone);
-    }
-
     function renderCustomerList() {
       const box = document.getElementById("customer-list-container");
       if (!box) return;
       const q = (document.getElementById("customer-search-input")?.value || "").trim().toLowerCase();
       const list = getOfflineCustomers().filter((c) => !q || c.name.toLowerCase().includes(q) || (c.phone || "").includes(q));
+      if (list.length === 0) {
+        box.innerHTML = `<div class="text-center py-6 text-xs font-bold text-slate-400">لا يوجد عملاء مطابقين للبحث</div>`;
+        return;
+      }
       box.innerHTML = list.map((c) => {
         const active = selectedCustomer && selectedCustomer.id === c.id;
         const safeName = String(c.name || "").replace(/'/g, "\\'");
