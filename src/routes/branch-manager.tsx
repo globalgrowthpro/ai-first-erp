@@ -74,6 +74,7 @@ function getCairoDateKey(dateInput: string | number | Date): string {
 function BranchManagerPage() {
   const { pick, money, lang, n } = useI18n();
   const { currentUser } = useAuthStore();
+  const isAdmin = currentUser.role === "admin";
   const { orders, loading: ordersLoading, refreshing, refresh: refreshOrders } = usePosOrdersStore();
   const { employees } = useHrStore();
 
@@ -465,17 +466,23 @@ function BranchManagerPage() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5 bg-background border border-border rounded-xl px-2.5 py-1.5">
             <Building2 className="w-4 h-4 text-primary" />
-            <select
-              value={selectedBranchId}
-              onChange={(e) => setSelectedBranchId(e.target.value)}
-              className="bg-transparent text-xs font-bold focus:outline-none cursor-pointer"
-            >
-              {branchOptions.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {lang === "en" ? b.en : b.ar}
-                </option>
-              ))}
-            </select>
+            {isAdmin ? (
+              <select
+                value={selectedBranchId}
+                onChange={(e) => setSelectedBranchId(e.target.value)}
+                className="bg-transparent text-xs font-bold focus:outline-none cursor-pointer"
+              >
+                {branchOptions.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {lang === "en" ? b.en : b.ar}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="text-xs font-bold">
+                {lang === "en" ? selectedBranchInfo.en : selectedBranchInfo.ar}
+              </span>
+            )}
           </div>
 
           <Btn
@@ -797,7 +804,7 @@ function BranchManagerPage() {
                     </p>
                   </div>
 
-                  {!st.onShift && (
+                  {isAdmin && !st.onShift && (
                     <button
                       type="button"
                       onClick={() => handleTriggerOpenShift(st)}

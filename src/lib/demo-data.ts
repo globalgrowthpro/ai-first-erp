@@ -1517,6 +1517,9 @@ export interface SystemPage {
 export const systemPages: SystemPage[] = [
   { id: "page-dashboard", path: "/", name: { ar: "لوحة التحكم التنفيذية", en: "Executive Dashboard" }, badge: { ar: "رئيسية", en: "Core" } },
   { id: "page-pos", path: "/pos", name: { ar: "شاشة الكاشير ونقاط البيع (POS)", en: "Point of Sale (POS)" }, badge: { ar: "كاشير", en: "POS" } },
+  { id: "page-branch-manager", path: "/branch-manager", name: { ar: "لوحة مدير الفرع", en: "Branch Manager Panel" }, badge: { ar: "فرع", en: "Branch" } },
+  { id: "page-branch-sales", path: "/branch-sales", name: { ar: "مبيعات الفروع", en: "Branch Sales" }, badge: { ar: "فروع", en: "Branches" } },
+  { id: "page-branches-users", path: "/branches-users", name: { ar: "تعيين مديري وطاقم الفروع (Admin فقط)", en: "Branches User Management (Admin Only)" }, badge: { ar: "أدمن", en: "Admin" } },
   { id: "page-sales", path: "/sales", name: { ar: "المبيعات وفواتير العملاء", en: "Sales & Invoices" }, badge: { ar: "تجاري", en: "Sales" } },
   { id: "page-discounts", path: "/discounts", name: { ar: "الخصومات والعروض الترويجية", en: "Discounts & Offers" }, badge: { ar: "عروض", en: "Promo" } },
   { id: "page-purchases", path: "/purchases", name: { ar: "المشتريات وأوامر التوريد", en: "Purchases & Orders" }, badge: { ar: "إمداد", en: "Supply" } },
