@@ -115,16 +115,21 @@ function BranchSalesReportPage() {
 
   const filteredOrders = useMemo(() => {
     if (!mounted) return [];
-    const targetInfo = effectiveBranch !== "all" ? BRANCH_NAMES_MAP[effectiveBranch] : undefined;
+    const targetResolved =
+      effectiveBranch !== "all" ? resolveBranchName(effectiveBranch, branchMap) : undefined;
     return orders.filter((o) => {
       if (o.status === "cancelled") return false;
       if (effectiveBranch !== "all") {
         const bId = (o.branchId || "").toLowerCase();
         const eff = effectiveBranch.toLowerCase();
-        const matchesId = bId === eff || bId.includes(eff);
+        const matchesId = bId === eff || bId.includes(eff) || eff.includes(bId);
+        const orderResolved = resolveBranchName(o.branchId, branchMap);
         const matchesName =
-          Boolean(targetInfo) &&
-          (o.branchName?.ar === targetInfo!.ar || o.branchName?.en === targetInfo!.en);
+          Boolean(targetResolved) &&
+          (o.branchName?.ar === targetResolved!.ar ||
+            o.branchName?.en === targetResolved!.en ||
+            orderResolved.ar === targetResolved!.ar ||
+            orderResolved.en === targetResolved!.en);
         if (!matchesId && !matchesName) return false;
       }
       if (fromDate || toDate) {
@@ -135,7 +140,7 @@ function BranchSalesReportPage() {
       }
       return true;
     });
-  }, [mounted, orders, effectiveBranch, fromDate, toDate]);
+  }, [mounted, orders, effectiveBranch, branchMap, fromDate, toDate]);
 
   const branchRows = useMemo<BranchSummaryRow[]>(() => {
     const map = new Map<string, BranchSummaryRow>();
@@ -189,9 +194,14 @@ function BranchSalesReportPage() {
 
       if (effectiveBranch !== "all") {
         const eff = effectiveBranch.toLowerCase();
-        const targetInfo = BRANCH_NAMES_MAP[effectiveBranch];
-        const matchesId = rawBr.toLowerCase() === eff || rawBr.toLowerCase().includes(eff) || String(s.shift_number || "").toLowerCase().includes(eff);
-        const matchesName = Boolean(targetInfo) && (resolved.ar === targetInfo!.ar || resolved.en === targetInfo!.en);
+        const targetResolved = resolveBranchName(effectiveBranch, branchMap);
+        const matchesId =
+          rawBr.toLowerCase() === eff ||
+          rawBr.toLowerCase().includes(eff) ||
+          eff.includes(rawBr.toLowerCase()) ||
+          String(s.shift_number || "").toLowerCase().includes(eff);
+        const matchesName =
+          resolved.ar === targetResolved.ar || resolved.en === targetResolved.en;
         if (!matchesId && !matchesName) continue;
       }
 
