@@ -40,6 +40,7 @@ import {
 import * as XLSX from "xlsx";
 import { safeDownloadWorkbook } from "@/lib/excel-utils";
 import { useI18n } from "@/lib/i18n";
+import { useAuthStore } from "@/lib/auth-store";
 import { useCompanySettings } from "@/lib/settings-store";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -268,8 +269,13 @@ type PosViewTab = "shifts" | "hourly" | "products" | "branches";
 
 export function AdminPosShiftsView() {
   const { pick, money, lang, dir } = useI18n();
+  const { currentUser } = useAuthStore();
   const { settings } = useCompanySettings();
   const currencySymbol = lang === "ar" ? "ج.م" : "EGP";
+
+  const isAdmin = currentUser.role === "admin";
+  const userAssignedBranch = currentUser.branchCode || currentUser.helpdeskBranch;
+  const isBranchRestricted = !isAdmin && Boolean(userAssignedBranch);
 
   // Active View Tab (Shifts, Hourly Report, Product Report, Branch Report)
   const [activeTab, setActiveTab] = useState<PosViewTab>("shifts");
@@ -284,6 +290,7 @@ export function AdminPosShiftsView() {
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedBranch, setSelectedBranch] = useState("all");
+  const effectiveBranch = isBranchRestricted ? (userAssignedBranch as string) : selectedBranch;
   const [selectedCashier, setSelectedCashier] = useState("all");
   const [selectedProduct, setSelectedProduct] = useState("all");
   const [selectedStatus, setSelectedStatus] = useState("all");
@@ -767,16 +774,16 @@ export function AdminPosShiftsView() {
       }
 
       // 2. Branch Filter (ID, Name or Slug)
-      if (selectedBranch !== "all") {
-        const matchesId = s.branchId === selectedBranch;
+      if (effectiveBranch !== "all") {
+        const matchesId = s.branchId === effectiveBranch;
         const matchesName =
-          s.branchName.ar.toLowerCase().includes(selectedBranch.toLowerCase()) ||
-          s.branchName.en.toLowerCase().includes(selectedBranch.toLowerCase());
+          s.branchName.ar.toLowerCase().includes(effectiveBranch.toLowerCase()) ||
+          s.branchName.en.toLowerCase().includes(effectiveBranch.toLowerCase());
         const matchesKnownSlug =
-          (selectedBranch === "korba" && (s.branchName.ar.includes("الكوربة") || s.branchId.includes("korba") || s.branchId.endsWith("01"))) ||
-          (selectedBranch === "maadi" && (s.branchName.ar.includes("المعادي") || s.branchId.includes("maadi") || s.branchId.endsWith("02"))) ||
-          (selectedBranch === "tagamoa" && (s.branchName.ar.includes("التجمع") || s.branchId.includes("tagamoa") || s.branchId.endsWith("03"))) ||
-          (selectedBranch === "kitchen" && (s.branchName.ar.includes("المطبخ") || s.branchId.includes("27e6e065") || s.branchId.endsWith("04")));
+          (effectiveBranch === "korba" && (s.branchName.ar.includes("الكوربة") || s.branchId.includes("korba") || s.branchId.endsWith("01"))) ||
+          (effectiveBranch === "maadi" && (s.branchName.ar.includes("المعادي") || s.branchId.includes("maadi") || s.branchId.endsWith("02"))) ||
+          (effectiveBranch === "tagamoa" && (s.branchName.ar.includes("التجمع") || s.branchId.includes("tagamoa") || s.branchId.endsWith("03"))) ||
+          (effectiveBranch === "kitchen" && (s.branchName.ar.includes("المطبخ") || s.branchId.includes("27e6e065") || s.branchId.endsWith("04")));
         if (!matchesId && !matchesName && !matchesKnownSlug) {
           return false;
         }
@@ -818,7 +825,7 @@ export function AdminPosShiftsView() {
 
       return true;
     });
-  }, [shifts, searchQuery, selectedBranch, selectedCashier, selectedStatus, dateFrom, dateTo, matchingShiftIdsForProduct]);
+  }, [shifts, searchQuery, effectiveBranch, selectedCashier, selectedStatus, dateFrom, dateTo, matchingShiftIdsForProduct]);
 
   // Filtered Orders List (for Hourly, Product, Branch Reports)
   const filteredOrders = useMemo(() => {
@@ -832,13 +839,13 @@ export function AdminPosShiftsView() {
       }
 
       // 2. Branch Filter
-      if (selectedBranch !== "all") {
+      if (effectiveBranch !== "all") {
         const branchMatch =
-          o.branchId === selectedBranch ||
-          (selectedBranch === "korba" && (o.branchId?.includes("korba") || o.branchId?.endsWith("01"))) ||
-          (selectedBranch === "maadi" && (o.branchId?.includes("maadi") || o.branchId?.endsWith("02"))) ||
-          (selectedBranch === "tagamoa" && (o.branchId?.includes("tagamoa") || o.branchId?.endsWith("03"))) ||
-          (selectedBranch === "kitchen" && (o.branchId?.includes("kitchen") || o.branchId?.includes("27e6e065")));
+          o.branchId === effectiveBranch ||
+          (effectiveBranch === "korba" && (o.branchId?.includes("korba") || o.branchId?.endsWith("01"))) ||
+          (effectiveBranch === "maadi" && (o.branchId?.includes("maadi") || o.branchId?.endsWith("02"))) ||
+          (effectiveBranch === "tagamoa" && (o.branchId?.includes("tagamoa") || o.branchId?.endsWith("03"))) ||
+          (effectiveBranch === "kitchen" && (o.branchId?.includes("kitchen") || o.branchId?.includes("27e6e065")));
         if (!branchMatch) return false;
       }
 
@@ -863,7 +870,7 @@ export function AdminPosShiftsView() {
 
       return true;
     });
-  }, [orders, searchQuery, selectedBranch, selectedCashier, dateFrom, dateTo, matchingOrderIdSetForProduct]);
+  }, [orders, searchQuery, effectiveBranch, selectedCashier, dateFrom, dateTo, matchingOrderIdSetForProduct]);
 
   // Set of matching order IDs for filtering order items
   const filteredOrderIdSet = useMemo(() => {
@@ -1765,19 +1772,33 @@ export function AdminPosShiftsView() {
 
           {/* Branch Filter */}
           <div className="relative">
-            <select
-              value={selectedBranch}
-              onChange={(e) => setSelectedBranch(e.target.value)}
-              className="w-full text-xs font-bold py-2 px-3 pe-8 rounded-xl border border-border/80 bg-background text-foreground focus:outline-none cursor-pointer appearance-none"
-            >
-              <option value="all">📍 {lang === "ar" ? "كل الفروع" : "All Branches"}</option>
-              {branchFilterOptions.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {pick(b.ar, b.en)}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-3.5 h-3.5 absolute end-2.5 top-1/2 -translate-y-1/2 pointer-events-none opacity-50" />
+            {isBranchRestricted ? (
+              <div className="w-full text-xs font-bold py-2 px-3 rounded-xl border border-border/80 bg-muted/60 text-foreground flex items-center gap-1.5">
+                <Store className="w-3.5 h-3.5 text-primary shrink-0" />
+                <span className="truncate">
+                  {pick(
+                    resolveBranchName(effectiveBranch, dynamicBranchMap).ar,
+                    resolveBranchName(effectiveBranch, dynamicBranchMap).en
+                  )}
+                </span>
+              </div>
+            ) : (
+              <>
+                <select
+                  value={selectedBranch}
+                  onChange={(e) => setSelectedBranch(e.target.value)}
+                  className="w-full text-xs font-bold py-2 px-3 pe-8 rounded-xl border border-border/80 bg-background text-foreground focus:outline-none cursor-pointer appearance-none"
+                >
+                  <option value="all">📍 {lang === "ar" ? "كل الفروع" : "All Branches"}</option>
+                  {branchFilterOptions.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {pick(b.ar, b.en)}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 absolute end-2.5 top-1/2 -translate-y-1/2 pointer-events-none opacity-50" />
+              </>
+            )}
           </div>
 
           {/* Cashier Filter */}
@@ -1925,12 +1946,12 @@ export function AdminPosShiftsView() {
           </div>
 
           {/* Reset Filters */}
-          {(searchQuery || selectedBranch !== "all" || selectedCashier !== "all" || selectedProduct !== "all" || selectedStatus !== "all" || datePreset !== "all") && (
+          {(searchQuery || (!isBranchRestricted && selectedBranch !== "all") || selectedCashier !== "all" || selectedProduct !== "all" || selectedStatus !== "all" || datePreset !== "all") && (
             <button
               type="button"
               onClick={() => {
                 setSearchQuery("");
-                setSelectedBranch("all");
+                if (!isBranchRestricted) setSelectedBranch("all");
                 setSelectedCashier("all");
                 setSelectedProduct("all");
                 setSelectedStatus("all");
@@ -2726,27 +2747,36 @@ export function AdminPosShiftsView() {
                 <label className="font-bold text-foreground block mb-1">
                   {lang === "ar" ? "فرع نقطة البيع:" : "Terminal Branch:"}
                 </label>
-                <select
-                  value={newShiftForm.branchId}
-                  onChange={(e) => {
-                    const brId = e.target.value;
-                    const matchedCashier = POS_BRANCH_CASHIERS.find((c) => c.branchId === brId) || POS_BRANCH_CASHIERS[0]!;
-                    setNewShiftForm({
-                      ...newShiftForm,
-                      branchId: brId,
-                      cashierId: matchedCashier.id,
-                      cashierName: matchedCashier.name.ar,
-                      cashierCode: matchedCashier.code,
-                    });
-                  }}
-                  className="w-full p-2.5 rounded-xl border border-border/80 bg-background font-bold text-xs"
-                >
-                  {POS_BRANCHES.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {pick(b.ar, b.en)}
-                    </option>
-                  ))}
-                </select>
+                {isBranchRestricted ? (
+                  <div className="w-full p-2.5 rounded-xl border border-border/80 bg-muted/60 font-bold text-xs text-foreground">
+                    {pick(
+                      resolveBranchName(effectiveBranch, dynamicBranchMap).ar,
+                      resolveBranchName(effectiveBranch, dynamicBranchMap).en
+                    )}
+                  </div>
+                ) : (
+                  <select
+                    value={newShiftForm.branchId}
+                    onChange={(e) => {
+                      const brId = e.target.value;
+                      const matchedCashier = POS_BRANCH_CASHIERS.find((c) => c.branchId === brId) || POS_BRANCH_CASHIERS[0]!;
+                      setNewShiftForm({
+                        ...newShiftForm,
+                        branchId: brId,
+                        cashierId: matchedCashier.id,
+                        cashierName: matchedCashier.name.ar,
+                        cashierCode: matchedCashier.code,
+                      });
+                    }}
+                    className="w-full p-2.5 rounded-xl border border-border/80 bg-background font-bold text-xs"
+                  >
+                    {POS_BRANCHES.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {pick(b.ar, b.en)}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
               {/* Select Cashier */}
