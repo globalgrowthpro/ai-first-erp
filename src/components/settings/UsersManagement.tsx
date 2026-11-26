@@ -2696,7 +2696,7 @@ function UserFormModal({
     } else if (role === "branch_manager") {
       setFormData((prev) => ({
         ...prev,
-        allowedPages: ["/dashboard", "/pos", "/sales", "/inventory", "/attendance"],
+        allowedPages: ["/", "/branch-manager", "/branch-sales", "/pos", "/sales", "/inventory"],
       }));
     } else if (role === "purchase") {
       setFormData((prev) => ({

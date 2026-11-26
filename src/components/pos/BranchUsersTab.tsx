@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import {
   Building2,
+  Check,
   CheckCircle2,
   Crown,
   Plus,
@@ -11,9 +12,10 @@ import {
   UserMinus,
   UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { saveProvisionedAccount } from "@/lib/auth-store";
+import { saveProvisionedAccount, useAuthStore } from "@/lib/auth-store";
 import { BRANCH_NAMES_MAP } from "@/lib/pos-orders-store";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -46,13 +48,27 @@ const ROLE_OPTIONS = [
 
 export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsersTabProps) {
   const { pick, lang } = useI18n();
+  const { currentUser } = useAuthStore();
+  const isAdmin = currentUser.role === "admin";
+
   const [users, setUsers] = useState<BranchUserRow[]>([]);
   const [branchMeta, setBranchMeta] = useState<{ managerName?: string | null; code?: string; nameAr?: string }>({});
   const [loading, setLoading] = useState(true);
   const [savingUserId, setSavingUserId] = useState<string | null>(null);
 
+  // Searchable Manager Picker state
+  const [managerSearch, setManagerSearch] = useState("");
+  const [managerDropdownOpen, setManagerDropdownOpen] = useState(false);
+
+  // Searchable Multi-Select Staff Picker state
+  const [staffSearch, setStaffSearch] = useState("");
+  const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
+  const [staffRoleToAssign, setStaffRoleToAssign] = useState("pos_cashier");
+  const [bulkAssigning, setBulkAssigning] = useState(false);
+
+  // Table filter
   const [searchQuery, setSearchQuery] = useState("");
-  const [scopeFilter, setScopeFilter] = useState<"branch" | "unassigned" | "all">("all");
+  const [scopeFilter, setScopeFilter] = useState<"branch" | "unassigned" | "all">("branch");
 
   // Add / Provision Modal
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -133,6 +149,7 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
 
   useEffect(() => {
     setNewBranch(selectedBranchId);
+    setSelectedStaffIds([]);
   }, [selectedBranchId]);
 
   const matchesSelectedBranch = useCallback(
@@ -161,10 +178,24 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
   const branchUsersList = useMemo(() => users.filter(matchesSelectedBranch), [users, matchesSelectedBranch]);
 
   const assignedManager = useMemo(() => {
-    return (
-      branchUsersList.find((u) => u.role === "branch_manager" || u.role === "manager") || null
-    );
+    return branchUsersList.find((u) => u.role === "branch_manager" || u.role === "manager") || null;
   }, [branchUsersList]);
+
+  const managerCandidates = useMemo(() => {
+    const q = managerSearch.trim().toLowerCase();
+    return users.filter((u) => {
+      if (!q) return true;
+      return `${u.fullNameAr} ${u.fullNameEn} ${u.email}`.toLowerCase().includes(q);
+    });
+  }, [users, managerSearch]);
+
+  const staffCandidates = useMemo(() => {
+    const q = staffSearch.trim().toLowerCase();
+    return users.filter((u) => {
+      if (q && !`${u.fullNameAr} ${u.fullNameEn} ${u.email}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [users, staffSearch]);
 
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -180,9 +211,11 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
   }, [users, scopeFilter, searchQuery, matchesSelectedBranch]);
 
   const getAllowedPagesForRole = (role: string): string[] => {
-    if (role === "admin") return ["/", "/pos", "/pos-shifts", "/branch-manager", "/branch-sales", "/sales", "/purchases", "/inventory", "/reports", "/settings"];
+    if (role === "admin") {
+      return ["/", "/pos", "/pos-shifts", "/branch-manager", "/branches-users", "/branch-sales", "/sales", "/purchases", "/inventory", "/reports", "/settings"];
+    }
     if (role === "branch_manager" || role === "manager") {
-      return ["/branch-manager", "/pos", "/pos-shifts", "/branch-sales", "/inventory", "/helpdesk"];
+      return ["/", "/branch-manager", "/branch-sales", "/pos", "/sales", "/inventory"];
     }
     if (role === "pos_cashier") return ["/pos"];
     if (role === "warehouse") return ["/inventory", "/dispatch"];
@@ -190,11 +223,11 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
   };
 
   const handleAssignUserToBranch = async (user: BranchUserRow, targetBranchId: string, newRoleValue?: string) => {
+    if (!isAdmin) return;
     setSavingUserId(user.id);
     const roleToSave = newRoleValue || user.role;
     const targetBrInfo = BRANCH_NAMES_MAP[targetBranchId];
     try {
-      // 1. Update profiles.branch & helpdesk_branch
       const { error: profErr } = await supabase
         .from("profiles")
         .update({
@@ -209,31 +242,27 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
         return;
       }
 
-      // 2. Update user_roles if changed or assigning manager
       if (newRoleValue) {
-        try {
-          await supabase.from("user_roles").delete().eq("user_id", user.id);
-          await supabase.from("user_roles").insert({ user_id: user.id, role: roleToSave as any });
-        } catch (roleErr) {
-          console.warn("Role update warning:", roleErr);
-        }
+        await supabase.from("user_roles").delete().eq("user_id", user.id);
+        await supabase.from("user_roles").insert({ user_id: user.id, role: roleToSave as any });
 
-        // Update user_pages
         const pages = getAllowedPagesForRole(roleToSave);
-        try {
-          await supabase.from("user_pages").delete().eq("user_id", user.id);
-          await supabase
-            .from("user_pages")
-            .insert(pages.map((pagePath) => ({ user_id: user.id, page_path: pagePath })));
-        } catch {}
+        await supabase.from("user_pages").delete().eq("user_id", user.id);
+        await supabase
+          .from("user_pages")
+          .insert(pages.map((pagePath) => ({ user_id: user.id, page_path: pagePath })));
       }
 
-      // 3. If assigned as branch_manager, update branches.manager_name
       if (roleToSave === "branch_manager" && targetBranchId) {
         await supabase
           .from("branches")
           .update({ manager_name: user.fullNameAr, updated_at: new Date().toISOString() })
           .eq("code", targetBranchId);
+      } else if (!targetBranchId && assignedManager?.id === user.id) {
+        await supabase
+          .from("branches")
+          .update({ manager_name: null, updated_at: new Date().toISOString() })
+          .eq("code", selectedBranchId);
       }
 
       toast.success(
@@ -241,13 +270,55 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
           ? pick(`تم تعيين ${user.fullNameAr} على ${targetBrInfo?.ar || targetBranchId}`, `Assigned ${user.fullNameEn} to ${targetBrInfo?.en || targetBranchId}`)
           : pick(`تمت إزالة ${user.fullNameAr} من الفرع`, `Removed ${user.fullNameEn} from branch`)
       );
+      setManagerDropdownOpen(false);
       await fetchBranchUsers();
     } finally {
       setSavingUserId(null);
     }
   };
 
+  const handleBulkAssignStaff = async () => {
+    if (!isAdmin || selectedStaffIds.length === 0) return;
+    setBulkAssigning(true);
+    const targetBrInfo = BRANCH_NAMES_MAP[selectedBranchId];
+    try {
+      for (const uid of selectedStaffIds) {
+        await supabase
+          .from("profiles")
+          .update({
+            branch: selectedBranchId,
+            helpdesk_branch: targetBrInfo ? targetBrInfo.ar : selectedBranchId,
+            updated_at: new Date().toISOString(),
+          } as any)
+          .eq("id", uid);
+
+        await supabase.from("user_roles").delete().eq("user_id", uid);
+        await supabase.from("user_roles").insert({ user_id: uid, role: staffRoleToAssign as any });
+
+        const pages = getAllowedPagesForRole(staffRoleToAssign);
+        await supabase.from("user_pages").delete().eq("user_id", uid);
+        await supabase
+          .from("user_pages")
+          .insert(pages.map((pagePath) => ({ user_id: uid, page_path: pagePath })));
+      }
+
+      toast.success(
+        pick(
+          `تمت إضافة ${selectedStaffIds.length} موظف إلى ${currentBranchInfo.ar}`,
+          `Assigned ${selectedStaffIds.length} staff members to ${currentBranchInfo.en}`
+        )
+      );
+      setSelectedStaffIds([]);
+      await fetchBranchUsers();
+    } catch (err: any) {
+      toast.error(err?.message || pick("فشل تعيين الموظفين", "Failed to assign staff"));
+    } finally {
+      setBulkAssigning(false);
+    }
+  };
+
   const handleCreateBranchUser = async () => {
+    if (!isAdmin) return;
     const email = newEmail.trim().toLowerCase();
     const nameAr = newNameAr.trim();
     const nameEn = newNameEn.trim() || nameAr;
@@ -285,7 +356,6 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
       setNewPassword("");
       await fetchBranchUsers();
     } catch (err: any) {
-      console.error(err);
       toast.error(err?.message || pick("فشل إنشاء الحساب", "Failed to create account"));
     } finally {
       setCreating(false);
@@ -294,54 +364,175 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
 
   return (
     <div className="space-y-5">
-      {/* Selected Branch Leadership Summary */}
-      <div className="grid gap-4 md:grid-cols-3">
-        <div className="surface-panel rounded-2xl border border-border/80 p-4 flex items-center gap-3 shadow-xs">
-          <div className="p-2.5 rounded-xl bg-amber-500/15 text-amber-600">
-            <Crown className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[11px] text-muted-foreground block">
-              {pick(`مدير ${currentBranchInfo.ar}`, `${currentBranchInfo.en} Manager`)}
+      {/* Top Branch Selector & Leadership Overview */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        {/* 1. Branch Selector + Provision */}
+        <div className="surface-panel rounded-2xl border border-border/80 p-4 space-y-3 shadow-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-black flex items-center gap-1.5 text-foreground">
+              <Building2 className="w-4 h-4 text-primary" />
+              {pick("1. اختر الفرع", "1. Select Branch")}
             </span>
-            <span className="font-black text-sm text-foreground truncate block">
-              {assignedManager?.fullNameAr || branchMeta.managerName || pick("غير معين بعد", "Not assigned")}
+            <Btn size="sm" onClick={() => setAddModalOpen(true)} className="gap-1 text-xs">
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>{pick("حساب جديد", "New User")}</span>
+            </Btn>
+          </div>
+          <select
+            value={selectedBranchId}
+            onChange={(e) => onBranchChange(e.target.value)}
+            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold cursor-pointer"
+          >
+            {branchOptions.map((b) => (
+              <option key={b.id} value={b.id}>
+                {lang === "en" ? b.en : b.ar}
+              </option>
+            ))}
+          </select>
+          <div className="text-[11px] text-muted-foreground flex items-center justify-between">
+            <span>{pick("الطاقم المعين حالياً:", "Assigned staff:")}</span>
+            <span className="font-mono font-black text-foreground">{branchUsersList.length}</span>
+          </div>
+        </div>
+
+        {/* 2. Searchable Single-Select Manager Assignment */}
+        <div className="surface-panel rounded-2xl border border-border/80 p-4 space-y-2.5 shadow-xs relative">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-black flex items-center gap-1.5 text-foreground">
+              <Crown className="w-4 h-4 text-amber-500" />
+              {pick("2. تعيين مدير الفرع (قائمة بحث)", "2. Assign Branch Manager (Search)")}
             </span>
             {assignedManager && (
-              <span className="text-[10px] font-mono text-muted-foreground">{assignedManager.email}</span>
+              <button
+                type="button"
+                onClick={() => handleAssignUserToBranch(assignedManager, "", "sales")}
+                className="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer flex items-center gap-0.5"
+              >
+                <X className="w-3 h-3" />
+                {pick("إزالة المدير", "Remove")}
+              </button>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs">
+            <span className="text-[10px] text-muted-foreground block">{pick("المدير الحالي:", "Current Manager:")}</span>
+            <span className="font-black text-foreground">
+              {assignedManager?.fullNameAr || branchMeta.managerName || pick("غير معين بعد", "Not assigned")}
+            </span>
+          </div>
+
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-muted-foreground absolute start-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={managerSearch}
+              onFocus={() => setManagerDropdownOpen(true)}
+              onChange={(e) => {
+                setManagerSearch(e.target.value);
+                setManagerDropdownOpen(true);
+              }}
+              placeholder={pick("ابحث لتعيين مدير فرع...", "Search user to assign as manager...")}
+              className="w-full rounded-xl border border-border bg-background ps-8 pe-3 py-1.5 text-xs"
+            />
+            {managerDropdownOpen && (
+              <div className="absolute z-40 mt-1 w-full rounded-xl border border-border bg-popover text-popover-foreground shadow-lg max-h-48 overflow-y-auto p-1 space-y-0.5">
+                <div className="flex items-center justify-between px-2 py-1 text-[10px] text-muted-foreground">
+                  <span>{pick("اختر مديراً للفرع", "Select manager")}</span>
+                  <button type="button" onClick={() => setManagerDropdownOpen(false)} className="font-bold cursor-pointer">✕</button>
+                </div>
+                {managerCandidates.slice(0, 20).map((u) => (
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => handleAssignUserToBranch(u, selectedBranchId, "branch_manager")}
+                    className="w-full text-start px-2.5 py-1.5 rounded-lg hover:bg-muted text-xs flex items-center justify-between cursor-pointer"
+                  >
+                    <span className="font-bold truncate">{lang === "en" ? u.fullNameEn : u.fullNameAr}</span>
+                    <span className="text-[10px] font-mono text-muted-foreground truncate ms-2">{u.email}</span>
+                  </button>
+                ))}
+              </div>
             )}
           </div>
         </div>
 
-        <div className="surface-panel rounded-2xl border border-border/80 p-4 flex items-center gap-3 shadow-xs">
-          <div className="p-2.5 rounded-xl bg-primary/10 text-primary">
-            <Users className="w-5 h-5" />
-          </div>
-          <div>
-            <span className="text-[11px] text-muted-foreground block">
-              {pick("طاقم الفرع المعين", "Assigned Branch Staff")}
+        {/* 3. Searchable Multi-Select Staff Assignment */}
+        <div className="surface-panel rounded-2xl border border-border/80 p-4 space-y-2.5 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-black flex items-center gap-1.5 text-foreground">
+              <Users className="w-4 h-4 text-primary" />
+              {pick("3. إضافة موظفين (قائمة متعددة)", "3. Add Staff (Multi-Select)")}
             </span>
-            <span className="font-mono font-black text-lg text-foreground">{branchUsersList.length}</span>
+            <select
+              value={staffRoleToAssign}
+              onChange={(e) => setStaffRoleToAssign(e.target.value)}
+              className="rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-semibold"
+            >
+              <option value="pos_cashier">{pick("كاشير فرع", "POS Cashier")}</option>
+              <option value="sales">{pick("مبيعات", "Sales")}</option>
+              <option value="warehouse">{pick("مخازن", "Warehouse")}</option>
+            </select>
           </div>
-        </div>
 
-        <div className="surface-panel rounded-2xl border border-border/80 p-4 flex items-center justify-between gap-2 shadow-xs">
-          <div>
-            <span className="text-[11px] text-muted-foreground block">
-              {pick("إضافة مدير أو كاشير للفرع", "Provision Branch User")}
-            </span>
-            <span className="text-xs font-bold text-foreground">
-              {pick("حساب دخول مباشر + صلاحيات", "Direct login + role permissions")}
-            </span>
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-muted-foreground absolute start-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={staffSearch}
+              onChange={(e) => setStaffSearch(e.target.value)}
+              placeholder={pick("ابحث عن موظفين للإضافة...", "Search staff to add...")}
+              className="w-full rounded-xl border border-border bg-background ps-8 pe-3 py-1.5 text-xs"
+            />
           </div>
-          <Btn size="sm" onClick={() => setAddModalOpen(true)} className="gap-1.5 text-xs shrink-0">
-            <UserPlus className="w-4 h-4" />
-            <span>{pick("إضافة حساب", "Add User")}</span>
+
+          <div className="max-h-28 overflow-y-auto rounded-xl border border-border/70 bg-background/70 p-1.5 space-y-1">
+            {staffCandidates.map((u) => {
+              const checked = selectedStaffIds.includes(u.id);
+              const alreadyHere = matchesSelectedBranch(u);
+              return (
+                <label
+                  key={u.id}
+                  className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg hover:bg-muted text-[11px] cursor-pointer"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => {
+                        if (e.target.checked) setSelectedStaffIds((prev) => [...prev, u.id]);
+                        else setSelectedStaffIds((prev) => prev.filter((id) => id !== u.id));
+                      }}
+                      className="rounded border-border text-primary"
+                    />
+                    <span className="font-semibold truncate">{lang === "en" ? u.fullNameEn : u.fullNameAr}</span>
+                  </span>
+                  {alreadyHere && (
+                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 font-bold shrink-0">
+                      {pick("معين", "Assigned")}
+                    </span>
+                  )}
+                </label>
+              );
+            })}
+          </div>
+
+          <Btn
+            size="sm"
+            onClick={handleBulkAssignStaff}
+            disabled={bulkAssigning || selectedStaffIds.length === 0}
+            className="w-full gap-1.5 text-xs"
+          >
+            <Check className="w-3.5 h-3.5" />
+            <span>
+              {bulkAssigning
+                ? pick("جاري التعيين...", "Assigning...")
+                : pick(`إضافة المحددين للفرع (${selectedStaffIds.length})`, `Assign Selected (${selectedStaffIds.length})`)}
+            </span>
           </Btn>
         </div>
       </div>
 
-      {/* Filters & Controls */}
+      {/* Assigned Users Table */}
       <div className="surface-panel rounded-2xl border border-border/80 p-4 space-y-4 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -359,8 +550,8 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
             <div className="flex items-center gap-1 bg-muted/50 p-1 rounded-xl">
               {(
                 [
-                  ["all", pick(`كل المستخدمين (${users.length})`, `All Users (${users.length})`)],
                   ["branch", pick(`طاقم هذا الفرع (${branchUsersList.length})`, `This Branch (${branchUsersList.length})`)],
+                  ["all", pick(`كل المستخدمين (${users.length})`, `All Users (${users.length})`)],
                   ["unassigned", pick("غير معينين", "Unassigned")],
                 ] as const
               ).map(([key, label]) => (
@@ -378,36 +569,19 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 bg-background border border-border rounded-xl px-2.5 py-1.5">
-              <Building2 className="w-3.5 h-3.5 text-primary" />
-              <select
-                value={selectedBranchId}
-                onChange={(e) => onBranchChange(e.target.value)}
-                className="bg-transparent text-xs font-bold focus:outline-none cursor-pointer"
-              >
-                {branchOptions.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {lang === "en" ? b.en : b.ar}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <Btn variant="outline" size="sm" onClick={fetchBranchUsers} className="gap-1.5 text-xs">
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-              <span>{pick("تحديث", "Refresh")}</span>
-            </Btn>
-          </div>
+          <Btn variant="outline" size="sm" onClick={fetchBranchUsers} className="gap-1.5 text-xs">
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+            <span>{pick("تحديث", "Refresh")}</span>
+          </Btn>
         </div>
 
-        {/* Users Table */}
         <div className="overflow-x-auto">
           <DataTable
             head={[
               pick("المستخدم", "User"),
               pick("الدور الوظيفي", "Role"),
               pick("الفرع المعين", "Assigned Branch"),
-              pick("تعيين سريع للفرع الحالي", "Quick Assign"),
+              pick("تعديل / إزالة التعيين", "Edit / Unassign"),
             ]}
           >
             {filteredUsers.length === 0 ? (
@@ -466,7 +640,7 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-400 hover:bg-amber-500/25 text-[11px] font-bold cursor-pointer"
                         >
                           <Crown className="w-3 h-3" />
-                          <span>{pick("تعيين مدير فرع", "Set Manager")}</span>
+                          <span>{pick("تعيين مدير", "Set Manager")}</span>
                         </button>
 
                         {!isInSelectedBranch ? (
@@ -477,7 +651,7 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 text-[11px] font-bold cursor-pointer"
                           >
                             <CheckCircle2 className="w-3 h-3" />
-                            <span>{pick("إضافة للطاقم", "Add Staff")}</span>
+                            <span>{pick("إضافة للفرع", "Assign")}</span>
                           </button>
                         ) : (
                           <button
@@ -488,6 +662,7 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
                             title={pick("إزالة من الفرع", "Unassign from branch")}
                           >
                             <UserMinus className="w-3 h-3" />
+                            <span>{pick("إزالة", "Remove")}</span>
                           </button>
                         )}
                       </div>

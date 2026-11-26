@@ -155,15 +155,17 @@ function NavList({
   ).length;
 
   const hasWildcard = allowedPages.includes("*") || (isAdmin && allowedPages.length === 0);
-  const visibleItems = items.filter(
-    (item) =>
+  const visibleItems = items.filter((item) => {
+    if (item.to === "/branches-users") return Boolean(isAdmin);
+    return (
       isAdmin ||
       hasWildcard ||
       allowedPages.includes(item.to) ||
       (item.to === "/discounts" && allowedPages.includes("/sales")) ||
       ((item.to === "/customers" || item.to === "/suppliers") &&
         (allowedPages.includes("/partners") || allowedPages.includes("/customers") || allowedPages.includes("/suppliers")))
-  );
+    );
+  });
   if (visibleItems.length === 0) return null;
 
   return (
@@ -232,18 +234,19 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const isPageAllowed =
     isAdmin ||
-    hasWildcardAccess ||
-    currentUser.allowedPages.includes(normalizedPath) ||
-    (normalizedPath === "/discounts" && currentUser.allowedPages.includes("/sales")) ||
-    ((normalizedPath === "/sales-analysis" || normalizedPath === "/branch-sales") &&
-      (currentUser.allowedPages.includes("/sales") || currentUser.allowedPages.includes("/reports") || currentUser.allowedPages.includes("/sales-analysis"))) ||
-    ((normalizedPath === "/branch-manager" || normalizedPath === "/branches-users") &&
-      (currentUser.role === "branch_manager" || currentUser.allowedPages.includes("/pos") || currentUser.allowedPages.includes("/pos-shifts") || currentUser.allowedPages.includes("/branch-sales"))) ||
-    ((normalizedPath === "/customers" || normalizedPath === "/suppliers") &&
-      (currentUser.allowedPages.includes("/partners") || currentUser.allowedPages.includes("/customers") || currentUser.allowedPages.includes("/suppliers"))) ||
-    currentUser.allowedPages.some(
-      (page) => page !== "/" && (normalizedPath === page || normalizedPath.startsWith(page + "/"))
-    );
+    (normalizedPath !== "/branches-users" &&
+      (hasWildcardAccess ||
+        currentUser.allowedPages.includes(normalizedPath) ||
+        (normalizedPath === "/discounts" && currentUser.allowedPages.includes("/sales")) ||
+        ((normalizedPath === "/sales-analysis" || normalizedPath === "/branch-sales") &&
+          (currentUser.allowedPages.includes("/sales") || currentUser.allowedPages.includes("/reports") || currentUser.allowedPages.includes("/sales-analysis"))) ||
+        (normalizedPath === "/branch-manager" &&
+          (currentUser.role === "branch_manager" || currentUser.allowedPages.includes("/branch-manager") || currentUser.allowedPages.includes("/branch-sales"))) ||
+        ((normalizedPath === "/customers" || normalizedPath === "/suppliers") &&
+          (currentUser.allowedPages.includes("/partners") || currentUser.allowedPages.includes("/customers") || currentUser.allowedPages.includes("/suppliers"))) ||
+        currentUser.allowedPages.some(
+          (page) => page !== "/" && (normalizedPath === page || normalizedPath.startsWith(page + "/"))
+        )));
 
   // Check if on POS screen to render dedicated full-screen POS terminal
   const isPosPage = normalizedPath === "/pos";
@@ -321,9 +324,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
 
-  const allowedNavItems = [...erpNav, ...controlNav].filter(
-    (item) => isAdmin || currentUser.allowedPages.includes("*") || currentUser.allowedPages.includes(item.to)
-  );
+  const allowedNavItems = [...erpNav, ...controlNav].filter((item) => {
+    if (item.to === "/branches-users") return isAdmin;
+    return isAdmin || currentUser.allowedPages.includes("*") || currentUser.allowedPages.includes(item.to);
+  });
 
   const searchResults = searchQuery.trim()
     ? allowedNavItems.filter((item) => {
@@ -355,6 +359,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   });
 
   const filteredDrawerControl = controlNav.filter((item) => {
+    if (item.to === "/branches-users" && !isAdmin) return false;
     const isAllowed = isAdmin || currentUser.allowedPages.includes("*") || currentUser.allowedPages.includes(item.to);
     if (!isAllowed) return false;
     if (!drawerSearchQuery.trim()) return true;
