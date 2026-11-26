@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Building2,
@@ -57,9 +57,14 @@ function BranchSalesReportPage() {
   const { pick, lang } = useI18n();
   const { currentUser } = useAuthStore();
   const { orders, loading, refresh } = usePosOrdersStore();
+  const [mounted, setMounted] = useState(false);
 
-  const isAdmin = currentUser.role === "admin";
-  const userAssignedBranch = currentUser.branchCode || currentUser.helpdeskBranch;
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const isAdmin = mounted ? currentUser.role === "admin" : true;
+  const userAssignedBranch = mounted ? (currentUser.branchCode || currentUser.helpdeskBranch) : undefined;
   const isBranchRestricted = !isAdmin && Boolean(userAssignedBranch);
 
   const todayCairo = useMemo(() => getCairoDateKey(new Date()), []);
@@ -89,9 +94,18 @@ function BranchSalesReportPage() {
   };
 
   const filteredOrders = useMemo(() => {
+    const targetInfo = effectiveBranch !== "all" ? BRANCH_NAMES_MAP[effectiveBranch] : undefined;
     return orders.filter((o) => {
       if (o.status === "cancelled") return false;
-      if (effectiveBranch !== "all" && o.branchId !== effectiveBranch) return false;
+      if (effectiveBranch !== "all") {
+        const bId = (o.branchId || "").toLowerCase();
+        const eff = effectiveBranch.toLowerCase();
+        const matchesId = bId === eff || bId.includes(eff);
+        const matchesName =
+          Boolean(targetInfo) &&
+          (o.branchName?.ar === targetInfo!.ar || o.branchName?.en === targetInfo!.en);
+        if (!matchesId && !matchesName) return false;
+      }
       if (fromDate || toDate) {
         const dKey = getCairoDateKey(o.createdAt);
         if (!dKey) return false;
@@ -376,11 +390,11 @@ function BranchSalesReportPage() {
         <div className="bg-cyan-100 dark:bg-cyan-950/60 border-b border-cyan-300 dark:border-cyan-800 px-4 py-2 flex flex-wrap items-center justify-around gap-4 text-xs font-black text-slate-900 dark:text-cyan-100">
           <span>
             {pick("السلسلة:", "Chain:")}{" "}
-            {selectedBranch === "all"
+            {effectiveBranch === "all"
               ? pick("الكل", "All")
               : pick(
-                  BRANCH_NAMES_MAP[selectedBranch]?.ar || selectedBranch,
-                  BRANCH_NAMES_MAP[selectedBranch]?.en || selectedBranch
+                  BRANCH_NAMES_MAP[effectiveBranch]?.ar || effectiveBranch,
+                  BRANCH_NAMES_MAP[effectiveBranch]?.en || effectiveBranch
                 )}
           </span>
           <span>
@@ -428,12 +442,16 @@ function BranchSalesReportPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/70">
-              {branchRows.length === 0 ? (
+              {!mounted || (loading && branchRows.length === 0) ? (
                 <tr>
                   <td colSpan={10} className="p-8 text-center text-muted-foreground font-bold">
-                    {loading
-                      ? pick("جاري تحميل مبيعات الفروع من قاعدة البيانات...", "Loading branch sales from database...")
-                      : pick("لا توجد مبيعات مسجلة في الفترة المحددة", "No sales found for the selected period")}
+                    {pick("جاري تحميل مبيعات الفروع من قاعدة البيانات...", "Loading branch sales from database...")}
+                  </td>
+                </tr>
+              ) : branchRows.length === 0 ? (
+                <tr>
+                  <td colSpan={10} className="p-8 text-center text-muted-foreground font-bold">
+                    {pick("لا توجد مبيعات مسجلة في الفترة المحددة", "No sales found for the selected period")}
                   </td>
                 </tr>
               ) : (
