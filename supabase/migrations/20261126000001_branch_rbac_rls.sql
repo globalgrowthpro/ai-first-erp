@@ -16,7 +16,7 @@ ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS branch text,
   ADD COLUMN IF NOT EXISTS helpdesk_branch text;
 
--- 3. Helper function to check if current authenticated user is Admin
+-- 3. Helper functions to check if current authenticated user is Admin (safe for both text and app_role)
 CREATE OR REPLACE FUNCTION public.is_admin_user()
 RETURNS boolean
 LANGUAGE sql
@@ -28,6 +28,15 @@ AS $$
     WHERE ur.user_id = auth.uid()
       AND ur.role::text = 'admin'
   );
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+AS $$
+  SELECT public.is_admin_user();
 $$;
 
 -- 4. Enforce Admin-only mutations on public.branches
@@ -49,6 +58,8 @@ CREATE POLICY "branches_admin_write"
 
 -- 5. Enforce Admin-only mutations on public.user_roles
 ALTER TABLE public.user_roles ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "user_roles read" ON public.user_roles;
+DROP POLICY IF EXISTS "user_roles admin write" ON public.user_roles;
 DROP POLICY IF EXISTS "user_roles_read_authenticated" ON public.user_roles;
 DROP POLICY IF EXISTS "user_roles_admin_write" ON public.user_roles;
 

@@ -433,11 +433,17 @@ export function useOrgStore() {
 
       return createdUser;
     },
-    []
+    [users]
   );
 
   const updateUser = useCallback(
     async (id: string, updates: Partial<UserItem>) => {
+      const existingUser = users.find(
+        (u) =>
+          u.id === id ||
+          (updates.email && u.email && u.email.toLowerCase() === updates.email.toLowerCase())
+      );
+
       // Optimistic update
       setUsers((prev) => {
         const next = prev.map((u) => {
@@ -501,7 +507,11 @@ export function useOrgStore() {
           }
         }
 
-        if (updates.role && targetUserId) {
+        const roleActuallyChanged =
+          Boolean(updates.role) &&
+          (!existingUser || updates.role !== existingUser.role);
+
+        if (roleActuallyChanged && updates.role && targetUserId) {
           // 1. Delete previous role rows for this user
           const { error: delRoleErr } = await supabase.from("user_roles").delete().eq("user_id", targetUserId);
           if (delRoleErr) {
@@ -564,7 +574,7 @@ export function useOrgStore() {
         throw e;
       }
     },
-    []
+    [users]
   );
 
   const deleteUser = useCallback(
