@@ -60,9 +60,9 @@ IF "%BROWSER_EXE%"=="" (
 
 ECHO [OK] Browser: "%BROWSER_EXE%"
 ECHO [OK] Target URL: %TARGET_URL%
-ECHO [OK] Silent Printing: --kiosk --kiosk-printing (No Print Dialogs)
+ECHO [OK] Kiosk Mode: --kiosk (Print Preview Enabled)
 ECHO.
 
-START "" "%BROWSER_EXE%" --app="%TARGET_URL%" --kiosk --kiosk-printing --disable-pinch --overscroll-history-navigation=0 --user-data-dir="%POS_DATA_DIR%"
+START "" "%BROWSER_EXE%" --app="%TARGET_URL%" --kiosk --disable-pinch --overscroll-history-navigation=0 --user-data-dir="%POS_DATA_DIR%"
 
 EXIT /B 0
