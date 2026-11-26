@@ -129,8 +129,23 @@
     .shake-anim { animation: shake 0.4s ease-in-out; }
     @media print {
       @page { size: 80mm auto; margin: 1.5mm; }
-      html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+      html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; height: auto !important; overflow: visible !important; }
       body * { visibility: hidden !important; }
+      #receipt-modal, #receipt-modal > div {
+        position: static !important;
+        transform: none !important;
+        max-height: none !important;
+        height: auto !important;
+        overflow: visible !important;
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      #receipt-modal .print-hide {
+        display: none !important;
+      }
       #printable-receipt, #printable-receipt * {
         visibility: visible !important;
         color: #000 !important;
@@ -543,14 +558,14 @@
       <div class="p-2 sm:p-2.5 border-b border-slate-200 space-y-1.5 bg-slate-50/50 shrink-0">
         <div class="flex items-center justify-between gap-1.5">
           <!-- Customer Chip -->
-          <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-800 flex-1 min-w-0 shadow-2xs">
+          <button type="button" onclick="openCustomerModal()" class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 flex-1 min-w-0 shadow-2xs cursor-pointer text-start transition">
             <svg class="w-3.5 h-3.5 text-[#D10056] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
             <div class="truncate leading-tight flex-1 min-w-0">
-              <span class="truncate block font-bold text-[11px] text-slate-900" data-i18n="walkInCustomer">عميل نقدي سريع</span>
-              <span class="text-[9px] text-slate-500 font-mono block">Walk-in Customer</span>
+              <span id="selected-customer-name" class="truncate block font-bold text-[11px] text-slate-900" data-i18n="walkInCustomer">عميل نقدي سريع</span>
+              <span id="selected-customer-sub" class="text-[9px] text-slate-500 font-mono block truncate">Walk-in Customer</span>
             </div>
-            <span class="text-[10px] text-[#D10056] shrink-0 font-medium cursor-pointer" data-i18n="changeBtn">تغيير</span>
-          </div>
+            <span class="text-[10px] text-[#D10056] shrink-0 font-medium" data-i18n="changeBtn">تغيير</span>
+          </button>
 
           <!-- Order Types 3-way toggle -->
           <div class="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 shrink-0">
@@ -731,7 +746,7 @@
   <!-- ========================================================================= -->
   <div id="receipt-modal" onclick="if(event.target===this) closeReceiptModal()" class="hidden fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 flex flex-col max-h-[90vh]">
-      <div class="bg-[#D10056] text-white p-3 flex items-center justify-between shrink-0">
+      <div class="bg-[#D10056] text-white p-3 flex items-center justify-between shrink-0 print-hide">
         <div class="flex items-center gap-2">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1Z"></path></svg>
           <span class="font-black text-xs" data-i18n="rcptModalTitle">إيصال سداد — وزير الحلو</span>
@@ -832,15 +847,36 @@
         </div>
       </div>
 
-      <div class="p-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
+      <div class="p-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0 print-hide">
         <button type="button" onclick="closeReceiptModal()" class="px-4 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-100 cursor-pointer relative z-10" data-i18n="closeBtn">
           إغلاق
         </button>
-        <button type="button" onclick="window.print()" class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-xs flex items-center gap-1.5 cursor-pointer">
+        <button type="button" onclick="triggerReceiptPrint()" class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-xs flex items-center gap-1.5 cursor-pointer">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
           <span data-i18n="printBtn">طباعة بون فوري</span>
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- 4a. CUSTOMER SELECTION MODAL (OFFLINE + ONLINE)                           -->
+  <!-- ========================================================================= -->
+  <div id="customer-modal" onclick="if(event.target===this) closeCustomerModal()" class="hidden fixed inset-0 z-[75] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden flex flex-col max-h-[85vh]">
+      <div class="bg-[#D10056] text-white p-3.5 flex items-center justify-between shrink-0">
+        <span class="font-black text-xs">اختيار / إضافة عميل (Select Customer)</span>
+        <button type="button" onclick="closeCustomerModal()" class="size-7 rounded-full bg-white/15 hover:bg-white/30 text-white flex items-center justify-center cursor-pointer font-bold">✕</button>
+      </div>
+      <div class="p-3 border-b border-slate-200 space-y-2 shrink-0 bg-slate-50/70">
+        <input id="customer-search-input" type="text" oninput="renderCustomerList()" placeholder="ابحث بالاسم أو رقم الهاتف..." class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold focus:outline-none focus:border-[#D10056]" />
+        <div class="grid grid-cols-5 gap-1.5">
+          <input id="new-customer-name" type="text" placeholder="اسم العميل الجديد" class="col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold" />
+          <input id="new-customer-phone" type="text" placeholder="رقم الهاتف" class="col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-mono font-bold" />
+          <button type="button" onclick="addOfflineCustomer()" class="col-span-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black cursor-pointer">+ إضافة</button>
+        </div>
+      </div>
+      <div id="customer-list-container" class="flex-1 overflow-y-auto p-3 space-y-1.5"></div>
     </div>
   </div>
 
@@ -7283,7 +7319,8 @@
           cashierId: cashierId,
           orderType: typeof orderType !== "undefined" ? orderType : "takeaway",
           orderPlatform: "direct",
-          customerName: "عميل نقدي / صالة",
+          customerName: (selectedCustomer && selectedCustomer.name) || "عميل نقدي / صالة",
+          customerPhone: (selectedCustomer && selectedCustomer.phone) || "",
           itemsSummary: itemsSummary,
           items: JSON.parse(JSON.stringify(cart)),
           subtotal: subtotal,
@@ -7319,8 +7356,10 @@
           modal.classList.remove("hidden");
         }
 
-        // Clear Cart & Update UI
+        // Clear Cart & Reset Customer & Update UI
         cart = [];
+        selectedCustomer = { id: "walkin", name: "عميل نقدي سريع", phone: "" };
+        if (typeof updateSelectedCustomerChip === "function") updateSelectedCustomerChip();
         if (typeof renderProducts === "function") renderProducts();
         if (typeof renderCart === "function") renderCart();
         if (typeof renderMyOrdersTable === "function") renderMyOrdersTable();
@@ -7332,11 +7371,7 @@
 
         // Auto-trigger printing
         setTimeout(() => {
-          try {
-            window.print();
-          } catch (printErr) {
-            console.warn("Print notice:", printErr);
-          }
+          triggerReceiptPrint(true);
         }, 300);
 
       } catch (err) {
@@ -7351,6 +7386,124 @@
         modal.classList.add("hidden");
         modal.style.display = "none";
       }
+    }
+
+    function triggerReceiptPrint(silentAuto) {
+      try {
+        if (!silentAuto && typeof showToast === "function") {
+          showToast(currentLanguage === "ar" ? "جاري طباعة البون..." : "Sending receipt to printer...", "info");
+        }
+        if (typeof window.print === "function") {
+          window.print();
+          return;
+        }
+      } catch (err) {
+        console.warn("Direct window.print failed, using popup fallback:", err);
+      }
+      const receiptEl = document.getElementById("printable-receipt");
+      if (!receiptEl) return;
+      const win = window.open("", "_blank", "width=340,height=640");
+      if (win) {
+        win.document.write(`<!DOCTYPE html><html dir="${document.documentElement.dir || 'rtl'}"><head><meta charset="utf-8"><title>Receipt</title><style>@page{size:80mm auto;margin:2mm}body{font-family:Cairo,Tahoma,Arial,sans-serif;width:72mm;margin:0 auto;color:#000;font-weight:700;font-size:12px}</style></head><body>${receiptEl.innerHTML}</body></html>`);
+        win.document.close();
+        win.focus();
+        setTimeout(() => { win.print(); win.close(); }, 200);
+      }
+    }
+
+    const OFFLINE_CUSTOMERS_KEY = "wazeer_offline_customers_v1";
+    const DEFAULT_OFFLINE_CUSTOMERS = [
+      { id: "walkin", name: "عميل نقدي سريع", phone: "" },
+      { id: "c-1", name: "عميل صالة / ضيافة", phone: "01000000001" },
+      { id: "c-2", name: "فندق النيل ريتز كارلتون", phone: "01012345678" },
+      { id: "c-3", name: "شركة النور للتجارة", phone: "01122334455" },
+    ];
+    let selectedCustomer = { id: "walkin", name: "عميل نقدي سريع", phone: "" };
+
+    function getOfflineCustomers() {
+      try {
+        const raw = localStorage.getItem(OFFLINE_CUSTOMERS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+      return [...DEFAULT_OFFLINE_CUSTOMERS];
+    }
+
+    function saveOfflineCustomers(list) {
+      try { localStorage.setItem(OFFLINE_CUSTOMERS_KEY, JSON.stringify(list)); } catch {}
+    }
+
+    function updateSelectedCustomerChip() {
+      const nameEl = document.getElementById("selected-customer-name");
+      const subEl = document.getElementById("selected-customer-sub");
+      if (nameEl) nameEl.textContent = selectedCustomer.name || "عميل نقدي سريع";
+      if (subEl) subEl.textContent = selectedCustomer.phone || "Walk-in Customer";
+    }
+
+    function openCustomerModal() {
+      const modal = document.getElementById("customer-modal");
+      if (!modal) return;
+      modal.classList.remove("hidden");
+      renderCustomerList();
+      if (typeof isOnline !== "undefined" && isOnline && typeof supabaseClient !== "undefined" && supabaseClient) {
+        supabaseClient.from("parties").select("id,name_ar,name_en,phone").eq("type", "customer").limit(50).then(({ data }) => {
+          if (Array.isArray(data) && data.length > 0) {
+            const list = getOfflineCustomers();
+            for (const p of data) {
+              const nm = p.name_ar || p.name_en;
+              if (nm && !list.some((c) => c.name === nm)) {
+                list.push({ id: p.id, name: nm, phone: p.phone || "" });
+              }
+            }
+            saveOfflineCustomers(list);
+            renderCustomerList();
+          }
+        }).catch(() => {});
+      }
+    }
+
+    function closeCustomerModal() {
+      const modal = document.getElementById("customer-modal");
+      if (modal) modal.classList.add("hidden");
+    }
+
+    function selectOfflineCustomer(id, name, phone) {
+      selectedCustomer = { id, name, phone: phone || "" };
+      updateSelectedCustomerChip();
+      closeCustomerModal();
+    }
+
+    function addOfflineCustomer() {
+      const nameIn = document.getElementById("new-customer-name");
+      const phoneIn = document.getElementById("new-customer-phone");
+      const name = (nameIn?.value || "").trim();
+      const phone = (phoneIn?.value || "").trim();
+      if (!name) return;
+      const list = getOfflineCustomers();
+      const entry = { id: "cust-" + Date.now(), name, phone };
+      list.splice(1, 0, entry);
+      saveOfflineCustomers(list);
+      if (nameIn) nameIn.value = "";
+      if (phoneIn) phoneIn.value = "";
+      selectOfflineCustomer(entry.id, entry.name, entry.phone);
+    }
+
+    function renderCustomerList() {
+      const box = document.getElementById("customer-list-container");
+      if (!box) return;
+      const q = (document.getElementById("customer-search-input")?.value || "").trim().toLowerCase();
+      const list = getOfflineCustomers().filter((c) => !q || c.name.toLowerCase().includes(q) || (c.phone || "").includes(q));
+      box.innerHTML = list.map((c) => {
+        const active = selectedCustomer && selectedCustomer.id === c.id;
+        const safeName = String(c.name || "").replace(/'/g, "\\'");
+        const safePhone = String(c.phone || "").replace(/'/g, "\\'");
+        return `<button type="button" onclick="selectOfflineCustomer('${c.id}','${safeName}','${safePhone}')" class="w-full flex items-center justify-between px-3 py-2 rounded-xl border text-start cursor-pointer transition ${active ? "border-[#D10056] bg-pink-50" : "border-slate-200 hover:bg-slate-50"}">
+          <div><div class="text-xs font-bold text-slate-900">${c.name}</div><div class="text-[10px] font-mono text-slate-500">${c.phone || "Walk-in Customer"}</div></div>
+          ${active ? '<span class="text-[10px] font-black text-[#D10056]">✓ محدد</span>' : ""}
+        </button>`;
+      }).join("");
     }
 
     // Sync Queue Modal
