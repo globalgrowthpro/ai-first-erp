@@ -14,6 +14,7 @@ import {
   FileSpreadsheet,
   Store,
   ArrowLeftRight,
+  ClipboardCheck,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { PageHeader, KpiCard, Btn } from "@/components/kit";
@@ -26,6 +27,7 @@ import { BranchesTab } from "@/components/inventory/BranchesTab";
 import { UnitsTab } from "@/components/inventory/UnitsTab";
 import { BomTab } from "@/components/inventory/BomTab";
 import { StockMovementsTab } from "@/components/inventory/StockMovementsTab";
+import { StocktakingTab } from "@/components/inventory/StocktakingTab";
 import {
   InventoryImportModal,
   type InventoryImportTarget,
@@ -54,7 +56,7 @@ export const Route = createFileRoute("/inventory")({
   component: InventoryPage,
 });
 
-type InventorySubTab = "products" | "categories" | "warehouses" | "branches" | "units" | "bom" | "stock_movements";
+type InventorySubTab = "products" | "categories" | "warehouses" | "branches" | "units" | "bom" | "stock_movements" | "stocktaking";
 
 function InventoryPage() {
   const { t, pick, money, n, dir } = useI18n();
@@ -64,6 +66,7 @@ function InventoryPage() {
       if (
         p === "stock_movements" ||
         p === "movements" ||
+        p === "stocktaking" ||
         p === "products" ||
         p === "categories" ||
         p === "warehouses" ||
@@ -166,6 +169,11 @@ function InventoryPage() {
       badge: stockMoves.length,
     },
     {
+      id: "stocktaking",
+      label: { ar: "جرد الفروع", en: "Branch Stocktake" },
+      icon: ClipboardCheck,
+    },
+    {
       id: "warehouses",
       label: { ar: "المستودعات", en: "Warehouses" },
       icon: Building2,
@@ -232,7 +240,7 @@ function InventoryPage() {
             </span>
           </Btn>
 
-          {activeTab !== "branches" && activeTab !== "stock_movements" && (
+          {activeTab !== "branches" && activeTab !== "stock_movements" && activeTab !== "stocktaking" && (
             <Btn
               variant="outline"
               size="sm"
@@ -493,6 +501,15 @@ function InventoryPage() {
         {activeTab === "stock_movements" && (
           <StockMovementsTab
             movements={stockMoves}
+            products={products}
+            warehouses={warehouses}
+            onRecordMove={recordStockMove}
+            onRefresh={refreshStockMoves}
+          />
+        )}
+
+        {activeTab === "stocktaking" && (
+          <StocktakingTab
             products={products}
             warehouses={warehouses}
             onRecordMove={recordStockMove}
