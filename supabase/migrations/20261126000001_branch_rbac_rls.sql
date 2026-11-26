@@ -3,8 +3,13 @@
 -- Enforce Admin-only Branch & User Assignment RBAC at Database Level
 -- ==============================================================================
 
--- 1. Ensure branch_manager role exists in app_role enum
-ALTER TYPE public.app_role ADD VALUE IF NOT EXISTS 'branch_manager';
+-- 1. Ensure branch_manager role exists in app_role enum (if enum exists)
+DO $$
+BEGIN
+  ALTER TYPE public.app_role ADD VALUE IF NOT EXISTS 'branch_manager';
+EXCEPTION
+  WHEN undefined_object THEN NULL;
+END $$;
 
 -- 2. Ensure profiles has branch & helpdesk_branch columns
 ALTER TABLE public.profiles
@@ -21,7 +26,7 @@ AS $$
   SELECT EXISTS (
     SELECT 1 FROM public.user_roles ur
     WHERE ur.user_id = auth.uid()
-      AND ur.role = 'admin'::public.app_role
+      AND ur.role::text = 'admin'
   );
 $$;
 
