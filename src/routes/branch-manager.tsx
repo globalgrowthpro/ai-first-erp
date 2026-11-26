@@ -86,9 +86,16 @@ function BranchManagerPage() {
     }));
   }, []);
 
+  const userAssignedBranch = currentUser.branchCode || currentUser.helpdeskBranch;
   const [selectedBranchId, setSelectedBranchId] = useState<string>(() => {
-    return currentUser.branchCode || "korba";
+    return userAssignedBranch || "korba";
   });
+
+  useEffect(() => {
+    if (!isAdmin && userAssignedBranch && selectedBranchId !== userAssignedBranch) {
+      setSelectedBranchId(userAssignedBranch);
+    }
+  }, [isAdmin, userAssignedBranch, selectedBranchId]);
 
   const [shifts, setShifts] = useState<BranchShiftRow[]>([]);
   const [shiftsLoading, setShiftsLoading] = useState(true);
