@@ -124,16 +124,26 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
       }
 
       if (Array.isArray(profRes.data)) {
-        const mapped: BranchUserRow[] = (profRes.data as any[]).map((p) => ({
-          id: String(p.id),
-          email: String(p.email || ""),
-          fullNameAr: String(p.full_name_ar || p.email || ""),
-          fullNameEn: String(p.full_name_en || p.full_name_ar || ""),
-          role: roleMap.get(p.id) || "sales",
-          branch: String(p.branch || ""),
-          helpdeskBranch: String(p.helpdesk_branch || ""),
-          isActive: p.is_active !== false,
-        }));
+        const mapped: BranchUserRow[] = (profRes.data as any[]).map((p) => {
+          const mailLower = String(p.email || "").toLowerCase();
+          const nameAr = String(p.full_name_ar || p.email || "");
+          const fallbackRole =
+            mailLower.includes("admin")
+              ? "admin"
+              : mailLower.includes("cashier") || nameAr.includes("كاشير")
+              ? "pos_cashier"
+              : "sales";
+          return {
+            id: String(p.id),
+            email: String(p.email || ""),
+            fullNameAr: nameAr,
+            fullNameEn: String(p.full_name_en || p.full_name_ar || ""),
+            role: roleMap.get(p.id) || fallbackRole,
+            branch: String(p.branch || ""),
+            helpdeskBranch: String(p.helpdesk_branch || ""),
+            isActive: p.is_active !== false,
+          };
+        });
         setUsers(mapped);
       }
     } catch (err) {
@@ -154,22 +164,15 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
 
   const matchesSelectedBranch = useCallback(
     (u: BranchUserRow) => {
-      const b = u.branch.toLowerCase();
-      const hb = u.helpdeskBranch.toLowerCase();
+      const b = u.branch.trim().toLowerCase();
+      const hb = u.helpdeskBranch.trim().toLowerCase();
+      if (!b && !hb) return false;
       const sel = selectedBranchId.toLowerCase();
       const selAr = currentBranchInfo.ar.replace("فرع ", "").split("—")[0]?.trim().toLowerCase() || "";
-      const mail = u.email.toLowerCase();
       return (
         b === sel ||
         hb === sel ||
-        (selAr && (b.includes(selAr) || hb.includes(selAr))) ||
-        mail.includes(`.${sel}@`) ||
-        (sel === "wost_elbalad" && mail.includes("downtown")) ||
-        (sel === "october_gardens" && mail.includes("october")) ||
-        (sel === "ahram_gardens" && mail.includes("ahram")) ||
-        (sel === "dar_elsalam" && mail.includes("darsalam")) ||
-        (sel === "sheikh_zayed" && mail.includes("zayed")) ||
-        (sel === "tenth_ramadan" && mail.includes("tenth"))
+        (selAr !== "" && (b.includes(selAr) || hb.includes(selAr)))
       );
     },
     [selectedBranchId, currentBranchInfo]
@@ -184,6 +187,7 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
   const managerCandidates = useMemo(() => {
     const q = managerSearch.trim().toLowerCase();
     return users.filter((u) => {
+      if (u.role === "admin") return false;
       if (!q) return true;
       return `${u.fullNameAr} ${u.fullNameEn} ${u.email}`.toLowerCase().includes(q);
     });
@@ -192,6 +196,7 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
   const staffCandidates = useMemo(() => {
     const q = staffSearch.trim().toLowerCase();
     return users.filter((u) => {
+      if (u.role === "admin") return false;
       if (q && !`${u.fullNameAr} ${u.fullNameEn} ${u.email}`.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -417,7 +422,7 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
           <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs">
             <span className="text-[10px] text-muted-foreground block">{pick("المدير الحالي:", "Current Manager:")}</span>
             <span className="font-black text-foreground">
-              {assignedManager?.fullNameAr || branchMeta.managerName || pick("غير معين بعد", "Not assigned")}
+              {assignedManager?.fullNameAr || pick("غير معين بعد", "Not assigned")}
             </span>
           </div>
 
