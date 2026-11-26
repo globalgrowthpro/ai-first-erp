@@ -146,12 +146,13 @@ function BranchSalesReportPage() {
     const map = new Map<string, BranchSummaryRow>();
 
     for (const o of filteredOrders) {
-      const key = o.branchId || "korba";
-      const mappedBranch = BRANCH_NAMES_MAP[key];
+      const resolvedOrderBranch = resolveBranchName(o.branchId, branchMap);
+      const key = resolvedOrderBranch.ar || o.branchName?.ar || o.branchId || "korba";
+      const mappedBranch = BRANCH_NAMES_MAP[o.branchId];
       const existing = map.get(key) || {
-        branchId: key,
-        branchNameAr: mappedBranch?.ar || o.branchName?.ar || key,
-        branchNameEn: mappedBranch?.en || o.branchName?.en || key,
+        branchId: o.branchId || key,
+        branchNameAr: mappedBranch?.ar || resolvedOrderBranch.ar || o.branchName?.ar || key,
+        branchNameEn: mappedBranch?.en || resolvedOrderBranch.en || o.branchName?.en || key,
         ordersCount: 0,
         itemsSales: 0,
         itemsTax: 0,
@@ -205,10 +206,7 @@ function BranchSalesReportPage() {
         if (!matchesId && !matchesName) continue;
       }
 
-      const key =
-        effectiveBranch !== "all"
-          ? effectiveBranch
-          : Object.entries(BRANCH_NAMES_MAP).find(([, v]) => v.ar === resolved.ar)?.[0] || rawBr || "korba";
+      const key = resolved.ar || rawBr || "korba";
 
       if (branchesWithOrders.has(key)) continue;
       const totalSales = Number(s.total_sales || 0);
@@ -216,9 +214,9 @@ function BranchSalesReportPage() {
       if (totalSales <= 0 && ordersCnt <= 0) continue;
 
       const existing = map.get(key) || {
-        branchId: key,
-        branchNameAr: BRANCH_NAMES_MAP[key]?.ar || resolved.ar,
-        branchNameEn: BRANCH_NAMES_MAP[key]?.en || resolved.en,
+        branchId: rawBr || key,
+        branchNameAr: resolved.ar,
+        branchNameEn: resolved.en,
         ordersCount: 0,
         itemsSales: 0,
         itemsTax: 0,
