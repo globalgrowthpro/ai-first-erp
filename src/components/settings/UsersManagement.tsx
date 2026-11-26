@@ -505,6 +505,7 @@ export function UsersManagement() {
           ? `تعذر حفظ التعديلات: ${err?.message || "خطأ غير متوقع"}`
           : `Failed to save changes: ${err?.message || "Unexpected error"}`
       );
+      throw err;
     }
   };
 
@@ -2767,10 +2768,12 @@ function UserFormModal({
   }, [actionCategory, actionSearch]);
 
   const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSaving) return;
+    setSaveError(null);
     if (!formData.nameAr.trim() && !formData.nameEn.trim()) {
       toast.error(lang === "ar" ? "يرجى إدخال اسم المستخدم" : "Please enter user name");
       setActiveTab("profile");
@@ -2821,6 +2824,8 @@ function UserFormModal({
             ? effectiveHelpdeskBranch
             : undefined,
       });
+    } catch (err: any) {
+      setSaveError(err?.message || (lang === "ar" ? "تعذر حفظ التعديلات" : "Failed to save changes"));
     } finally {
       setIsSaving(false);
     }
@@ -2935,6 +2940,11 @@ function UserFormModal({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex-1 flex flex-col overflow-hidden">
+          {saveError && (
+            <div className="mx-6 mt-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3.5 py-2 text-xs font-semibold text-destructive">
+              {saveError}
+            </div>
+          )}
           <div className="flex-1 overflow-y-auto p-6 space-y-6">
             {/* ================= TAB 1: PROFILE & CREDENTIALS ================= */}
             {activeTab === "profile" && (
