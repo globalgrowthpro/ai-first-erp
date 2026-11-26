@@ -83,6 +83,7 @@ const erpNav = [
 const controlNav = [
   { to: "/reports", key: "nav_reports", icon: BarChart3 },
   { to: "/branch-sales", key: "nav_branch_sales", icon: Store },
+  { to: "/branch-manager", key: "nav_branch_manager", icon: UserCheck },
   { to: "/audit", key: "nav_audit", icon: ScrollText },
   { to: "/todo", key: "nav_todo", icon: CheckSquare },
   { to: "/helpdesk", key: "nav_helpdesk", icon: LifeBuoy },
@@ -235,6 +236,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     (normalizedPath === "/discounts" && currentUser.allowedPages.includes("/sales")) ||
     ((normalizedPath === "/sales-analysis" || normalizedPath === "/branch-sales") &&
       (currentUser.allowedPages.includes("/sales") || currentUser.allowedPages.includes("/reports") || currentUser.allowedPages.includes("/sales-analysis"))) ||
+    (normalizedPath === "/branch-manager" &&
+      (currentUser.role === "branch_manager" || currentUser.allowedPages.includes("/pos") || currentUser.allowedPages.includes("/pos-shifts") || currentUser.allowedPages.includes("/branch-sales"))) ||
     ((normalizedPath === "/customers" || normalizedPath === "/suppliers") &&
       (currentUser.allowedPages.includes("/partners") || currentUser.allowedPages.includes("/customers") || currentUser.allowedPages.includes("/suppliers"))) ||
     currentUser.allowedPages.some(

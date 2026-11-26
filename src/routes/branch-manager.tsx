@@ -1,0 +1,1001 @@
+import { useEffect, useMemo, useState, useCallback } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import {
+  Building2,
+  CheckCircle2,
+  Clock,
+  DollarSign,
+  Eye,
+  Lock,
+  Plus,
+  Printer,
+  RefreshCw,
+  Search,
+  ShoppingBag,
+  Store,
+  Unlock,
+  Users,
+  AlertTriangle,
+  Wallet,
+  CreditCard,
+} from "lucide-react";
+import { createPortal } from "react-dom";
+import { useI18n } from "@/lib/i18n";
+import { useAuthStore } from "@/lib/auth-store";
+import { BRANCH_NAMES_MAP, usePosOrdersStore, type AdminPosOrder } from "@/lib/pos-orders-store";
+import { useHrStore } from "@/lib/hr-store";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
+import { Btn, DataTable, Td } from "@/components/kit";
+
+export const Route = createFileRoute("/branch-manager")({
+  head: () => ({
+    meta: [
+      { title: "لوحة تحكم مدير الفرع — وزير الحلو — Hafez ERP" },
+      {
+        name: "description",
+        content: "إدارة طاقم عمل الفرع، فتح وإغلاق الورديات، ومتابعة طلبات الفرع المرتبطة.",
+      },
+    ],
+  }),
+  component: BranchManagerPage,
+});
+
+interface BranchShiftRow {
+  id: string;
+  shiftNumber: string;
+  branchId: string;
+  cashierId: string;
+  cashierName: string;
+  openedAt: string;
+  closedAt?: string | null;
+  openingCash: number;
+  cashSales: number;
+  cardSales: number;
+  walletSales: number;
+  totalSales: number;
+  ordersCount: number;
+  status: "open" | "closed";
+}
+
+function getCairoDateKey(dateInput: string | number | Date): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Cairo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(dateInput));
+  } catch {
+    return "";
+  }
+}
+
+function BranchManagerPage() {
+  const { pick, money, lang, n } = useI18n();
+  const { currentUser } = useAuthStore();
+  const { orders, loading: ordersLoading, refreshing, refresh: refreshOrders } = usePosOrdersStore();
+  const { employees } = useHrStore();
+
+  const branchOptions = useMemo(() => {
+    return Object.entries(BRANCH_NAMES_MAP).map(([id, names]) => ({
+      id,
+      ar: names.ar,
+      en: names.en,
+    }));
+  }, []);
+
+  const [selectedBranchId, setSelectedBranchId] = useState<string>(() => {
+    return currentUser.branchCode || "korba";
+  });
+
+  const [shifts, setShifts] = useState<BranchShiftRow[]>([]);
+  const [shiftsLoading, setShiftsLoading] = useState(true);
+
+  // Order filters
+  const [orderSearch, setOrderSearch] = useState("");
+  const [selectedCashierFilter, setSelectedCashierFilter] = useState("all");
+  const [selectedChannelFilter, setSelectedChannelFilter] = useState("all");
+  const [selectedPaymentFilter, setSelectedPaymentFilter] = useState("all");
+  const [viewingOrder, setViewingOrder] = useState<AdminPosOrder | null>(null);
+
+  // Open Shift Modal
+  const [openShiftModal, setOpenShiftModal] = useState(false);
+  const [openShiftCashierName, setOpenShiftCashierName] = useState("");
+  const [openShiftCashierId, setOpenShiftCashierId] = useState("");
+  const [openShiftAmount, setOpenShiftAmount] = useState("2000");
+  const [submittingOpen, setSubmittingOpen] = useState(false);
+
+  // Close Shift Modal
+  const [shiftToClose, setShiftToClose] = useState<BranchShiftRow | null>(null);
+  const [countedCashInput, setCountedCashInput] = useState("");
+  const [closeNotesInput, setCloseNotesInput] = useState("");
+  const [submittingClose, setSubmittingClose] = useState(false);
+
+  const selectedBranchInfo = useMemo(() => {
+    return BRANCH_NAMES_MAP[selectedBranchId] || { ar: selectedBranchId, en: selectedBranchId };
+  }, [selectedBranchId]);
+
+  const fetchBranchShifts = useCallback(async () => {
+    setShiftsLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from("pos_shifts")
+        .select("*")
+        .eq("branch_id", selectedBranchId)
+        .order("opened_at", { ascending: false })
+        .limit(100);
+
+      if (error) {
+        console.error("Failed to fetch branch shifts:", error);
+        return;
+      }
+
+      const mapped: BranchShiftRow[] = (data || []).map((row: any) => ({
+        id: String(row.id),
+        shiftNumber: String(row.shift_number || row.id),
+        branchId: String(row.branch_id || selectedBranchId),
+        cashierId: String(row.cashier_id || ""),
+        cashierName: String(row.cashier_name || "كاشير"),
+        openedAt: row.opened_at || row.created_at || new Date().toISOString(),
+        closedAt: row.closed_at || null,
+        openingCash: Number(row.opening_cash) || 0,
+        cashSales: Number(row.cash_sales) || 0,
+        cardSales: Number(row.card_sales) || 0,
+        walletSales: Number(row.wallet_sales) || 0,
+        totalSales: Number(row.total_sales) || 0,
+        ordersCount: Number(row.orders_count) || 0,
+        status: row.status === "closed" ? "closed" : "open",
+      }));
+      setShifts(mapped);
+    } finally {
+      setShiftsLoading(false);
+    }
+  }, [selectedBranchId]);
+
+  useEffect(() => {
+    fetchBranchShifts();
+    const channel = supabase
+      .channel(`branch_mgr_shifts_${selectedBranchId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "pos_shifts" }, () => {
+        fetchBranchShifts();
+      })
+      .subscribe();
+    return () => {
+      try {
+        supabase.removeChannel(channel);
+      } catch {}
+    };
+  }, [fetchBranchShifts, selectedBranchId]);
+
+  // Orders scoped to this branch
+  const todayKey = useMemo(() => getCairoDateKey(new Date()), []);
+  const branchOrders = useMemo(() => {
+    return (orders || []).filter((o) => o.branchId === selectedBranchId);
+  }, [orders, selectedBranchId]);
+
+  const todayBranchOrders = useMemo(() => {
+    return branchOrders.filter((o) => getCairoDateKey(o.createdAt) === todayKey);
+  }, [branchOrders, todayKey]);
+
+  // Live shift metrics enriched with today's orders when open
+  const enrichedShifts = useMemo(() => {
+    return shifts.map((s) => {
+      if (s.status !== "open") return s;
+      const shiftStartMs = new Date(s.openedAt).getTime();
+      const shiftOrders = branchOrders.filter((o) => {
+        const oMs = new Date(o.createdAt).getTime();
+        const sameCashier =
+          o.cashierId === s.cashierId ||
+          o.cashierName.includes(s.cashierName) ||
+          s.cashierName.includes(o.cashierName);
+        return oMs >= shiftStartMs - 60000 && sameCashier;
+      });
+      if (shiftOrders.length === 0) return s;
+      const cashSales = shiftOrders
+        .filter((o) => o.paymentMethod === "cash")
+        .reduce((acc, o) => acc + (Number(o.total) || 0), 0);
+      const cardSales = shiftOrders
+        .filter((o) => o.paymentMethod === "card")
+        .reduce((acc, o) => acc + (Number(o.total) || 0), 0);
+      const walletSales = shiftOrders
+        .filter((o) => o.paymentMethod === "wallet")
+        .reduce((acc, o) => acc + (Number(o.total) || 0), 0);
+      const totalSales = shiftOrders.reduce((acc, o) => acc + (Number(o.total) || 0), 0);
+      return {
+        ...s,
+        cashSales: Math.max(s.cashSales, cashSales),
+        cardSales: Math.max(s.cardSales, cardSales),
+        walletSales: Math.max(s.walletSales, walletSales),
+        totalSales: Math.max(s.totalSales, totalSales),
+        ordersCount: Math.max(s.ordersCount, shiftOrders.length),
+      };
+    });
+  }, [shifts, branchOrders]);
+
+  const openShifts = useMemo(() => enrichedShifts.filter((s) => s.status === "open"), [enrichedShifts]);
+
+  // Branch staff (from HR employees matching branch + active shift cashiers)
+  const branchStaff = useMemo(() => {
+    const branchNeedleAr = selectedBranchInfo.ar.replace("فرع ", "").split("—")[0]?.trim() || "";
+    const branchNeedleEn = selectedBranchInfo.en.replace(" Branch", "").split("—")[0]?.trim().toLowerCase() || "";
+
+    const matchedHr = (employees || []).filter((emp) => {
+      const hay = `${emp.departmentName?.ar || ""} ${emp.departmentName?.en || ""} ${emp.positionName?.ar || ""}`.toLowerCase();
+      return (
+        (branchNeedleAr && hay.includes(branchNeedleAr.toLowerCase())) ||
+        (branchNeedleEn && hay.includes(branchNeedleEn))
+      );
+    });
+
+    const staffMap = new Map<
+      string,
+      { id: string; name: string; role: string; onShift: boolean; shiftNumber?: string; todayOrders: number }
+    >();
+
+    for (const emp of matchedHr) {
+      const empName = lang === "en" ? emp.name.en : emp.name.ar;
+      const activeShift = openShifts.find(
+        (s) => s.cashierId === emp.code || s.cashierId === emp.id || s.cashierName.includes(emp.name.ar)
+      );
+      const ordCount = todayBranchOrders.filter(
+        (o) => o.cashierId === emp.code || o.cashierName.includes(emp.name.ar)
+      ).length;
+      staffMap.set(emp.id, {
+        id: emp.code || emp.id,
+        name: empName,
+        role: lang === "en" ? emp.positionName?.en || "Staff" : emp.positionName?.ar || "موظف فرع",
+        onShift: Boolean(activeShift),
+        ...(activeShift ? { shiftNumber: activeShift.shiftNumber } : {}),
+        todayOrders: ordCount,
+      });
+    }
+
+    // Also include any cashiers seen in branch shifts or today's orders
+    for (const s of enrichedShifts) {
+      const existing = Array.from(staffMap.values()).find(
+        (x) => x.id === s.cashierId || x.name.includes(s.cashierName) || s.cashierName.includes(x.name)
+      );
+      if (!existing) {
+        const ordCount = todayBranchOrders.filter(
+          (o) => o.cashierId === s.cashierId || o.cashierName.includes(s.cashierName)
+        ).length;
+        staffMap.set(s.cashierId || s.cashierName, {
+          id: s.cashierId || s.cashierName,
+          name: s.cashierName,
+          role: pick("كاشير فرع", "Branch Cashier"),
+          onShift: s.status === "open",
+          ...(s.status === "open" ? { shiftNumber: s.shiftNumber } : {}),
+          todayOrders: ordCount,
+        });
+      }
+    }
+
+    return Array.from(staffMap.values());
+  }, [employees, selectedBranchInfo, openShifts, enrichedShifts, todayBranchOrders, lang, pick]);
+
+  // Branch KPIs
+  const kpis = useMemo(() => {
+    const todaySales = todayBranchOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const todayCash = todayBranchOrders
+      .filter((o) => o.paymentMethod === "cash")
+      .reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const drawerCash = openShifts.reduce((s, sh) => s + sh.openingCash + sh.cashSales, 0);
+    const onShiftCount = branchStaff.filter((st) => st.onShift).length;
+    return {
+      todaySales,
+      todayCash,
+      drawerCash,
+      onShiftCount,
+      totalStaff: branchStaff.length,
+      todayOrdersCount: todayBranchOrders.length,
+    };
+  }, [todayBranchOrders, openShifts, branchStaff]);
+
+  // Filtered Branch Orders
+  const cashierFilterOptions = useMemo(() => {
+    const set = new Set<string>();
+    branchOrders.forEach((o) => {
+      if (o.cashierName) set.add(o.cashierName);
+    });
+    return Array.from(set);
+  }, [branchOrders]);
+
+  const filteredBranchOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    return branchOrders
+      .filter((o) => {
+        if (q) {
+          const hay = `${o.orderNumber} ${o.cashierName} ${o.customerName} ${o.customerPhone || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        if (selectedCashierFilter !== "all" && o.cashierName !== selectedCashierFilter) return false;
+        if (selectedChannelFilter !== "all" && o.orderPlatform !== selectedChannelFilter) return false;
+        if (selectedPaymentFilter !== "all" && o.paymentMethod !== selectedPaymentFilter) return false;
+        return true;
+      })
+      .slice(0, 50);
+  }, [branchOrders, orderSearch, selectedCashierFilter, selectedChannelFilter, selectedPaymentFilter]);
+
+  const handleTriggerOpenShift = (presetStaff?: { id: string; name: string }) => {
+    setOpenShiftCashierName(presetStaff?.name || "");
+    setOpenShiftCashierId(presetStaff?.id || `cashier_${selectedBranchId}`);
+    setOpenShiftAmount("2000");
+    setOpenShiftModal(true);
+  };
+
+  const handleConfirmOpenShift = async () => {
+    const cName = openShiftCashierName.trim();
+    if (!cName) {
+      toast.error(pick("يرجى إدخال اسم الكاشير", "Please enter cashier name"));
+      return;
+    }
+    const openingCash = Math.max(0, Number(openShiftAmount) || 0);
+    const shiftNumber = `SHIFT-${selectedBranchId.slice(0, 4).toUpperCase()}-${Date.now().toString(36).slice(-4).toUpperCase()}`;
+
+    setSubmittingOpen(true);
+    try {
+      const { error } = await supabase.from("pos_shifts").insert({
+        shift_number: shiftNumber,
+        branch_id: selectedBranchId,
+        cashier_id: openShiftCashierId || `cashier_${selectedBranchId}`,
+        cashier_name: cName,
+        status: "open",
+        opening_cash: openingCash,
+        opened_at: new Date().toISOString(),
+        total_sales: 0,
+        cash_sales: 0,
+        card_sales: 0,
+        wallet_sales: 0,
+        orders_count: 0,
+      });
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      toast.success(pick(`تم فتح الوردية ${shiftNumber} بنجاح`, `Shift ${shiftNumber} opened successfully`));
+      setOpenShiftModal(false);
+      await fetchBranchShifts();
+    } finally {
+      setSubmittingOpen(false);
+    }
+  };
+
+  const handleOpenCloseModal = (sh: BranchShiftRow) => {
+    const expected = sh.openingCash + sh.cashSales;
+    setShiftToClose(sh);
+    setCountedCashInput(String(expected));
+    setCloseNotesInput("");
+  };
+
+  const handleConfirmCloseShift = async () => {
+    if (!shiftToClose) return;
+    const actualCash = Number(countedCashInput);
+    if (countedCashInput.trim() === "" || isNaN(actualCash) || actualCash < 0) {
+      toast.error(pick("يرجى إدخال النقدية الفعلية بالدرج", "Please enter valid counted cash"));
+      return;
+    }
+    const expectedCash = shiftToClose.openingCash + shiftToClose.cashSales;
+    const variance = actualCash - expectedCash;
+    const statusLabel = variance === 0 ? "balanced" : variance > 0 ? "surplus" : "shortage";
+
+    setSubmittingClose(true);
+    try {
+      await supabase.from("audit_log").insert({
+        action:
+          statusLabel === "shortage"
+            ? "SHIFT_CLOSE_SHORTAGE"
+            : statusLabel === "surplus"
+            ? "SHIFT_CLOSE_SURPLUS"
+            : "SHIFT_CLOSE_BALANCED",
+        actor_name: `${pick("مدير الفرع", "Branch Manager")} — ${shiftToClose.cashierName}`,
+        entity: "pos_shifts",
+        entity_id: shiftToClose.shiftNumber,
+        source: "human",
+        payload: {
+          branch_id: selectedBranchId,
+          cashier_name: shiftToClose.cashierName,
+          opening_cash: shiftToClose.openingCash,
+          cash_sales: shiftToClose.cashSales,
+          card_sales: shiftToClose.cardSales,
+          wallet_sales: shiftToClose.walletSales,
+          total_sales: shiftToClose.totalSales,
+          expected_cash: expectedCash,
+          actual_cash: actualCash,
+          variance,
+          notes: closeNotesInput || "Closed by Branch Manager",
+          closed_at: new Date().toISOString(),
+        },
+      });
+
+      await supabase
+        .from("pos_shifts")
+        .update({
+          status: "closed",
+          closed_at: new Date().toISOString(),
+          total_sales: shiftToClose.totalSales,
+          cash_sales: shiftToClose.cashSales,
+          card_sales: shiftToClose.cardSales,
+          wallet_sales: shiftToClose.walletSales,
+          orders_count: shiftToClose.ordersCount,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("shift_number", shiftToClose.shiftNumber);
+
+      toast.success(
+        pick(`تم اعتماد وإغلاق وردية ${shiftToClose.cashierName}`, `Shift closed for ${shiftToClose.cashierName}`)
+      );
+      setShiftToClose(null);
+      await fetchBranchShifts();
+    } catch (err) {
+      console.error(err);
+      toast.error(pick("حدث خطأ أثناء إغلاق الوردية", "Error closing shift"));
+    } finally {
+      setSubmittingClose(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Top Header */}
+      <div className="surface-panel rounded-2xl border border-border/80 p-4 flex flex-wrap items-center justify-between gap-4 shadow-xs">
+        <div className="flex items-center gap-3">
+          <div className="p-2.5 rounded-xl bg-primary/10 text-primary">
+            <Store className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg font-black text-foreground">
+                {pick("لوحة تحكم مدير الفرع", "Branch Manager Panel")}
+              </h1>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                {pick("الفرع نشط", "Live")}
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {pick(
+                `متابعة طاقم العمل، فتح وإغلاق الورديات، وطلبات ${selectedBranchInfo.ar}`,
+                `Manage staff, open/close shifts, and live orders for ${selectedBranchInfo.en}`
+              )}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 bg-background border border-border rounded-xl px-2.5 py-1.5">
+            <Building2 className="w-4 h-4 text-primary" />
+            <select
+              value={selectedBranchId}
+              onChange={(e) => setSelectedBranchId(e.target.value)}
+              className="bg-transparent text-xs font-bold focus:outline-none cursor-pointer"
+            >
+              {branchOptions.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {lang === "en" ? b.en : b.ar}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <Btn
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              fetchBranchShifts();
+              refreshOrders();
+            }}
+            className="gap-1.5 text-xs"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${ordersLoading || refreshing || shiftsLoading ? "animate-spin" : ""}`} />
+            <span>{pick("تحديث", "Refresh")}</span>
+          </Btn>
+
+          <Btn size="sm" onClick={() => handleTriggerOpenShift()} className="gap-1.5 text-xs">
+            <Plus className="w-3.5 h-3.5" />
+            <span>{pick("فتح وردية جديدة", "Open New Shift")}</span>
+          </Btn>
+        </div>
+      </div>
+
+      {/* 4 KPI Cards */}
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+        <div className="surface-panel rounded-2xl p-4 border border-border/70 shadow-xs">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span>{pick("مبيعات الفرع اليوم", "Today's Branch Sales")}</span>
+            <DollarSign className="w-4 h-4 text-primary" />
+          </div>
+          <div className="text-xl font-mono font-black mt-1 text-foreground">{money(kpis.todaySales)}</div>
+          <span className="text-[11px] text-emerald-600 font-semibold">
+            {pick(`كاش: ${money(kpis.todayCash)}`, `Cash: ${money(kpis.todayCash)}`)}
+          </span>
+        </div>
+
+        <div className="surface-panel rounded-2xl p-4 border border-border/70 shadow-xs">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span>{pick("النقدية بالدرج (الورديات المفتوحة)", "Cash in Open Drawers")}</span>
+            <Wallet className="w-4 h-4 text-emerald-600" />
+          </div>
+          <div className="text-xl font-mono font-black mt-1 text-emerald-600">{money(kpis.drawerCash)}</div>
+          <span className="text-[11px] text-muted-foreground">
+            {pick(`${openShifts.length} وردية مفتوحة حالياً`, `${openShifts.length} active shifts`)}
+          </span>
+        </div>
+
+        <div className="surface-panel rounded-2xl p-4 border border-border/70 shadow-xs">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span>{pick("طاقم عمل الفرع", "Branch Staff")}</span>
+            <Users className="w-4 h-4 text-indigo-600" />
+          </div>
+          <div className="text-xl font-mono font-black mt-1 text-foreground">
+            {kpis.onShiftCount} / {kpis.totalStaff}
+          </div>
+          <span className="text-[11px] text-muted-foreground">
+            {pick("في الوردية الآن", "Currently on shift")}
+          </span>
+        </div>
+
+        <div className="surface-panel rounded-2xl p-4 border border-border/70 shadow-xs">
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span>{pick("طلبات الفرع اليوم", "Today's Branch Orders")}</span>
+            <ShoppingBag className="w-4 h-4 text-amber-600" />
+          </div>
+          <div className="text-xl font-mono font-black mt-1 text-foreground">{n(kpis.todayOrdersCount)}</div>
+          <span className="text-[11px] text-muted-foreground">
+            {pick(`إجمالي السجل: ${n(branchOrders.length)} طلب`, `Total history: ${n(branchOrders.length)}`)}
+          </span>
+        </div>
+      </div>
+
+      {/* Main 2-Column Workspace */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Left/Main 2 Columns: Shifts + Related Orders */}
+        <div className="lg:col-span-2 space-y-6">
+          {/* Open & Close Shifts Control */}
+          <div className="surface-panel rounded-2xl border border-border/80 p-4 space-y-3 shadow-xs">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-black flex items-center gap-2">
+                <Clock className="w-4 h-4 text-primary" />
+                <span>{pick("إدارة فتح وإغلاق الورديات", "Open & Close Shifts Control")}</span>
+              </h2>
+              <span className="text-[11px] text-muted-foreground">
+                {pick(`${enrichedShifts.length} وردية مسجلة`, `${enrichedShifts.length} shifts`)}
+              </span>
+            </div>
+
+            {enrichedShifts.length === 0 ? (
+              <div className="py-8 text-center text-xs text-muted-foreground">
+                {pick("لا توجد ورديات مسجلة لهذا الفرع بعد. اضغط «فتح وردية جديدة» للبدء.", "No shifts recorded for this branch yet.")}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <DataTable
+                  head={[
+                    pick("رقم الوردية", "Shift #"),
+                    pick("الكاشير", "Cashier"),
+                    pick("الافتتاحي", "Opening"),
+                    pick("المبيعات", "Sales"),
+                    pick("المتوقع بالدرج", "Expected Drawer"),
+                    pick("الحالة", "Status"),
+                    pick("إجراءات", "Actions"),
+                  ]}
+                >
+                  {enrichedShifts.slice(0, 15).map((sh) => {
+                    const expectedDrawer = sh.openingCash + sh.cashSales;
+                    return (
+                      <tr key={sh.id} className="border-b border-border/50 hover:bg-muted/30">
+                        <Td className="font-mono text-xs font-bold">{sh.shiftNumber}</Td>
+                        <Td className="text-xs font-bold">
+                          <div>{sh.cashierName}</div>
+                          <div className="text-[10px] text-muted-foreground font-mono">
+                            {new Date(sh.openedAt).toLocaleString()}
+                          </div>
+                        </Td>
+                        <Td className="font-mono text-xs">{money(sh.openingCash)}</Td>
+                        <Td className="font-mono text-xs font-bold text-primary">
+                          <div>{money(sh.totalSales)}</div>
+                          <div className="text-[10px] text-muted-foreground">{sh.ordersCount} {pick("طلب", "ord")}</div>
+                        </Td>
+                        <Td className="font-mono text-xs font-black text-emerald-600">{money(expectedDrawer)}</Td>
+                        <Td>
+                          {sh.status === "open" ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
+                              <Unlock className="w-3 h-3" />
+                              {pick("مفتوحة", "Open")}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-500/10 text-slate-600 dark:text-slate-400">
+                              <Lock className="w-3 h-3" />
+                              {pick("مغلقة", "Closed")}
+                            </span>
+                          )}
+                        </Td>
+                        <Td>
+                          <div className="flex items-center gap-1.5">
+                            {sh.status === "open" && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenCloseModal(sh)}
+                                className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer"
+                              >
+                                {pick("إغلاق ومراجعة", "Close & Audit")}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => window.print()}
+                              className="p-1.5 rounded-lg border border-border hover:bg-muted text-muted-foreground cursor-pointer"
+                              title={pick("طباعة Z-Report", "Print Z-Report")}
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </Td>
+                      </tr>
+                    );
+                  })}
+                </DataTable>
+              </div>
+            )}
+          </div>
+
+          {/* Related Branch Orders */}
+          <div className="surface-panel rounded-2xl border border-border/80 p-4 space-y-3 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-black flex items-center gap-2">
+                <ShoppingBag className="w-4 h-4 text-primary" />
+                <span>{pick("سجل طلبات الفرع المرتبطة", "Branch Related Orders")}</span>
+              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-muted-foreground absolute start-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={orderSearch}
+                    onChange={(e) => setOrderSearch(e.target.value)}
+                    placeholder={pick("بحث برقم الفاتورة أو الكاشير...", "Search invoice or cashier...")}
+                    className="rounded-lg border border-border bg-background ps-8 pe-2.5 py-1.5 text-xs"
+                  />
+                </div>
+                <select
+                  value={selectedCashierFilter}
+                  onChange={(e) => setSelectedCashierFilter(e.target.value)}
+                  className="rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-semibold"
+                >
+                  <option value="all">{pick("كل الكاشيرية", "All Cashiers")}</option>
+                  {cashierFilterOptions.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+                <select
+                  value={selectedChannelFilter}
+                  onChange={(e) => setSelectedChannelFilter(e.target.value)}
+                  className="rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-semibold"
+                >
+                  <option value="all">{pick("كل القنوات", "All Channels")}</option>
+                  <option value="direct">{pick("مباشر / المعرض", "Direct")}</option>
+                  <option value="talabat">Talabat</option>
+                  <option value="elmenus">ElMenus</option>
+                  <option value="breadfast">Breadfast</option>
+                </select>
+                <select
+                  value={selectedPaymentFilter}
+                  onChange={(e) => setSelectedPaymentFilter(e.target.value)}
+                  className="rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-semibold"
+                >
+                  <option value="all">{pick("كل طرق الدفع", "All Payments")}</option>
+                  <option value="cash">{pick("نقدي", "Cash")}</option>
+                  <option value="card">{pick("فيزا / شبكة", "Card")}</option>
+                  <option value="wallet">{pick("محفظة", "Wallet")}</option>
+                </select>
+              </div>
+            </div>
+
+            {filteredBranchOrders.length === 0 ? (
+              <div className="py-8 text-center text-xs text-muted-foreground">
+                {pick("لا توجد طلبات مطابقة لهذا الفرع", "No matching orders for this branch")}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <DataTable
+                  head={[
+                    pick("رقم الفاتورة", "Invoice #"),
+                    pick("الكاشير", "Cashier"),
+                    pick("العميل / القناة", "Customer / Channel"),
+                    pick("الدفع", "Payment"),
+                    pick("الإجمالي", "Total"),
+                    pick("التوقيت", "Time"),
+                    pick("عرض", "View"),
+                  ]}
+                >
+                  {filteredBranchOrders.map((ord) => (
+                    <tr key={ord.id} className="border-b border-border/50 hover:bg-muted/30">
+                      <Td className="font-mono text-xs font-bold text-primary">{ord.orderNumber}</Td>
+                      <Td className="text-xs font-semibold">{ord.cashierName}</Td>
+                      <Td className="text-xs">
+                        <div className="font-semibold">{ord.customerName}</div>
+                        <div className="text-[10px] text-muted-foreground">{ord.orderPlatformName} • {ord.orderType}</div>
+                      </Td>
+                      <Td className="text-xs">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted text-[11px] font-semibold">
+                          {ord.paymentMethod === "card" ? <CreditCard className="w-3 h-3" /> : <Wallet className="w-3 h-3" />}
+                          {ord.paymentMethodLabel}
+                        </span>
+                      </Td>
+                      <Td className="font-mono text-xs font-black text-emerald-600">{money(ord.total)}</Td>
+                      <Td className="font-mono text-[11px] text-muted-foreground">{ord.formattedDate}</Td>
+                      <Td>
+                        <button
+                          type="button"
+                          onClick={() => setViewingOrder(ord)}
+                          className="p-1.5 rounded-lg hover:bg-primary/10 text-primary cursor-pointer"
+                          title={pick("عرض تفاصيل الطلب", "View Order Details")}
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+                      </Td>
+                    </tr>
+                  ))}
+                </DataTable>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Right Column: Branch Staff */}
+        <div className="surface-panel rounded-2xl border border-border/80 p-4 space-y-3 shadow-xs h-fit">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-black flex items-center gap-2">
+              <Users className="w-4 h-4 text-primary" />
+              <span>{pick("طاقم عمل الفرع", "Branch Staff")}</span>
+            </h2>
+            <span className="text-[11px] font-mono text-muted-foreground">{branchStaff.length}</span>
+          </div>
+
+          {branchStaff.length === 0 ? (
+            <div className="py-8 text-center text-xs text-muted-foreground">
+              {pick("لم يتم ربط موظفين بهذا الفرع بعد", "No staff assigned to this branch yet")}
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {branchStaff.map((st) => (
+                <div
+                  key={st.id + st.name}
+                  className="rounded-xl border border-border/60 bg-background/60 p-3 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-bold text-xs truncate">{st.name}</span>
+                      {st.onShift ? (
+                        <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
+                          {pick("في الوردية", "On Shift")}
+                        </span>
+                      ) : (
+                        <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-500/10 text-slate-500">
+                          {pick("متاح", "Available")}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                      {st.role} • {pick(`${st.todayOrders} طلب اليوم`, `${st.todayOrders} orders today`)}
+                    </p>
+                  </div>
+
+                  {!st.onShift && (
+                    <button
+                      type="button"
+                      onClick={() => handleTriggerOpenShift(st)}
+                      className="px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary text-[11px] font-bold shrink-0 cursor-pointer"
+                    >
+                      {pick("فتح وردية", "Open Shift")}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Modal: Open Shift */}
+      {openShiftModal &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-card text-card-foreground rounded-2xl border border-border max-w-md w-full p-5 space-y-4 shadow-xl">
+              <div className="flex items-center justify-between">
+                <h3 className="font-black text-base flex items-center gap-2">
+                  <Unlock className="w-5 h-5 text-emerald-600" />
+                  <span>{pick("فتح وردية جديدة بالفرع", "Open New Branch Shift")}</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setOpenShiftModal(false)}
+                  className="text-muted-foreground hover:text-foreground text-sm font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-bold mb-1">{pick("اسم الكاشير / الموظف", "Cashier / Staff Name")}</label>
+                  <input
+                    type="text"
+                    value={openShiftCashierName}
+                    onChange={(e) => setOpenShiftCashierName(e.target.value)}
+                    placeholder={pick("مثال: حسام حسن", "e.g. Hossam Hassan")}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">{pick("الرصيد الافتتاحي بالدرج (ج.م)", "Opening Drawer Cash")}</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={openShiftAmount}
+                    onChange={(e) => setOpenShiftAmount(e.target.value)}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <Btn variant="outline" size="sm" onClick={() => setOpenShiftModal(false)}>
+                  {pick("إلغاء", "Cancel")}
+                </Btn>
+                <Btn size="sm" onClick={handleConfirmOpenShift} disabled={submittingOpen}>
+                  {submittingOpen ? pick("جاري الفتح...", "Opening...") : pick("تأكيد فتح الوردية", "Confirm Open Shift")}
+                </Btn>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Modal: Close & Reconcile Shift */}
+      {shiftToClose &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-card text-card-foreground rounded-2xl border border-border max-w-lg w-full p-5 space-y-4 shadow-xl">
+              <div className="flex items-center justify-between">
+                <h3 className="font-black text-base flex items-center gap-2">
+                  <Lock className="w-5 h-5 text-rose-600" />
+                  <span>
+                    {pick(`اعتماد إغلاق الوردية — ${shiftToClose.cashierName}`, `Close & Reconcile — ${shiftToClose.cashierName}`)}
+                  </span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShiftToClose(null)}
+                  className="text-muted-foreground hover:text-foreground text-sm font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 text-xs bg-muted/40 p-3.5 rounded-xl border border-border/60">
+                <div>
+                  <span className="text-muted-foreground block">{pick("الرصيد الافتتاحي", "Opening Cash")}</span>
+                  <span className="font-mono font-bold">{money(shiftToClose.openingCash)}</span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block">{pick("مبيعات الكاش", "Cash Sales")}</span>
+                  <span className="font-mono font-bold text-emerald-600">{money(shiftToClose.cashSales)}</span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block">{pick("مبيعات الفيزا والمحافظ", "Card & Wallet")}</span>
+                  <span className="font-mono font-bold">{money(shiftToClose.cardSales + shiftToClose.walletSales)}</span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block">{pick("المتوقع في الدرج", "Expected in Drawer")}</span>
+                  <span className="font-mono font-black text-primary">
+                    {money(shiftToClose.openingCash + shiftToClose.cashSales)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-bold mb-1">{pick("النقدية الفعلية المعدودة بالدرج", "Actual Counted Cash")}</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={countedCashInput}
+                    onChange={(e) => setCountedCashInput(e.target.value)}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono font-black text-sm"
+                  />
+                  {(() => {
+                    const actual = Number(countedCashInput) || 0;
+                    const exp = shiftToClose.openingCash + shiftToClose.cashSales;
+                    const diff = actual - exp;
+                    return (
+                      <div className="mt-1.5 flex items-center gap-1.5 font-bold">
+                        {diff === 0 ? (
+                          <span className="text-emerald-600 flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            {pick("مطابق تماماً (0.00)", "Balanced (0.00)")}
+                          </span>
+                        ) : diff > 0 ? (
+                          <span className="text-emerald-600">
+                            {pick(`زيادة في الصندوق: +${money(diff)}`, `Surplus: +${money(diff)}`)}
+                          </span>
+                        ) : (
+                          <span className="text-rose-600 flex items-center gap-1">
+                            <AlertTriangle className="w-3.5 h-3.5" />
+                            {pick(`عجز في الصندوق: ${money(diff)}`, `Shortage: ${money(diff)}`)}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                <div>
+                  <label className="block font-bold mb-1">{pick("ملاحظات الاعتماد", "Audit Notes")}</label>
+                  <input
+                    type="text"
+                    value={closeNotesInput}
+                    onChange={(e) => setCloseNotesInput(e.target.value)}
+                    placeholder={pick("ملاحظات مدير الفرع...", "Manager notes...")}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <Btn variant="outline" size="sm" onClick={() => setShiftToClose(null)}>
+                  {pick("إلغاء", "Cancel")}
+                </Btn>
+                <Btn size="sm" onClick={handleConfirmCloseShift} disabled={submittingClose}>
+                  {submittingClose
+                    ? pick("جاري الإغلاق...", "Closing...")
+                    : pick("اعتماد إغلاق الوردية", "Confirm Close Shift")}
+                </Btn>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Modal: Order Details */}
+      {viewingOrder &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-card text-card-foreground rounded-2xl border border-border max-w-md w-full p-5 space-y-4 shadow-xl">
+              <div className="flex items-center justify-between">
+                <h3 className="font-black text-base font-mono">{viewingOrder.orderNumber}</h3>
+                <button
+                  type="button"
+                  onClick={() => setViewingOrder(null)}
+                  className="text-muted-foreground hover:text-foreground text-sm font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="text-xs space-y-1 text-muted-foreground">
+                <p>{pick("الكاشير:", "Cashier:")} <strong className="text-foreground">{viewingOrder.cashierName}</strong></p>
+                <p>{pick("العميل:", "Customer:")} <strong className="text-foreground">{viewingOrder.customerName}</strong></p>
+                <p>{pick("التوقيت:", "Date:")} <span className="font-mono">{viewingOrder.formattedDate}</span></p>
+              </div>
+              <div className="border-t border-b border-border/60 py-2 space-y-1.5 max-h-60 overflow-y-auto text-xs">
+                {viewingOrder.items.map((it) => (
+                  <div key={it.id} className="flex items-center justify-between">
+                    <span>{lang === "en" ? it.name.en : it.name.ar} × {it.quantity}</span>
+                    <span className="font-mono font-bold">{money(it.totalPrice)}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="flex items-center justify-between font-black text-sm">
+                <span>{pick("الإجمالي", "Total")}</span>
+                <span className="font-mono text-primary">{money(viewingOrder.total)}</span>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+}
