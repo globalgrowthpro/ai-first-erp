@@ -53,7 +53,8 @@ function Purchases() {
   const { products: inventoryProducts } = useInventoryStore();
   const { addOrder: addDispatchOrder } = useDispatchStore();
 
-  const [activeTab, setActiveTab] = useState<"orders" | "analytics" | "reorder">("orders");
+  const [activeTab, setActiveTab] = useState<"orders" | "bills" | "analytics" | "reorder">("orders");
+  const [billStatusFilter, setBillStatusFilter] = useState<"all" | "overdue" | "partial" | "paid" | "draft">("all");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<BizDocument | null>(null);
   const [deleting, setDeleting] = useState<BizDocument | null>(null);
@@ -230,15 +231,16 @@ function Purchases() {
     };
   }, [filteredDocuments, pick]);
 
-  // Low-stock items eligible for auto-PO
+  // Low-stock items eligible for auto-PO (using real InventoryProduct qty & minStock)
   const lowStockItems = useMemo(() => {
     return (inventoryProducts || [])
       .filter((p) => {
-        const stock = Number(p.stock) || 0;
-        const reorder = Number(p.reorderLevel) || 0;
-        return reorder > 0 && stock <= reorder;
+        if (p.trackInventory === false) return false;
+        const stock = Number(p.qty) || 0;
+        const reorder = Number(p.minStock) || 10;
+        return stock <= reorder;
       })
-      .sort((a, b) => (Number(a.stock) || 0) - (Number(b.stock) || 0));
+      .sort((a, b) => (Number(a.qty) || 0) - (Number(b.qty) || 0));
   }, [inventoryProducts]);
 
   const handleExportPurchasesExcel = () => {
@@ -286,14 +288,14 @@ function Purchases() {
   const handleCreateAutoPoForLowStock = async (itemsToOrder: typeof lowStockItems) => {
     if (itemsToOrder.length === 0) return;
     const lineItems = itemsToOrder.map((p, idx) => {
-      const targetQty = Math.max(10, (Number(p.reorderLevel) || 10) * 2 - (Number(p.stock) || 0));
-      const unitCost = Number(p.costPrice) || Number(p.price) || 100;
+      const targetQty = Math.max(10, (Number(p.minStock) || 10) * 2 - (Number(p.qty) || 0));
+      const unitCost = Number(p.costPrice) || Number(p.sellingPrice) || 100;
       return {
         id: `auto-${Date.now()}-${idx}`,
         sku: p.sku,
         name: { ar: p.name.ar, en: p.name.en },
         quantity: targetQty,
-        unit: { ar: p.unit?.ar || "وحدة", en: p.unit?.en || "unit" },
+        unit: { ar: "وحدة", en: "unit" },
         unitPrice: unitCost,
         total: targetQty * unitCost,
       };
@@ -527,6 +529,22 @@ function Purchases() {
           <ShoppingCart className="size-4" />
           <span>{pick("أوامر الشراء", "Purchase Orders")}</span>
           <span className="px-1.5 py-0.5 rounded-md bg-black/10 dark:bg-white/15 text-[10px] font-mono">{filteredDocuments.length}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("bills")}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+            activeTab === "bills"
+              ? "bg-primary text-primary-foreground border-primary shadow-sm"
+              : "bg-card text-muted-foreground border-border hover:bg-muted"
+          }`}
+        >
+          <Users className="size-4" />
+          <span>{pick("فواتير وحالات الموردين", "Supplier Bills & Status")}</span>
+          <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[10px] font-mono">
+            {filteredDocuments.filter((d) => d.balance > 0).length}
+          </span>
         </button>
 
         <button
@@ -1042,6 +1060,121 @@ function Purchases() {
         </div>
       )}
 
+      {activeTab === "bills" && (() => {
+        const billsList = filteredDocuments.filter((b) => billStatusFilter === "all" || b.status === billStatusFilter);
+        const nowMs = Date.now();
+        return (
+          <Panel
+            title={pick("فواتير الموردين وحالات السداد", "Supplier Bills & Payment Status")}
+            aside={
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    ["all", pick("الكل", "All")],
+                    ["overdue", pick("متأخر / مستحق", "Overdue")],
+                    ["partial", pick("سداد جزئي", "Partial")],
+                    ["paid", pick("مسدد", "Paid")],
+                    ["draft", pick("مسودة", "Draft")],
+                  ] as const
+                ).map(([st, label]) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setBillStatusFilter(st)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                      billStatusFilter === st
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-muted text-muted-foreground hover:bg-muted/80"
+                    }`}
+                  >
+                    {label} ({st === "all" ? filteredDocuments.length : filteredDocuments.filter((d) => d.status === st).length})
+                  </button>
+                ))}
+              </div>
+            }
+          >
+            {billsList.length === 0 ? (
+              <div className="py-10 text-center text-sm text-muted-foreground">
+                {pick("لا توجد فواتير موردين مطابقة لهذه الحالة.", "No supplier bills matching this status.")}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <DataTable
+                  head={[
+                    pick("رقم الفاتورة", "Bill #"),
+                    pick("المورد", "Supplier"),
+                    pick("تاريخ الفاتورة", "Bill Date"),
+                    pick("تاريخ الاستحقاق", "Due Date"),
+                    pick("الإجمالي", "Total"),
+                    pick("المسدد", "Paid"),
+                    pick("المتبقي", "Balance"),
+                    pick("الحالة", "Status"),
+                    pick("إجراءات", "Actions"),
+                  ]}
+                >
+                  {billsList.map((bill) => {
+                    const amt = Number(bill.amount) || 0;
+                    const bal = Number(bill.balance) || 0;
+                    const paid = Math.max(0, amt - bal);
+                    const dueStr = bill.dueDate || bill.date;
+                    const dueMs = dueStr ? new Date(dueStr).getTime() : nowMs;
+                    const daysOverdue = bal > 0 && !isNaN(dueMs) ? Math.max(0, Math.floor((nowMs - dueMs) / 86400000)) : 0;
+                    return (
+                      <tr key={bill.id} className="border-b border-border/50 hover:bg-muted/30">
+                        <Td className="font-mono font-bold text-xs">
+                          <Link to="/purchases/$orderId" params={{ orderId: bill.id }} className="text-primary hover:underline">
+                            {bill.id}
+                          </Link>
+                        </Td>
+                        <Td className="font-bold text-xs">{pick(bill.party.ar, bill.party.en)}</Td>
+                        <Td className="font-mono text-xs text-muted-foreground">{bill.date}</Td>
+                        <Td className="font-mono text-xs">
+                          <span>{dueStr}</span>
+                          {daysOverdue > 0 && (
+                            <span className="ms-1.5 px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-600 text-[10px] font-bold">
+                              +{daysOverdue}d
+                            </span>
+                          )}
+                        </Td>
+                        <Td className="font-mono text-xs font-semibold">{money(amt)}</Td>
+                        <Td className="font-mono text-xs text-emerald-600">{money(paid)}</Td>
+                        <Td className={`font-mono text-xs font-black ${bal > 0 ? "text-rose-600" : "text-emerald-600"}`}>
+                          {money(bal)}
+                        </Td>
+                        <Td><StatusPill status={bill.status} /></Td>
+                        <Td>
+                          <div className="flex items-center gap-1">
+                            {bill.status !== "paid" && (
+                              <button
+                                type="button"
+                                onClick={() => markPaid(bill.id)}
+                                title={pick("تسجيل سداد الفاتورة", "Mark Bill Paid")}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 text-[11px] font-bold cursor-pointer"
+                              >
+                                <CheckCircle2 className="size-3.5" />
+                                <span>{pick("سداد", "Pay")}</span>
+                              </button>
+                            )}
+                            <Link
+                              to="/purchases/$orderId"
+                              params={{ orderId: bill.id }}
+                              className="p-1.5 rounded-md hover:bg-primary/10 text-muted-foreground hover:text-primary"
+                              title={pick("عرض الفاتورة", "View Bill")}
+                            >
+                              <Eye className="size-4" />
+                            </Link>
+                          </div>
+                        </Td>
+                      </tr>
+                    );
+                  })}
+                </DataTable>
+              </div>
+            )}
+          </Panel>
+        );
+      })()}
+
       {activeTab === "reorder" && (
         <Panel
           title={pick("تنبيهات نقص المخزون وإنشاء أوامر شراء تلقائية", "Low-Stock Alerts & Auto-PO Generator")}
@@ -1074,9 +1207,9 @@ function Purchases() {
                   <tr key={p.id} className="border-b border-border/50 hover:bg-muted/30">
                     <Td className="font-mono text-xs">{p.sku}</Td>
                     <Td className="font-bold text-xs">{lang === "en" ? p.name.en : p.name.ar}</Td>
-                    <Td className="font-mono text-xs text-rose-600 font-black">{p.stock}</Td>
-                    <Td className="font-mono text-xs">{p.reorderLevel}</Td>
-                    <Td className="font-mono text-xs">{money(Number(p.costPrice) || Number(p.price) || 0)}</Td>
+                    <Td className="font-mono text-xs text-rose-600 font-black">{p.qty}</Td>
+                    <Td className="font-mono text-xs">{p.minStock}</Td>
+                    <Td className="font-mono text-xs">{money(Number(p.costPrice) || Number(p.sellingPrice) || 0)}</Td>
                     <Td>
                       <button
                         type="button"
