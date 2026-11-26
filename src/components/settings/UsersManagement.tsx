@@ -2103,7 +2103,7 @@ export function UsersManagement() {
                       : lang === "ar" ? "تحديد الكل" : "Select All"}
                   </button>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 max-h-56 overflow-y-auto p-1">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 p-1">
                   {systemPages.map((page) => {
                     const checked = newRole.allowedPages.includes(page.path);
                     return (
@@ -2155,7 +2155,7 @@ export function UsersManagement() {
                       : lang === "ar" ? "تحديد الكل" : "Select All"}
                   </button>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto p-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 p-1">
                   {systemActions.map((act) => {
                     const checked = newRole.allowedActions.includes(act.id);
                     return (
@@ -3292,7 +3292,7 @@ function UserFormModal({
                 </div>
 
                 {/* Pages Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[380px] overflow-y-auto p-1 scrollbar-thin">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 p-1">
                   {filteredPages.map((page) => {
                     const isAllowed = formData.allowedPages.includes(page.path);
                     return (
@@ -3638,7 +3638,8 @@ function UserFormModal({
                 </div>
 
                 {/* Actions Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[380px] overflow-y-auto p-1 scrollbar-thin">
+                {/* Actions Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 p-1">
                   {filteredActions.map((act) => {
                     const isAllowed = formData.allowedActions.includes(act.id);
                     return (
