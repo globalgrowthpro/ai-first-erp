@@ -23,7 +23,6 @@ import { createPortal } from "react-dom";
 import { useI18n } from "@/lib/i18n";
 import { useAuthStore } from "@/lib/auth-store";
 import { BRANCH_NAMES_MAP, usePosOrdersStore, type AdminPosOrder } from "@/lib/pos-orders-store";
-import { BranchUsersTab } from "@/components/pos/BranchUsersTab";
 import { useHrStore } from "@/lib/hr-store";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -89,7 +88,6 @@ function BranchManagerPage() {
   const [selectedBranchId, setSelectedBranchId] = useState<string>(() => {
     return currentUser.branchCode || "korba";
   });
-  const [managerTab, setManagerTab] = useState<"operations" | "users">("operations");
 
   const [shifts, setShifts] = useState<BranchShiftRow[]>([]);
   const [shiftsLoading, setShiftsLoading] = useState(true);
@@ -500,42 +498,6 @@ function BranchManagerPage() {
         </div>
       </div>
 
-      {/* Sub-Tabs: Operations vs Branch Users & Managers Assignment */}
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setManagerTab("operations")}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold cursor-pointer border transition-all ${
-            managerTab === "operations"
-              ? "bg-primary text-primary-foreground border-primary shadow-sm"
-              : "bg-card text-muted-foreground border-border hover:bg-muted"
-          }`}
-        >
-          <Clock className="w-4 h-4" />
-          <span>{pick("الورديات والطلبات والطاقم", "Shifts, Orders & Staff")}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setManagerTab("users")}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold cursor-pointer border transition-all ${
-            managerTab === "users"
-              ? "bg-primary text-primary-foreground border-primary shadow-sm"
-              : "bg-card text-muted-foreground border-border hover:bg-muted"
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          <span>{pick("تعيين مديري وطاقم الفروع", "Branches User Management")}</span>
-        </button>
-      </div>
-
-      {managerTab === "users" ? (
-        <BranchUsersTab
-          selectedBranchId={selectedBranchId}
-          onBranchChange={(b) => setSelectedBranchId(b)}
-        />
-      ) : (
-        <>
       {/* 4 KPI Cards */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <div className="surface-panel rounded-2xl p-4 border border-border/70 shadow-xs">
@@ -850,8 +812,6 @@ function BranchManagerPage() {
           )}
         </div>
       </div>
-        </>
-      )}
 
       {/* Modal: Open Shift */}
       {openShiftModal &&
