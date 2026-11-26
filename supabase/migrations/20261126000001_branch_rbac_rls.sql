@@ -11,6 +11,22 @@ EXCEPTION
   WHEN undefined_object THEN NULL;
 END $$;
 
+-- 1b. Ensure primary admin accounts have 'admin' in public.user_roles
+DELETE FROM public.user_roles ur
+USING auth.users u
+WHERE ur.user_id = u.id
+  AND lower(u.email) IN ('wazeeradmin@erp.org', 'hafez.erp.wazeer@gmail.com')
+  AND ur.role::text <> 'admin';
+
+INSERT INTO public.user_roles (user_id, role)
+SELECT u.id, 'admin'
+FROM auth.users u
+WHERE lower(u.email) IN ('wazeeradmin@erp.org', 'hafez.erp.wazeer@gmail.com')
+  AND NOT EXISTS (
+    SELECT 1 FROM public.user_roles ur
+    WHERE ur.user_id = u.id AND ur.role::text = 'admin'
+  );
+
 -- 2. Ensure profiles has branch & helpdesk_branch columns
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS branch text,
