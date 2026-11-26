@@ -114,6 +114,7 @@ function BranchSalesReportPage() {
   };
 
   const filteredOrders = useMemo(() => {
+    if (!mounted) return [];
     const targetInfo = effectiveBranch !== "all" ? BRANCH_NAMES_MAP[effectiveBranch] : undefined;
     return orders.filter((o) => {
       if (o.status === "cancelled") return false;
@@ -134,7 +135,7 @@ function BranchSalesReportPage() {
       }
       return true;
     });
-  }, [orders, effectiveBranch, fromDate, toDate]);
+  }, [mounted, orders, effectiveBranch, fromDate, toDate]);
 
   const branchRows = useMemo<BranchSummaryRow[]>(() => {
     const map = new Map<string, BranchSummaryRow>();
