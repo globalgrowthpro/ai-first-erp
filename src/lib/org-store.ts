@@ -109,12 +109,78 @@ function writeCachedOrgUsers(users: UserItem[]) {
   } catch {}
 }
 
+const ROLES_STORAGE_KEY = "wazeer_erp_roles_v1";
+
+function readCachedRoles(): RoleItem[] {
+  if (typeof window === "undefined") return defaultRoles;
+  try {
+    const raw = localStorage.getItem(ROLES_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const seen = new Set(parsed.map((r: RoleItem) => r.key));
+        const merged = [...parsed];
+        for (const d of defaultRoles) {
+          if (!seen.has(d.key)) merged.push(d);
+        }
+        return merged;
+      }
+    }
+  } catch {}
+  return defaultRoles;
+}
+
+function persistRolesToLocalAndCloud(nextRoles: RoleItem[]) {
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(ROLES_STORAGE_KEY, JSON.stringify(nextRoles));
+    } catch {}
+  }
+  supabase
+    .from("audit_log")
+    .insert({
+      action: "SYNC_SYSTEM_ROLES",
+      actor_name: "System Admin",
+      entity: "system_roles_registry",
+      entity_id: "roles_v1",
+      source: "human",
+      payload: { roles: nextRoles } as any,
+    })
+    .then(() => {})
+    .catch(() => {});
+}
+
 export function useOrgStore() {
   const [users, setUsers] = useState<UserItem[]>(() => readCachedOrgUsers());
   const [departments, setDepartments] = useState<DepartmentItem[]>(() => defaultDepartments);
   const [positions, setPositions] = useState<PositionItem[]>(() => defaultPositions);
-  const [roles, setRoles] = useState<RoleItem[]>(defaultRoles);
+  const [roles, setRoles] = useState<RoleItem[]>(() => readCachedRoles());
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    supabase
+      .from("audit_log")
+      .select("payload")
+      .eq("entity", "system_roles_registry")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .then(({ data }) => {
+        const row = Array.isArray(data) ? (data[0] as any) : null;
+        const cloudRoles = row?.payload?.roles;
+        if (Array.isArray(cloudRoles) && cloudRoles.length > 0) {
+          const seen = new Set(cloudRoles.map((r: RoleItem) => r.key));
+          const merged = [...cloudRoles];
+          for (const d of defaultRoles) {
+            if (!seen.has(d.key)) merged.push(d);
+          }
+          setRoles(merged);
+          try {
+            localStorage.setItem(ROLES_STORAGE_KEY, JSON.stringify(merged));
+          } catch {}
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const fetchDepartments = useCallback(async () => {
     try {
@@ -728,14 +794,20 @@ export function useOrgStore() {
   );
 
   const addRole = useCallback((newRole: RoleItem) => {
-    setRoles((prev) => [...prev, newRole]);
+    setRoles((prev) => {
+      const next = [...prev, newRole];
+      persistRolesToLocalAndCloud(next);
+      return next;
+    });
     return newRole;
   }, []);
 
   const updateRole = useCallback((id: string, updates: Partial<RoleItem>) => {
-    setRoles((prev) =>
-      prev.map((r) => (r.id === id || r.key === id ? { ...r, ...updates } : r))
-    );
+    setRoles((prev) => {
+      const next = prev.map((r) => (r.id === id || r.key === id ? { ...r, ...updates } : r));
+      persistRolesToLocalAndCloud(next);
+      return next;
+    });
   }, []);
 
   const deleteRole = useCallback((id: string) => {
@@ -745,7 +817,9 @@ export function useOrgStore() {
         console.warn("Cannot delete system admin role");
         return prev;
       }
-      return prev.filter((r) => r.id !== id && r.key !== id);
+      const next = prev.filter((r) => r.id !== id && r.key !== id);
+      persistRolesToLocalAndCloud(next);
+      return next;
     });
   }, []);
 
