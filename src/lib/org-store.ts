@@ -479,10 +479,13 @@ export function useOrgStore() {
         payload.updated_at = new Date().toISOString();
 
         if (Object.keys(payload).length > 0) {
-          if (isUuid(id)) {
-            await supabase.from("profiles").update(payload).eq("id", id);
-          } else if (updates.email) {
-            await supabase.from("profiles").update(payload).eq("email", updates.email);
+          const profRes = isUuid(id)
+            ? await supabase.from("profiles").update(payload).eq("id", id)
+            : updates.email
+            ? await supabase.from("profiles").update(payload).eq("email", updates.email)
+            : null;
+          if (profRes?.error) {
+            throw new Error(`profiles update failed: ${profRes.error.message}`);
           }
         }
 
@@ -500,7 +503,10 @@ export function useOrgStore() {
 
         if (updates.role && targetUserId) {
           // 1. Delete previous role rows for this user
-          await supabase.from("user_roles").delete().eq("user_id", targetUserId);
+          const { error: delRoleErr } = await supabase.from("user_roles").delete().eq("user_id", targetUserId);
+          if (delRoleErr) {
+            throw new Error(`user_roles delete failed: ${delRoleErr.message}`);
+          }
 
           // 2. Try direct role insert (if enum supports it)
           const { error: directErr } = await supabase
@@ -513,25 +519,36 @@ export function useOrgStore() {
           // 3. Fallback to mapped DB enum role if direct insert fails
           if (directErr) {
             const mappedRole = toDbRole(updates.role);
-            await supabase.from("user_roles").insert({
+            const { error: fallbackErr } = await supabase.from("user_roles").insert({
               user_id: targetUserId,
               role: mappedRole as any,
             });
+            if (fallbackErr) {
+              throw new Error(`user_roles insert failed: ${fallbackErr.message}`);
+            }
           }
         }
 
         // 4. Dynamically sync allowedPages to public.user_pages
         if (updates.allowedPages !== undefined && targetUserId) {
-          try {
-            await supabase.from("user_pages").delete().eq("user_id", targetUserId);
-            const validPages = updates.allowedPages.filter((p) => p && p !== "*");
-            if (validPages.length > 0) {
-              await supabase.from("user_pages").insert(
-                validPages.map((pagePath) => ({ user_id: targetUserId, page_path: pagePath }))
-              );
+          const { error: delPagesErr } = await supabase
+            .from("user_pages")
+            .delete()
+            .eq("user_id", targetUserId);
+          if (delPagesErr) {
+            throw new Error(`user_pages delete failed: ${delPagesErr.message}`);
+          }
+
+          const validPages = Array.from(
+            new Set(updates.allowedPages.filter((p) => p && p !== "*"))
+          );
+          if (validPages.length > 0) {
+            const { error: insPagesErr } = await supabase.from("user_pages").insert(
+              validPages.map((pagePath) => ({ user_id: targetUserId, page_path: pagePath }))
+            );
+            if (insPagesErr) {
+              throw new Error(`user_pages insert failed: ${insPagesErr.message}`);
             }
-          } catch (pageErr) {
-            console.warn("Error updating user_pages in DB:", pageErr);
           }
         }
 
@@ -542,8 +559,9 @@ export function useOrgStore() {
             })
           );
         }
-      } catch (e) {
+      } catch (e: any) {
         console.warn("Supabase profile update error:", e);
+        throw e;
       }
     },
     []

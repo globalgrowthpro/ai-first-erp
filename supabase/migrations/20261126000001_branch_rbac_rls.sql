@@ -65,6 +65,10 @@ CREATE POLICY "user_roles_admin_write"
 
 -- 6. Enforce Admin-only mutations on public.user_pages
 ALTER TABLE public.user_pages ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "pages read" ON public.user_pages;
+DROP POLICY IF EXISTS "pages admin write" ON public.user_pages;
+DROP POLICY IF EXISTS "user_pages read" ON public.user_pages;
+DROP POLICY IF EXISTS "user_pages admin write" ON public.user_pages;
 DROP POLICY IF EXISTS "user_pages_read_authenticated" ON public.user_pages;
 DROP POLICY IF EXISTS "user_pages_admin_write" ON public.user_pages;
 
