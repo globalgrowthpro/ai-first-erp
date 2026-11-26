@@ -10,7 +10,9 @@ import {
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useAuthStore } from "@/lib/auth-store";
+import { supabase } from "@/integrations/supabase/client";
 import { BRANCH_NAMES_MAP, usePosOrdersStore } from "@/lib/pos-orders-store";
+import { resolveBranchName } from "@/components/pos/AdminPosShiftsView";
 
 export const Route = createFileRoute("/branch-sales")({
   head: () => ({
@@ -58,9 +60,27 @@ function BranchSalesReportPage() {
   const { currentUser } = useAuthStore();
   const { orders, loading, refresh } = usePosOrdersStore();
   const [mounted, setMounted] = useState(false);
+  const [fallbackShifts, setFallbackShifts] = useState<any[]>([]);
+  const [branchMap, setBranchMap] = useState<Map<string, { ar: string; en: string }>>(new Map());
 
   useEffect(() => {
     setMounted(true);
+    Promise.all([
+      supabase.from("pos_shifts").select("*").order("opened_at", { ascending: false }).limit(200),
+      supabase.from("branches").select("id, code, name_ar, name_en"),
+    ])
+      .then(([{ data: sh }, { data: br }]) => {
+        if (sh) setFallbackShifts(sh);
+        if (br) {
+          const m = new Map<string, { ar: string; en: string }>();
+          for (const b of br as any[]) {
+            if (b.id) m.set(b.id, { ar: b.name_ar || b.code, en: b.name_en || b.code });
+            if (b.code) m.set(b.code, { ar: b.name_ar || b.code, en: b.name_en || b.code });
+          }
+          setBranchMap(m);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const isAdmin = mounted ? currentUser.role === "admin" : true;
@@ -157,10 +177,57 @@ function BranchSalesReportPage() {
       map.set(key, existing);
     }
 
+    // Supplement from pos_shifts for any branch that has recorded shift sales but no pos_orders rows
+    const branchesWithOrders = new Set(map.keys());
+    for (const s of fallbackShifts) {
+      const rawBr = String(s.branch_id || "").trim();
+      const resolved = resolveBranchName(rawBr, branchMap);
+      const shiftDate = getCairoDateKey(s.opened_at || s.created_at);
+      if (fromDate && shiftDate && shiftDate < fromDate) continue;
+      if (toDate && shiftDate && shiftDate > toDate) continue;
+
+      if (effectiveBranch !== "all") {
+        const eff = effectiveBranch.toLowerCase();
+        const targetInfo = BRANCH_NAMES_MAP[effectiveBranch];
+        const matchesId = rawBr.toLowerCase() === eff || rawBr.toLowerCase().includes(eff) || String(s.shift_number || "").toLowerCase().includes(eff);
+        const matchesName = Boolean(targetInfo) && (resolved.ar === targetInfo!.ar || resolved.en === targetInfo!.en);
+        if (!matchesId && !matchesName) continue;
+      }
+
+      const key =
+        effectiveBranch !== "all"
+          ? effectiveBranch
+          : Object.entries(BRANCH_NAMES_MAP).find(([, v]) => v.ar === resolved.ar)?.[0] || rawBr || "korba";
+
+      if (branchesWithOrders.has(key)) continue;
+      const totalSales = Number(s.total_sales || 0);
+      const ordersCnt = Number(s.orders_count || 0);
+      if (totalSales <= 0 && ordersCnt <= 0) continue;
+
+      const existing = map.get(key) || {
+        branchId: key,
+        branchNameAr: BRANCH_NAMES_MAP[key]?.ar || resolved.ar,
+        branchNameEn: BRANCH_NAMES_MAP[key]?.en || resolved.en,
+        ordersCount: 0,
+        itemsSales: 0,
+        itemsTax: 0,
+        discount: 0,
+        service: 0,
+        tax: 0,
+        minChargeDiff: 0,
+        roundingDiff: 0,
+        netSales: 0,
+      };
+      existing.ordersCount += ordersCnt;
+      existing.itemsSales += totalSales;
+      existing.netSales += totalSales;
+      map.set(key, existing);
+    }
+
     return Array.from(map.values()).sort((a, b) =>
       a.branchNameEn.localeCompare(b.branchNameEn)
     );
-  }, [filteredOrders]);
+  }, [filteredOrders, fallbackShifts, branchMap, effectiveBranch, fromDate, toDate]);
 
   const totals = useMemo(() => {
     return branchRows.reduce(
