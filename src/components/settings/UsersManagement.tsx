@@ -432,63 +432,80 @@ export function UsersManagement() {
     }
   ) => {
     if (!editingUser) return;
-    const finalPassword =
-      updatedData.password?.trim() ||
-      updatedData.erpPassword ||
-      editingUser.erpPassword ||
-      "Wazeer@2026#";
-
-    const editPayload: Partial<UserItem> = {
-      ...updatedData,
-      branch: updatedData.branch !== undefined ? updatedData.branch : editingUser.branch,
-      erpPassword: finalPassword,
-      helpdeskScope: updatedData.helpdeskScope !== undefined ? updatedData.helpdeskScope : editingUser.helpdeskScope,
-      helpdeskBranch: updatedData.helpdeskBranch !== undefined ? updatedData.helpdeskBranch : editingUser.helpdeskBranch,
-    };
-
-    await updateUser(editingUser.id, editPayload);
-
-    setSelectedUserForDetail((prev) =>
-      prev && prev.id === editingUser.id
-        ? {
-            ...prev,
-            ...editPayload,
-          }
-        : prev
-    );
-
     try {
-      await saveProvisionedAccount({
-        email: updatedData.email || editingUser.email,
-        password: finalPassword,
-        role: updatedData.role || editingUser.role,
-        userId: editingUser.id,
-        name: updatedData.name || editingUser.name,
+      const explicitNewPassword = updatedData.password?.trim() || undefined;
+      const finalPassword =
+        explicitNewPassword ||
+        updatedData.erpPassword ||
+        editingUser.erpPassword;
+
+      const editPayload: Partial<UserItem> = {
+        ...updatedData,
         branch: updatedData.branch !== undefined ? updatedData.branch : editingUser.branch,
-        allowedPages: updatedData.allowedPages || editingUser.allowedPages,
-        allowedActions: updatedData.allowedActions || editingUser.allowedActions,
+        ...(finalPassword ? { erpPassword: finalPassword } : {}),
         helpdeskScope: updatedData.helpdeskScope !== undefined ? updatedData.helpdeskScope : editingUser.helpdeskScope,
         helpdeskBranch: updatedData.helpdeskBranch !== undefined ? updatedData.helpdeskBranch : editingUser.helpdeskBranch,
-      });
-    } catch (err) {
-      console.warn("Could not sync provisioned account", err);
-    }
+      };
 
-    if (updatedData.employeeId) {
-      updateEmployee(updatedData.employeeId, { userId: editingUser.id });
-      supabase
-        .from("employees")
-        .update({ user_id: editingUser.id } as any)
-        .eq("id", updatedData.employeeId)
-        .then();
-    }
+      await updateUser(editingUser.id, editPayload);
 
-    toast.success(
-      lang === "ar"
-        ? `تم حفظ تعديلات المستخدم بنجاح! كلمة المرور: ${finalPassword}`
-        : `User updated successfully! Password: ${finalPassword}`
-    );
-    setEditingUser(null);
+      setSelectedUserForDetail((prev) =>
+        prev && prev.id === editingUser.id
+          ? {
+              ...prev,
+              ...editPayload,
+            }
+          : prev
+      );
+
+      // Only invoke saveProvisionedAccount (which calls server auth admin) if password was explicitly changed,
+      // otherwise sync local provisioned cache in background without blocking.
+      if (explicitNewPassword) {
+        try {
+          await saveProvisionedAccount({
+            email: updatedData.email || editingUser.email,
+            password: explicitNewPassword,
+            role: updatedData.role || editingUser.role,
+            userId: editingUser.id,
+            name: updatedData.name || editingUser.name,
+            branch: updatedData.branch !== undefined ? updatedData.branch : editingUser.branch,
+            allowedPages: updatedData.allowedPages || editingUser.allowedPages,
+            allowedActions: updatedData.allowedActions || editingUser.allowedActions,
+            helpdeskScope: updatedData.helpdeskScope !== undefined ? updatedData.helpdeskScope : editingUser.helpdeskScope,
+            helpdeskBranch: updatedData.helpdeskBranch !== undefined ? updatedData.helpdeskBranch : editingUser.helpdeskBranch,
+          });
+        } catch (err) {
+          console.warn("Could not sync provisioned account", err);
+        }
+      }
+
+      if (updatedData.employeeId) {
+        updateEmployee(updatedData.employeeId, { userId: editingUser.id });
+        supabase
+          .from("employees")
+          .update({ user_id: editingUser.id } as any)
+          .eq("id", updatedData.employeeId)
+          .then();
+      }
+
+      toast.success(
+        lang === "ar"
+          ? explicitNewPassword
+            ? `تم حفظ تعديلات المستخدم وتحديث كلمة المرور بنجاح!`
+            : `تم حفظ تعديلات المستخدم والصلاحيات بنجاح!`
+          : explicitNewPassword
+          ? `User and password updated successfully!`
+          : `User and permissions updated successfully!`
+      );
+      setEditingUser(null);
+    } catch (err: any) {
+      console.error("Error saving user edits:", err);
+      toast.error(
+        lang === "ar"
+          ? `تعذر حفظ التعديلات: ${err?.message || "خطأ غير متوقع"}`
+          : `Failed to save changes: ${err?.message || "Unexpected error"}`
+      );
+    }
   };
 
   // Handle Edit Dept submit
@@ -2749,8 +2766,11 @@ function UserFormModal({
     });
   }, [actionCategory, actionSearch]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [isSaving, setIsSaving] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
     if (!formData.nameAr.trim() && !formData.nameEn.trim()) {
       toast.error(lang === "ar" ? "يرجى إدخال اسم المستخدم" : "Please enter user name");
       setActiveTab("profile");
@@ -2775,30 +2795,35 @@ function UserFormModal({
       }
     }
 
-    onSave({
-      name: {
-        ar: formData.nameAr.trim() || formData.nameEn.trim(),
-        en: formData.nameEn.trim() || formData.nameAr.trim(),
-      },
-      email: formData.email.trim(),
-      departmentId: formData.departmentId,
-      positionId: formData.positionId,
-      branch: formData.branch.trim() || undefined,
-      role: formData.role,
-      password: formData.password?.trim() || undefined,
-      erpPassword: formData.password?.trim() || undefined,
-      status: formData.status,
-      sidebarVisible: formData.sidebarVisible,
-      allowedPages: formData.allowedPages,
-      allowedActions: formData.allowedActions,
-      employeeId: selectedLinkedEmployeeId || undefined,
-      employeeCode: formData.employeeCode || undefined,
-      helpdeskScope: formData.allowedPages.includes("/helpdesk") ? formData.helpdeskScope : undefined,
-      helpdeskBranch:
-        formData.allowedPages.includes("/helpdesk") && formData.helpdeskScope === "branch_only"
-          ? effectiveHelpdeskBranch
-          : undefined,
-    });
+    setIsSaving(true);
+    try {
+      await onSave({
+        name: {
+          ar: formData.nameAr.trim() || formData.nameEn.trim(),
+          en: formData.nameEn.trim() || formData.nameAr.trim(),
+        },
+        email: formData.email.trim(),
+        departmentId: formData.departmentId,
+        positionId: formData.positionId,
+        branch: formData.branch.trim() || undefined,
+        role: formData.role,
+        password: formData.password?.trim() || undefined,
+        erpPassword: formData.password?.trim() || undefined,
+        status: formData.status,
+        sidebarVisible: formData.sidebarVisible,
+        allowedPages: formData.allowedPages,
+        allowedActions: formData.allowedActions,
+        employeeId: selectedLinkedEmployeeId || undefined,
+        employeeCode: formData.employeeCode || undefined,
+        helpdeskScope: formData.allowedPages.includes("/helpdesk") ? formData.helpdeskScope : undefined,
+        helpdeskBranch:
+          formData.allowedPages.includes("/helpdesk") && formData.helpdeskScope === "branch_only"
+            ? effectiveHelpdeskBranch
+            : undefined,
+      });
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const tabs = [
@@ -3849,11 +3874,16 @@ function UserFormModal({
               </button>
               <button
                 type="submit"
-                className="flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold shadow-md hover:opacity-95 transition-all flex items-center justify-center gap-2"
+                disabled={isSaving}
+                className="flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold shadow-md hover:opacity-95 transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
               >
                 <Save className="w-4 h-4" />
                 <span>
-                  {isEdit
+                  {isSaving
+                    ? lang === "ar"
+                      ? "جاري الحفظ..."
+                      : "Saving..."
+                    : isEdit
                     ? lang === "ar"
                       ? "حفظ التعديلات"
                       : "Save Changes"

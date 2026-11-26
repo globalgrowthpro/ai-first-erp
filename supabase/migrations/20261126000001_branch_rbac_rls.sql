@@ -82,12 +82,18 @@ CREATE POLICY "user_pages_admin_write"
 -- 7. Enforce Admin-only branch/assignment updates on public.profiles
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "profiles_read_authenticated" ON public.profiles;
+DROP POLICY IF EXISTS "profiles_admin_insert" ON public.profiles;
 DROP POLICY IF EXISTS "profiles_admin_update" ON public.profiles;
 
 CREATE POLICY "profiles_read_authenticated"
   ON public.profiles FOR SELECT
   TO authenticated
   USING (true);
+
+CREATE POLICY "profiles_admin_insert"
+  ON public.profiles FOR INSERT
+  TO authenticated
+  WITH CHECK (public.is_admin_user());
 
 CREATE POLICY "profiles_admin_update"
   ON public.profiles FOR UPDATE
