@@ -5145,6 +5145,153 @@
       return null;
     }
 
+    let LIVE_BRANCHES = (() => {
+      try {
+        const cached = localStorage.getItem("wazeer_pos_branches_cache");
+        const parsed = cached ? JSON.parse(cached) : null;
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) { return []; }
+    })();
+
+    function mapRoleToDisplay(roleCode, lang) {
+      const r = String(roleCode || "").toLowerCase();
+      if (r === "admin" || r === "super_admin") return lang === "en" ? "System Admin" : "مسؤول النظام";
+      if (r === "branch_manager" || r === "manager") return lang === "en" ? "Branch Manager" : "مدير فرع";
+      if (r === "pos_cashier") return lang === "en" ? "Branch Cashier" : "كاشير فرع";
+      if (r === "sales") return lang === "en" ? "Sales" : "مبيعات";
+      return roleCode || (lang === "en" ? "Branch Cashier" : "كاشير فرع");
+    }
+
+    function matchBranchFromList(codeOrName) {
+      if (!codeOrName || !Array.isArray(LIVE_BRANCHES) || LIVE_BRANCHES.length === 0) return null;
+      const needle = String(codeOrName).trim().toLowerCase();
+      return LIVE_BRANCHES.find(b =>
+        (b.code && String(b.code).toLowerCase() === needle) ||
+        (b.name_ar && String(b.name_ar).trim().toLowerCase() === needle) ||
+        (b.name_en && String(b.name_en).trim().toLowerCase() === needle) ||
+        (b.name_ar && needle.length > 2 && String(b.name_ar).toLowerCase().includes(needle)) ||
+        (b.name_ar && needle.length > 2 && needle.includes(String(b.name_ar).toLowerCase()))
+      ) || null;
+    }
+
+    async function syncLiveBranchesFromCloud(accessToken) {
+      if (!navigator.onLine) return LIVE_BRANCHES;
+      try {
+        const token = accessToken || await getSupabaseAuthToken();
+        const hdrs = {
+          "apikey": SUPABASE_CONFIG.anonKey,
+          "Authorization": `Bearer ${token || SUPABASE_CONFIG.anonKey}`
+        };
+        const res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/branches?select=id,code,name_ar,name_en,is_active&is_active=eq.true&order=name_ar`, { headers: hdrs });
+        if (res.ok) {
+          const rows = await res.json();
+          if (Array.isArray(rows) && rows.length > 0) {
+            LIVE_BRANCHES = rows;
+            try { localStorage.setItem("wazeer_pos_branches_cache", JSON.stringify(rows)); } catch (e) {}
+            const isEn = typeof currentLanguage !== "undefined" && currentLanguage === "en";
+            ALL_BRANCHES = rows.map(b => isEn ? (b.name_en || b.name_ar) : (b.name_ar || b.name_en)).filter(Boolean);
+          }
+        }
+      } catch (err) {
+        console.warn("syncLiveBranchesFromCloud failed:", err);
+      }
+      return LIVE_BRANCHES;
+    }
+
+    async function syncActiveCashierAndBranchFromCloud(accessToken, authUser) {
+      if (!navigator.onLine) return null;
+      try {
+        const token = accessToken || await getSupabaseAuthToken();
+        if (!token) return null;
+        const hdrs = {
+          "apikey": SUPABASE_CONFIG.anonKey,
+          "Authorization": `Bearer ${token}`
+        };
+
+        if (!Array.isArray(LIVE_BRANCHES) || LIVE_BRANCHES.length === 0) {
+          await syncLiveBranchesFromCloud(token);
+        }
+
+        let user = authUser;
+        if (!user || !user.id) {
+          const uRes = await fetch(`${SUPABASE_CONFIG.url}/auth/v1/user`, { headers: hdrs });
+          if (uRes.ok) user = await uRes.json();
+        }
+        if (!user || !user.id) return null;
+
+        const email = String(user.email || (activeCashier && activeCashier.email) || "").toLowerCase();
+        const meta = user.user_metadata || {};
+
+        const [profRes, roleRes] = await Promise.all([
+          fetch(`${SUPABASE_CONFIG.url}/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}&select=id,email,full_name_ar,full_name_en,branch,helpdesk_branch,is_active&limit=1`, { headers: hdrs }).catch(() => null),
+          fetch(`${SUPABASE_CONFIG.url}/rest/v1/user_roles?user_id=eq.${encodeURIComponent(user.id)}&select=role&limit=1`, { headers: hdrs }).catch(() => null)
+        ]);
+
+        let profile = null;
+        if (profRes && profRes.ok) {
+          const rows = await profRes.json();
+          if (Array.isArray(rows) && rows[0]) profile = rows[0];
+        }
+        if (!profile && email) {
+          const profByEmailRes = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/profiles?email=eq.${encodeURIComponent(email)}&select=id,email,full_name_ar,full_name_en,branch,helpdesk_branch,is_active&limit=1`, { headers: hdrs }).catch(() => null);
+          if (profByEmailRes && profByEmailRes.ok) {
+            const rows = await profByEmailRes.json();
+            if (Array.isArray(rows) && rows[0]) profile = rows[0];
+          }
+        }
+
+        let roleCode = meta.role || "";
+        if (roleRes && roleRes.ok) {
+          const rRows = await roleRes.json();
+          if (Array.isArray(rRows) && rRows[0] && rRows[0].role) roleCode = rRows[0].role;
+        }
+
+        const regMatch = REGISTERED_ACCOUNTS.find(a => a.email && a.email.toLowerCase() === email);
+        const nameAr = (profile && profile.full_name_ar) || meta.full_name_ar || (regMatch && regMatch.name) || (email ? email.split("@")[0] : "كاشير");
+        const nameEn = (profile && profile.full_name_en && profile.full_name_en !== "POS Cashier") ? profile.full_name_en : (meta.full_name_en || nameAr);
+        const roleAr = roleCode ? mapRoleToDisplay(roleCode, "ar") : ((regMatch && regMatch.role) || "كاشير فرع");
+        const roleEn = roleCode ? mapRoleToDisplay(roleCode, "en") : "Branch Cashier";
+
+        const rawBranchHint = (profile && (profile.branch || profile.helpdesk_branch)) || meta.branch_code || meta.branch || (regMatch && regMatch.branch) || "";
+        const matchedBranch = matchBranchFromList(rawBranchHint) || (meta.branch_code ? matchBranchFromList(meta.branch_code) : null);
+
+        const branchAr = (matchedBranch && matchedBranch.name_ar) || (profile && (profile.branch || profile.helpdesk_branch)) || (regMatch && regMatch.branch) || currentBranchName;
+        const branchEn = (matchedBranch && (matchedBranch.name_en || matchedBranch.name_ar)) || branchAr;
+        const branchCode = (matchedBranch && matchedBranch.code) || meta.branch_code || (regMatch && regMatch.branchCode) || "";
+
+        const isEn = typeof currentLanguage !== "undefined" && currentLanguage === "en";
+        const mergedCashier = {
+          ...(regMatch || {}),
+          id: user.id,
+          email: email,
+          username: (regMatch && regMatch.username) || (email ? email.split("@")[0].replace(/\./g, "_") : "cashier"),
+          code: (regMatch && regMatch.code) || meta.code || "POS",
+          nameAr,
+          nameEn,
+          name: isEn ? nameEn : nameAr,
+          roleAr,
+          roleEn,
+          role: isEn ? roleEn : roleAr,
+          avatar: (regMatch && regMatch.avatar) || (String(roleCode).toLowerCase() === "admin" ? "👨‍💼" : "👨‍🍳"),
+          branch: isEn ? branchEn : branchAr,
+          branchAr,
+          branchEn,
+          branchCode
+        };
+
+        try {
+          if (email) localStorage.setItem(`wazeer_pos_cashier_profile_${email}`, JSON.stringify(mergedCashier));
+        } catch (e) {}
+
+        updatePosBranchUI(isEn ? branchEn : branchAr, branchCode);
+        updatePosCashierUI(mergedCashier);
+        return mergedCashier;
+      } catch (err) {
+        console.warn("syncActiveCashierAndBranchFromCloud failed:", err);
+        return null;
+      }
+    }
+
     
     // =========================================================================
     // THEME MANAGEMENT (DARK / LIGHT MODE)
@@ -5713,8 +5860,16 @@
     const savedCashierUsername = (() => {
       try { return localStorage.getItem("wazeer_pos_active_cashier"); } catch (e) { return null; }
     })();
+    const savedCashierObj = (() => {
+      try {
+        const raw = localStorage.getItem("wazeer_pos_active_cashier_obj");
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) { return null; }
+    })();
     let activeCashier =
+      (savedCashierObj && savedCashierObj.username === savedCashierUsername && savedCashierObj) ||
       (savedCashierUsername && REGISTERED_ACCOUNTS.find(a => a.username === savedCashierUsername)) ||
+      savedCashierObj ||
       REGISTERED_ACCOUNTS.find(a => a.username === "cashier_october") ||
       REGISTERED_ACCOUNTS[1] ||
       REGISTERED_ACCOUNTS[0];
@@ -5731,7 +5886,9 @@
     let tenderAmount = 310;
     let pendingOrdersCount = 14;
 
-    const ALL_BRANCHES = [
+    let ALL_BRANCHES = (Array.isArray(LIVE_BRANCHES) && LIVE_BRANCHES.length > 0)
+      ? LIVE_BRANCHES.map(b => b.name_ar || b.name_en).filter(Boolean)
+      : [
       "فرع الكوربة — مصر الجديدة",
       "فرع عباس العقاد — مدينة نصر",
       "فرع الحلمية — مصر الجديدة",
@@ -5753,37 +5910,56 @@
     ];
 
     let currentBranchName = localStorage.getItem("wazeer_pos_branch_name") || (activeCashier && activeCashier.branch) || "فرع حدائق أكتوبر";
+    let currentBranchCode = localStorage.getItem("wazeer_pos_branch_code") || (activeCashier && activeCashier.branchCode) || "";
 
     function updatePosCashierUI(cashier) {
       if (!cashier) return;
       activeCashier = cashier;
-      try { localStorage.setItem("wazeer_pos_active_cashier", cashier.username); } catch (e) {}
+      try {
+        localStorage.setItem("wazeer_pos_active_cashier", cashier.username || cashier.email || "");
+        const safeObj = { ...cashier };
+        delete safeObj.password;
+        localStorage.setItem("wazeer_pos_active_cashier_obj", JSON.stringify(safeObj));
+      } catch (e) {}
+      const isEn = typeof currentLanguage !== "undefined" && currentLanguage === "en";
+      const dispName = isEn ? (cashier.nameEn || cashier.name) : (cashier.nameAr || cashier.name);
+      const dispRole = isEn ? (cashier.roleEn || cashier.role) : (cashier.roleAr || cashier.role);
       const nameEl = document.getElementById("toolbar-cashier-name");
       const roleEl = document.getElementById("toolbar-cashier-role");
       const avatarEl = document.getElementById("toolbar-cashier-avatar");
       const rcptEl = document.getElementById("rcpt-cashier-label");
       const ordersSub = document.getElementById("orders-modal-cashier-sub");
 
-      if (nameEl) nameEl.textContent = cashier.name;
-      if (roleEl) roleEl.textContent = cashier.role;
-      if (avatarEl) avatarEl.textContent = cashier.avatar;
-      if (rcptEl) rcptEl.textContent = `${cashier.name} (${cashier.code})`;
+      if (nameEl) nameEl.textContent = dispName;
+      if (roleEl) roleEl.textContent = dispRole;
+      if (avatarEl) avatarEl.textContent = cashier.avatar || "👨‍🍳";
+      if (rcptEl) rcptEl.textContent = `${dispName} (${cashier.code || "POS"})`;
       if (ordersSub) {
-        ordersSub.textContent = `${cashier.name} (${cashier.code}) • 📍 ${currentBranchName} • طلبات الكاشير الحالية`;
+        ordersSub.textContent = `${dispName} (${cashier.code || "POS"}) • 📍 ${currentBranchName} • طلبات الكاشير الحالية`;
       }
     }
 
-    function updatePosBranchUI(branchName) {
+    function updatePosBranchUI(branchName, branchCode) {
       if (!branchName) return;
       currentBranchName = branchName;
       localStorage.setItem("wazeer_pos_branch_name", branchName);
+      if (branchCode) {
+        currentBranchCode = branchCode;
+        try { localStorage.setItem("wazeer_pos_branch_code", branchCode); } catch (e) {}
+      } else {
+        const matched = typeof matchBranchFromList === "function" ? matchBranchFromList(branchName) : null;
+        if (matched && matched.code) {
+          currentBranchCode = matched.code;
+          try { localStorage.setItem("wazeer_pos_branch_code", matched.code); } catch (e) {}
+        }
+      }
       const tbBranch = document.getElementById("toolbar-branch-name");
       if (tbBranch) tbBranch.textContent = branchName;
       const rcptBranch = document.getElementById("rcpt-branch-name");
       if (rcptBranch) rcptBranch.textContent = branchName;
       const ordersSub = document.getElementById("orders-modal-cashier-sub");
       if (ordersSub && activeCashier) {
-        ordersSub.textContent = `${activeCashier.name} (${activeCashier.code}) • 📍 ${branchName} • طلبات الكاشير الحالية`;
+        ordersSub.textContent = `${activeCashier.name} (${activeCashier.code || "POS"}) • 📍 ${branchName} • طلبات الكاشير الحالية`;
       }
     }
 
@@ -5963,6 +6139,12 @@
     // Helper: Map displayed branch name (primary) or cashier username (fallback) to exact Supabase branch_id
     function resolveBranchId() {
       const b = currentBranchName || "";
+      if (typeof matchBranchFromList === "function") {
+        const matched = matchBranchFromList(b);
+        if (matched && matched.code) return matched.code;
+      }
+      if (typeof currentBranchCode !== "undefined" && currentBranchCode) return currentBranchCode;
+      if (activeCashier && activeCashier.branchCode) return activeCashier.branchCode;
       if (b.includes("الكوربة")) return "korba";
       if (b.includes("عباس")) return "abbas";
       if (b.includes("الحلمية")) return "helmeya";
@@ -6409,9 +6591,10 @@
     }
 
 
-    function submitCashierLogin() {
+    async function submitCashierLogin() {
       const uInput = document.getElementById("login-username-input");
       const pInput = document.getElementById("login-password-input");
+      const btn = document.getElementById("submit-login-btn");
 
       const rawUsername = (uInput?.value || "").trim().toLowerCase();
       const rawPassword = (pInput?.value || "").trim();
@@ -6435,49 +6618,108 @@
         (acc.email && acc.email.toLowerCase() === rawUsername)
       );
 
-      if (!account) {
-        showLoginError("اسم المستخدم أو كود الكاشير غير مسجل في النظام!");
-        return;
-      }
+      const loginEmail = (account && account.email) ? account.email.toLowerCase() : (rawUsername.includes("@") ? rawUsername : "");
+      let liveAuthToken = null;
+      let liveAuthUser = null;
 
-      // Check strict real password
-      if (account.password !== rawPassword) {
-        showLoginError("كلمة المرور غير صحيحة! يرجى التأكد وإعادة المحاولة.");
-        if (pInput) {
-          pInput.value = "";
-          pInput.focus();
+      if (btn) { btn.disabled = true; btn.classList.add("opacity-70"); }
+
+      try {
+        if (navigator.onLine && loginEmail) {
+          try {
+            const authRes = await fetch(`${SUPABASE_CONFIG.url}/auth/v1/token?grant_type=password`, {
+              method: "POST",
+              headers: {
+                "apikey": SUPABASE_CONFIG.anonKey,
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify({ email: loginEmail, password: rawPassword })
+            });
+            if (authRes.ok) {
+              const authData = await authRes.json();
+              if (authData && authData.access_token) {
+                liveAuthToken = authData.access_token;
+                liveAuthUser = authData.user || null;
+                const expiresInSec = Number(authData.expires_in) || 3600;
+                try {
+                  localStorage.setItem(SUPABASE_AUTH_STORAGE_KEY, JSON.stringify({
+                    accessToken: authData.access_token,
+                    expiresAt: Date.now() + expiresInSec * 1000,
+                    email: loginEmail
+                  }));
+                } catch (e) {}
+              }
+            } else if (authRes.status === 400 || authRes.status === 401) {
+              showLoginError("البريد الإلكتروني أو كلمة المرور غير صحيحة!");
+              if (pInput) { pInput.value = ""; pInput.focus(); }
+              return;
+            }
+          } catch (netErr) {
+            console.warn("Online Supabase login failed, falling back to offline cache:", netErr);
+          }
         }
-        return;
-      }
 
-      // Authentication SUCCESS
-      activeCashier = account;
-      isTerminalLocked = false;
-      try { sessionStorage.setItem("wazeer_pos_session_auth", "1"); } catch (e) {}
-      hideLoginError();
-      document.getElementById("cashier-login-modal").classList.add("hidden");
+        // Offline or network fallback validation
+        if (!liveAuthToken) {
+          if (!account) {
+            showLoginError("اسم المستخدم أو كود الكاشير غير مسجل في النظام!");
+            return;
+          }
+          if (account.password !== rawPassword) {
+            showLoginError("كلمة المرور غير صحيحة! يرجى التأكد وإعادة المحاولة.");
+            if (pInput) {
+              pInput.value = "";
+              pInput.focus();
+            }
+            return;
+          }
+        }
 
-      // Dynamically bind branch to cashier's assigned branch
-      if (activeCashier.branch) {
-        updatePosBranchUI(activeCashier.branch);
-      } else {
-        updatePosBranchUI(currentBranchName);
-      }
+        // Load cached dynamic profile if available
+        let cachedDynamic = null;
+        if (loginEmail) {
+          try {
+            const rawProf = localStorage.getItem(`wazeer_pos_cashier_profile_${loginEmail}`);
+            if (rawProf) cachedDynamic = JSON.parse(rawProf);
+          } catch (e) {}
+        }
 
-      // Update toolbar with verified cashier identity & persist it
-      updatePosCashierUI(activeCashier);
+        activeCashier = cachedDynamic || account || {
+          username: loginEmail.split("@")[0].replace(/\./g, "_"),
+          email: loginEmail,
+          code: "POS",
+          name: (liveAuthUser && liveAuthUser.user_metadata && liveAuthUser.user_metadata.full_name_ar) || loginEmail.split("@")[0],
+          role: "كاشير فرع",
+          avatar: "👨‍🍳",
+          branch: currentBranchName
+        };
 
-      // Clear password for security
-      if (pInput) pInput.value = "";
+        isTerminalLocked = false;
+        try { sessionStorage.setItem("wazeer_pos_session_auth", "1"); } catch (e) {}
+        hideLoginError();
+        document.getElementById("cashier-login-modal").classList.add("hidden");
 
-      // Authenticate with Supabase, load real catalog, & flush any pending offline orders
-      if (isOnline) {
-        getSupabaseAuthToken(true).then((tok) => {
+        // Apply initial branch & cashier UI immediately
+        if (activeCashier.branch) {
+          updatePosBranchUI(activeCashier.branch, activeCashier.branchCode);
+        } else {
+          updatePosBranchUI(currentBranchName);
+        }
+        updatePosCashierUI(activeCashier);
+
+        if (pInput) pInput.value = "";
+
+        // Fetch live cashier profile, role, & branch name dynamically from Supabase, then sync catalog & orders
+        if (navigator.onLine) {
+          const tok = liveAuthToken || await getSupabaseAuthToken(true).catch(() => null);
           if (tok) {
+            await syncActiveCashierAndBranchFromCloud(tok, liveAuthUser);
             syncLiveCatalogFromCloud();
             syncPendingOrdersToDatabase();
           }
-        }).catch(() => {});
+        }
+      } finally {
+        if (btn) { btn.disabled = false; btn.classList.remove("opacity-70"); }
       }
     }
 
@@ -7876,11 +8118,17 @@
       updatePendingSyncBadges();
       populateSyncTable();
       startRealNetworkProbing();
+      syncLiveBranchesFromCloud();
       syncLiveCatalogFromCloud();
       if (isTerminalLocked) {
         lockTerminal();
       } else {
         document.getElementById("cashier-login-modal")?.classList.add("hidden");
+        if (navigator.onLine) {
+          getSupabaseAuthToken().then((tok) => {
+            if (tok) syncActiveCashierAndBranchFromCloud(tok);
+          }).catch(() => {});
+        }
       }
     });
 
