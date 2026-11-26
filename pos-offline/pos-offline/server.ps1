@@ -1,0 +1,294 @@
+param(
+    [int]$Port = 8099,
+    [string]$RootDirectory = ""
+)
+
+$ErrorActionPreference = "SilentlyContinue"
+
+# Reliably resolve script directory
+if ([string]::IsNullOrWhiteSpace($RootDirectory) -or -not (Test-Path $RootDirectory)) {
+    if ($PSScriptRoot -and (Test-Path $PSScriptRoot)) {
+        $RootDirectory = $PSScriptRoot
+    } elseif ($MyInvocation.MyCommand.Path) {
+        $RootDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path
+    } else {
+        $RootDirectory = (Get-Location).Path
+    }
+}
+
+function Get-PosMimeType([string]$FullPath) {
+    switch ([System.IO.Path]::GetExtension($FullPath).ToLower()) {
+        ".html" { return "text/html; charset=utf-8" }
+        ".htm"  { return "text/html; charset=utf-8" }
+        ".js"   { return "application/javascript; charset=utf-8" }
+        ".css"  { return "text/css; charset=utf-8" }
+        ".json" { return "application/json; charset=utf-8" }
+        ".png"  { return "image/png" }
+        ".jpg"  { return "image/jpeg" }
+        ".jpeg" { return "image/jpeg" }
+        ".ico"  { return "image/x-icon" }
+        ".svg"  { return "image/svg+xml" }
+        ".woff2"{ return "font/woff2" }
+        default { return "application/octet-stream" }
+    }
+}
+
+function Save-PosInvoicePayload([string]$Body) {
+    $respData = @{ success = $false }
+    $statusCode = 500
+    try {
+        $payload = $Body | ConvertFrom-Json
+        $filename = [string]$payload.filename
+        if ([string]::IsNullOrWhiteSpace($filename)) {
+            $filename = "invoice_" + (Get-Date -Format "yyyyMMdd_HHmmss") + ".csv"
+        }
+        $filename = [System.IO.Path]::GetFileName($filename)
+
+        $desktopPaths = @(
+            [System.Environment]::GetFolderPath("Desktop"),
+            (Join-Path $env:USERPROFILE "OneDrive\Desktop"),
+            (Join-Path $env:USERPROFILE "Desktop")
+        ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
+
+        if ($desktopPaths.Count -eq 0) {
+            $desktopPaths = @((Join-Path $env:USERPROFILE "Desktop"))
+        }
+
+        $writtenFiles = @()
+        foreach ($desk in $desktopPaths) {
+            $mainFolder = Join-Path $desk "Wazeer-Cashier-Shift-Invoices"
+            if (-not (Test-Path $mainFolder)) {
+                New-Item -ItemType Directory -Path $mainFolder -Force | Out-Null
+            }
+            $archiveFolder = Join-Path $mainFolder "Shift_Invoices_Archive"
+            if (-not (Test-Path $archiveFolder)) {
+                New-Item -ItemType Directory -Path $archiveFolder -Force | Out-Null
+            }
+
+            $targetFile = Join-Path $mainFolder $filename
+
+            if ($payload.isBase64) {
+                $rawBytes = [System.Convert]::FromBase64String([string]$payload.content)
+                [System.IO.File]::WriteAllBytes($targetFile, $rawBytes)
+            } else {
+                $contentStr = [string]$payload.content
+                $utf8WithBom = New-Object System.Text.UTF8Encoding($true)
+                [System.IO.File]::WriteAllText($targetFile, $contentStr, $utf8WithBom)
+            }
+            $writtenFiles += $targetFile
+
+            if ($payload.isShiftReport) {
+                $archiveTarget = Join-Path $archiveFolder $filename
+                Copy-Item -Path $targetFile -Destination $archiveTarget -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        $respData = @{
+            success = $true
+            filename = $filename
+            paths = $writtenFiles
+            message = "Invoice saved successfully to Wazeer-Cashier-Shift-Invoices"
+        }
+        $statusCode = 200
+    } catch {
+        $respData = @{
+            success = $false
+            error = $_.Exception.Message
+        }
+        $statusCode = 500
+    }
+
+    return @{
+        StatusCode = $statusCode
+        Json = ($respData | ConvertTo-Json -Compress)
+    }
+}
+
+function Resolve-PosStaticFile([string]$RawPath) {
+    if ([string]::IsNullOrWhiteSpace($RawPath) -or $RawPath -eq "/" -or $RawPath -eq "pos" -or $RawPath -eq "pos.html") {
+        $RawPath = "index.html"
+    }
+    $relPath = $RawPath.Replace('/', [System.IO.Path]::DirectorySeparatorChar)
+    $fullPath = Join-Path $RootDirectory $relPath
+
+    if (-not (Test-Path $fullPath -PathType Leaf)) {
+        $candidateIndex = Join-Path $RootDirectory "index.html"
+        if (Test-Path $candidateIndex -PathType Leaf) {
+            $fullPath = $candidateIndex
+        }
+    }
+    return $fullPath
+}
+
+# Primary: HttpListener (supports both 127.0.0.1 and localhost if allowed)
+$listener = New-Object System.Net.HttpListener
+$listener.Prefixes.Add("http://127.0.0.1:$Port/")
+$listener.Prefixes.Add("http://localhost:$Port/")
+
+$httpStarted = $false
+try {
+    $listener.Start()
+    $httpStarted = $true
+} catch {
+    try { $listener.Close() } catch {}
+    $httpStarted = $false
+}
+
+if ($httpStarted) {
+    while ($listener.IsListening) {
+        try {
+            $context = $listener.GetContext()
+            $request = $context.Request
+            $response = $context.Response
+
+            $response.AddHeader("Access-Control-Allow-Origin", "*")
+            $response.AddHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            $response.AddHeader("Access-Control-Allow-Headers", "Content-Type, Authorization")
+
+            if ($request.HttpMethod -eq "OPTIONS") {
+                $response.StatusCode = 200
+                $response.OutputStream.Close()
+                continue
+            }
+
+            $rawPath = [System.Uri]::UnescapeDataString($request.Url.LocalPath.TrimStart('/'))
+
+            if ($request.HttpMethod -eq "POST" -and ($rawPath -eq "api/save-invoice" -or $rawPath -eq "save-invoice")) {
+                $response.ContentType = "application/json; charset=utf-8"
+                $body = ""
+                $reader = New-Object System.IO.StreamReader($request.InputStream, [System.Text.Encoding]::UTF8)
+                try { $body = $reader.ReadToEnd() } finally { $reader.Dispose() }
+                $result = Save-PosInvoicePayload $body
+                $response.StatusCode = $result.StatusCode
+                $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes($result.Json)
+                $response.ContentLength64 = $jsonBytes.Length
+                $response.OutputStream.Write($jsonBytes, 0, $jsonBytes.Length)
+                $response.OutputStream.Close()
+                continue
+            }
+
+            $fullPath = Resolve-PosStaticFile $rawPath
+            if (Test-Path $fullPath -PathType Leaf) {
+                $response.ContentType = Get-PosMimeType $fullPath
+                $bytes = [System.IO.File]::ReadAllBytes($fullPath)
+                $response.AddHeader("Cache-Control", "no-cache, no-store, must-revalidate")
+                $response.AddHeader("Pragma", "no-cache")
+                $response.AddHeader("Expires", "0")
+                $response.ContentLength64 = $bytes.Length
+                $response.OutputStream.Write($bytes, 0, $bytes.Length)
+            } else {
+                $response.StatusCode = 404
+                $errBytes = [System.Text.Encoding]::UTF8.GetBytes("404 Not Found")
+                $response.OutputStream.Write($errBytes, 0, $errBytes.Length)
+            }
+            $response.OutputStream.Close()
+        } catch {
+            # Keep server alive on socket exceptions
+        }
+    }
+    exit 0
+}
+
+# Fallback: TcpListener (works on ANY Windows PC without admin rights or http.sys URL ACLs)
+try {
+    $tcpListener = [System.Net.Sockets.TcpListener]::Create($Port)
+    $tcpListener.Start()
+} catch {
+    try {
+        $tcpListener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $Port)
+        $tcpListener.Start()
+    } catch {
+        exit 1
+    }
+}
+
+while ($true) {
+    $client = $null
+    try {
+        $client = $tcpListener.AcceptTcpClient()
+        $stream = $client.GetStream()
+        $stream.ReadTimeout = 5000
+
+        $buffer = New-Object byte[] 65536
+        $ms = New-Object System.IO.MemoryStream
+        $headerEnd = -1
+        $contentLength = 0
+
+        while ($true) {
+            $read = $stream.Read($buffer, 0, $buffer.Length)
+            if ($read -le 0) { break }
+            $ms.Write($buffer, 0, $read)
+            $allBytes = $ms.ToArray()
+            $textSoFar = [System.Text.Encoding]::ASCII.GetString($allBytes)
+            $idx = $textSoFar.IndexOf("`r`n`r`n")
+            if ($idx -ge 0) {
+                $headerEnd = $idx + 4
+                $headerBlock = $textSoFar.Substring(0, $idx)
+                if ($headerBlock -match "(?im)^Content-Length:\s*(\d+)") {
+                    $contentLength = [int]$matches[1]
+                }
+                while (($ms.Length - $headerEnd) -lt $contentLength) {
+                    $more = $stream.Read($buffer, 0, $buffer.Length)
+                    if ($more -le 0) { break }
+                    $ms.Write($buffer, 0, $more)
+                }
+                break
+            }
+        }
+
+        $reqBytes = $ms.ToArray()
+        $ms.Dispose()
+        if ($headerEnd -lt 0) {
+            $client.Close()
+            continue
+        }
+
+        $headerText = [System.Text.Encoding]::ASCII.GetString($reqBytes, 0, $headerEnd - 4)
+        $firstLine = ($headerText -split "`r`n")[0]
+        $parts = $firstLine -split "\s+"
+        $method = if ($parts.Count -ge 1) { $parts[0].ToUpper() } else { "GET" }
+        $rawTarget = if ($parts.Count -ge 2) { $parts[1] } else { "/" }
+        $qIdx = $rawTarget.IndexOf('?')
+        if ($qIdx -ge 0) { $rawTarget = $rawTarget.Substring(0, $qIdx) }
+        $rawPath = [System.Uri]::UnescapeDataString($rawTarget.TrimStart('/'))
+
+        $corsHeaders = "Access-Control-Allow-Origin: *`r`nAccess-Control-Allow-Methods: GET, POST, OPTIONS`r`nAccess-Control-Allow-Headers: Content-Type, Authorization`r`nConnection: close`r`n"
+
+        if ($method -eq "OPTIONS") {
+            $hdr = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`n${corsHeaders}Content-Length: 0`r`n`r`n")
+            $stream.Write($hdr, 0, $hdr.Length)
+            $client.Close()
+            continue
+        }
+
+        if ($method -eq "POST" -and ($rawPath -eq "api/save-invoice" -or $rawPath -eq "save-invoice")) {
+            $bodyLen = [Math]::Min($contentLength, $reqBytes.Length - $headerEnd)
+            $body = if ($bodyLen -gt 0) { [System.Text.Encoding]::UTF8.GetString($reqBytes, $headerEnd, $bodyLen) } else { "" }
+            $result = Save-PosInvoicePayload $body
+            $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes($result.Json)
+            $statusText = if ($result.StatusCode -eq 200) { "200 OK" } else { "500 Internal Server Error" }
+            $hdr = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $statusText`r`n${corsHeaders}Content-Type: application/json; charset=utf-8`r`nContent-Length: $($jsonBytes.Length)`r`n`r`n")
+            $stream.Write($hdr, 0, $hdr.Length)
+            $stream.Write($jsonBytes, 0, $jsonBytes.Length)
+            $client.Close()
+            continue
+        }
+
+        $fullPath = Resolve-PosStaticFile $rawPath
+        if (Test-Path $fullPath -PathType Leaf) {
+            $mime = Get-PosMimeType $fullPath
+            $bytes = [System.IO.File]::ReadAllBytes($fullPath)
+            $hdr = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`n${corsHeaders}Content-Type: $mime`r`nCache-Control: no-cache, no-store, must-revalidate`r`nPragma: no-cache`r`nExpires: 0`r`nContent-Length: $($bytes.Length)`r`n`r`n")
+            $stream.Write($hdr, 0, $hdr.Length)
+            $stream.Write($bytes, 0, $bytes.Length)
+        } else {
+            $errBytes = [System.Text.Encoding]::UTF8.GetBytes("404 Not Found")
+            $hdr = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 404 Not Found`r`n${corsHeaders}Content-Type: text/plain; charset=utf-8`r`nContent-Length: $($errBytes.Length)`r`n`r`n")
+            $stream.Write($hdr, 0, $hdr.Length)
+            $stream.Write($errBytes, 0, $errBytes.Length)
+        }
+        $client.Close()
+    } catch {
+        if ($client) { try { $client.Close() } catch {} }
+    }
+}
