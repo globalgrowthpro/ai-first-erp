@@ -1634,8 +1634,8 @@ export const defaultRoles: RoleItem[] = [
     key: "admin",
     name: { ar: "Admin (مدير نظام / إدارة عليا)", en: "Admin (System Administrator)" },
     description: { ar: "كامل صلاحيات التحكم بجميع الموديلات والإعدادات والحسابات", en: "Full administrative privileges over all ERP modules and records" },
-    allowedPages: ["/", "/pos", "/sales", "/discounts", "/purchases", "/accounting", "/inventory", "/manufacturing", "/dispatch", "/assets", "/partners", "/hr", "/helpdesk", "/reports", "/audit", "/ai", "/ai-modules", "/settings"],
-    allowedActions: ["invoice.create", "invoice.delete", "purchase.create", "payment.approve", "accounting.edit", "stock.adjust", "stock.transfer", "reports.export", "users.manage", "ai.configure"],
+    allowedPages: ["*"],
+    allowedActions: ["*"],
     isSystem: true,
   },
   {
@@ -1688,8 +1688,8 @@ export const defaultRoles: RoleItem[] = [
     key: "branch_manager",
     name: { ar: "Branch Manager (مدير فرع ونقاط بيع)", en: "Branch Manager (Retail)" },
     description: { ar: "متابعة كاشير الفرع، المبيعات اليومية، وتحويلات المخازن الداخلية", en: "Store sales, register shifts, cash settlement, and branch replenishment" },
-    allowedPages: ["/", "/pos", "/sales", "/discounts", "/inventory", "/partners", "/reports"],
-    allowedActions: ["invoice.create", "stock.transfer", "reports.export"],
+    allowedPages: ["/", "/pos", "/pos-shifts", "/sales", "/branch-sales", "/branch-manager", "/discounts", "/inventory", "/partners", "/reports"],
+    allowedActions: ["invoice.create", "pos.shift_open", "pos.shift_close", "branch_manager.view", "stock.transfer", "stocktake.post", "reports.export"],
     isSystem: true,
   },
   {

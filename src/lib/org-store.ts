@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { resolveRoleDefaults } from "@/lib/rbac";
 import {
   type UserItem,
   type DepartmentItem,
@@ -277,22 +278,19 @@ export function useOrgStore() {
             const resolvedDept = p.department_id || cached?.departmentId || "";
             const resolvedPos = p.position_id || cached?.positionId || "";
             const resolvedBranch = p.branch || p.helpdesk_branch || cached?.branch || cached?.helpdeskBranch || undefined;
+            const roleDefaults = resolveRoleDefaults(resolvedRole);
             const resolvedPages =
               userDbPages && userDbPages.length > 0
                 ? userDbPages
                 : cached?.allowedPages && cached.allowedPages.length > 0
                 ? cached.allowedPages
-                : resolvedRole === "admin"
-                ? ["*"]
-                : ["/pos"];
+                : roleDefaults.allowedPages;
             const resolvedActions =
               p.allowed_actions && Array.isArray(p.allowed_actions) && p.allowed_actions.length > 0
                 ? p.allowed_actions
                 : cached?.allowedActions && cached.allowedActions.length > 0
                 ? cached.allowedActions
-                : resolvedRole === "admin"
-                ? ["*"]
-                : [];
+                : roleDefaults.allowedActions;
 
             return {
               id: p.id,
@@ -535,6 +533,14 @@ export function useOrgStore() {
           } catch (pageErr) {
             console.warn("Error updating user_pages in DB:", pageErr);
           }
+        }
+
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("wazeer_user_permissions_updated", {
+              detail: { id, updates },
+            })
+          );
         }
       } catch (e) {
         console.warn("Supabase profile update error:", e);
