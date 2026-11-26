@@ -2,7 +2,6 @@ import { useState, useRef, useMemo } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   Plus,
-  FileUp,
   Edit2,
   Trash2,
   CheckCircle2,
@@ -19,7 +18,6 @@ import {
   Package,
   Building2,
   Calendar,
-  Sparkles,
   ShoppingCart,
   Printer,
 } from "lucide-react";
@@ -61,7 +59,6 @@ function Purchases() {
   const [deleting, setDeleting] = useState<BizDocument | null>(null);
   const [importMsg, setImportMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const agentFileInputRef = useRef<HTMLInputElement>(null);
 
   // Filters state
   const [searchQuery, setSearchQuery] = useState("");
@@ -72,16 +69,6 @@ function Purchases() {
   const [datePreset, setDatePreset] = useState<"all" | "today" | "yesterday" | "week" | "month">("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-
-  // Interactive Document Agent state
-  const [extractedDraft, setExtractedDraft] = useState<{
-    fileName: string;
-    fileSizeKb: number;
-    supplierName: string;
-    estimatedAmount: number;
-    date: string;
-    notes: string;
-  } | null>(null);
 
   // Filter options derived dynamically
   const supplierOptions = useMemo(() => {
@@ -294,62 +281,6 @@ function Purchases() {
       XLSX.utils.book_append_sheet(wb, ws2, pick("تفاصيل الأصناف", "PO Line Items"));
     }
     safeDownloadWorkbook(wb, `Purchases_Report_${new Date().toISOString().slice(0, 10)}.xlsx`);
-  };
-
-  const handleAgentFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const baseName = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
-    let parsedAmount = 0;
-    let parsedSupplier = baseName || pick("مورد جديد", "New Supplier");
-
-    try {
-      if (file.type.startsWith("text/") || file.name.toLowerCase().endsWith(".csv")) {
-        const text = await file.text();
-        const numMatch = text.match(/(\d{2,7}(?:\.\d{1,2})?)/g);
-        if (numMatch && numMatch.length > 0) {
-          parsedAmount = Math.max(...numMatch.map((n) => parseFloat(n)).filter((n) => !isNaN(n) && n < 10_000_000));
-        }
-      }
-    } catch {}
-
-    setExtractedDraft({
-      fileName: file.name,
-      fileSizeKb: Math.max(1, Math.round(file.size / 1024)),
-      supplierName: parsedSupplier,
-      estimatedAmount: parsedAmount > 0 ? parsedAmount : 1500,
-      date: new Date().toISOString().slice(0, 10),
-      notes: pick(`مستخرج من المستند: ${file.name}`, `Extracted from document: ${file.name}`),
-    });
-    e.target.value = "";
-  };
-
-  const handleCreateDraftFromAgent = async () => {
-    if (!extractedDraft) return;
-    const created = await addDocument({
-      party: { ar: extractedDraft.supplierName, en: extractedDraft.supplierName },
-      date: extractedDraft.date,
-      amount: extractedDraft.estimatedAmount,
-      balance: extractedDraft.estimatedAmount,
-      status: "draft",
-      paymentMethod: "bank_transfer",
-      notes: extractedDraft.notes,
-      branch: { ar: "الفرع الرئيسي", en: "Main Branch" },
-      items: [
-        {
-          id: `itm-${Date.now()}`,
-          sku: "EXT-DOC-01",
-          name: { ar: extractedDraft.notes, en: extractedDraft.notes },
-          quantity: 1,
-          unit: { ar: "فاتورة", en: "invoice" },
-          unitPrice: extractedDraft.estimatedAmount,
-          total: extractedDraft.estimatedAmount,
-        },
-      ],
-    });
-    setExtractedDraft(null);
-    setEditing(created);
-    setFormOpen(true);
   };
 
   const handleCreateAutoPoForLowStock = async (itemsToOrder: typeof lowStockItems) => {
@@ -761,8 +692,8 @@ function Purchases() {
       )}
 
       {activeTab === "orders" && (
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Panel title={t("purchaseOrders")} className="lg:col-span-2">
+      <div>
+        <Panel title={t("purchaseOrders")}>
           {/* Mobile Purchases Cards View (< md) */}
           <div className="md:hidden space-y-3">
             {filteredDocuments.length === 0 ? (
@@ -982,61 +913,6 @@ function Purchases() {
             onPageChange={setPoPage}
             itemLabel={{ ar: "أمر شراء", en: "Orders" }}
           />
-        </Panel>
-
-        <Panel title={pick("وكيل المستندات الذكي", "Smart Document Agent")} tone="ink">
-          <p className="text-sm text-ink-foreground/75">
-            {pick(
-              "ارفع فاتورة PDF أو صورة أو CSV، وسيستخرج الوكيل البيانات ويجهّز مسودة أمر شراء للمراجعة.",
-              "Upload a PDF, image, or CSV; the agent extracts data and prepares a draft PO for review.",
-            )}
-          </p>
-          <input
-            type="file"
-            ref={agentFileInputRef}
-            accept=".pdf,.jpg,.jpeg,.png,.csv,.txt"
-            className="hidden"
-            onChange={handleAgentFileSelect}
-          />
-          <button
-            type="button"
-            onClick={() => agentFileInputRef.current?.click()}
-            className="mt-4 w-full rounded-xl border-2 border-dashed border-border/80 bg-secondary/30 hover:bg-secondary/50 p-6 text-center text-sm text-muted-foreground transition-colors cursor-pointer flex flex-col items-center gap-2"
-          >
-            <FileUp className="size-6 text-primary" />
-            <span className="font-bold text-foreground">
-              {pick("اضغط لاختيار فاتورة المورد", "Click to upload supplier invoice")}
-            </span>
-            <span className="text-xs">PDF · JPG · PNG · CSV</span>
-          </button>
-
-          {extractedDraft ? (
-            <div className="mt-4 rounded-xl border border-primary/40 bg-card text-card-foreground p-3.5 text-sm shadow-sm space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold flex items-center gap-1.5 text-primary">
-                  <Sparkles className="size-4" />
-                  {pick("تم استخراج البيانات", "Extracted Preview")}
-                </span>
-                <span className="text-[10px] font-mono text-muted-foreground">{extractedDraft.fileSizeKb} KB</span>
-              </div>
-              <div className="text-xs space-y-1">
-                <p><span className="text-muted-foreground">{pick("الملف:", "File:")}</span> <span className="font-mono">{extractedDraft.fileName}</span></p>
-                <p><span className="text-muted-foreground">{pick("المورد:", "Supplier:")}</span> <span className="font-bold">{extractedDraft.supplierName}</span></p>
-                <p><span className="text-muted-foreground">{pick("المبلغ التقديري:", "Est. Amount:")}</span> <span className="font-mono font-bold text-emerald-600">{money(extractedDraft.estimatedAmount)}</span></p>
-              </div>
-              <Btn onClick={handleCreateDraftFromAgent} className="w-full mt-2">
-                <Plus className="size-4" />
-                {pick("إنشاء مسودة أمر شراء ومراجعتها", "Create & Review Draft PO")}
-              </Btn>
-            </div>
-          ) : (
-            <div className="mt-4 rounded-xl border border-border/70 bg-card text-card-foreground p-3 text-xs text-muted-foreground">
-              {pick(
-                "جاهز لاستخراج الفواتير وتحويلها إلى مسودات أوامر شراء مباشرة.",
-                "Ready to extract supplier invoices into editable draft purchase orders.",
-              )}
-            </div>
-          )}
         </Panel>
       </div>
       )}
