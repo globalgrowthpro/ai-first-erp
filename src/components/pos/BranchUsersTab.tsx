@@ -187,7 +187,7 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
   const managerCandidates = useMemo(() => {
     const q = managerSearch.trim().toLowerCase();
     return users.filter((u) => {
-      if (u.role === "admin") return false;
+      if (u.role !== "branch_manager" && u.role !== "manager" && u.role !== "admin") return false;
       if (!q) return true;
       return `${u.fullNameAr} ${u.fullNameEn} ${u.email}`.toLowerCase().includes(q);
     });
@@ -445,17 +445,23 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
                   <span>{pick("اختر مديراً للفرع", "Select manager")}</span>
                   <button type="button" onClick={() => setManagerDropdownOpen(false)} className="font-bold cursor-pointer">✕</button>
                 </div>
-                {managerCandidates.slice(0, 20).map((u) => (
-                  <button
-                    key={u.id}
-                    type="button"
-                    onClick={() => handleAssignUserToBranch(u, selectedBranchId, "branch_manager")}
-                    className="w-full text-start px-2.5 py-1.5 rounded-lg hover:bg-muted text-xs flex items-center justify-between cursor-pointer"
-                  >
-                    <span className="font-bold truncate">{lang === "en" ? u.fullNameEn : u.fullNameAr}</span>
-                    <span className="text-[10px] font-mono text-muted-foreground truncate ms-2">{u.email}</span>
-                  </button>
-                ))}
+                {managerCandidates.length === 0 ? (
+                  <div className="px-3 py-3 text-center text-[11px] text-muted-foreground">
+                    {pick("لا يوجد مستخدمون بدور مدير فرع أو Admin", "No Branch Manager or Admin users found")}
+                  </div>
+                ) : (
+                  managerCandidates.slice(0, 20).map((u) => (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => handleAssignUserToBranch(u, selectedBranchId, "branch_manager")}
+                      className="w-full text-start px-2.5 py-1.5 rounded-lg hover:bg-muted text-xs flex items-center justify-between cursor-pointer"
+                    >
+                      <span className="font-bold truncate">{lang === "en" ? u.fullNameEn : u.fullNameAr}</span>
+                      <span className="text-[10px] font-mono text-muted-foreground truncate ms-2">{u.email}</span>
+                    </button>
+                  ))
+                )}
               </div>
             )}
           </div>
