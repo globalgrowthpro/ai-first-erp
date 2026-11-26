@@ -723,7 +723,23 @@ function BranchManagerPage() {
                         </span>
                       </Td>
                       <Td className="font-mono text-xs font-black text-emerald-600">{money(ord.total)}</Td>
-                      <Td className="font-mono text-[11px] text-muted-foreground">{ord.formattedDate}</Td>
+                      <Td>
+                        {(() => {
+                          const [datePart, timePart] = (ord.formattedDate || "").split(",").map((s) => s.trim());
+                          return (
+                            <div className="leading-tight" dir="ltr">
+                              <div className="font-mono text-[11px] font-bold text-foreground whitespace-nowrap">
+                                {datePart || ord.formattedDate}
+                              </div>
+                              {timePart && (
+                                <div className="font-mono text-[10px] text-muted-foreground whitespace-nowrap">
+                                  {timePart}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </Td>
                       <Td>
                         <button
                           type="button"
