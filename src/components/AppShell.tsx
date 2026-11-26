@@ -61,6 +61,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SIDEBAR_NAV_CONFIG, SIDEBAR_NAV_GROUPS } from "@/lib/navigation";
+import { canAccessPage, getEffectiveAllowedPages } from "@/lib/rbac";
 
 const NAV_ICON_MAP: Record<string, any> = {
   "/": LayoutDashboard,
@@ -147,33 +148,14 @@ const INITIAL_NOTIFICATIONS: NotificationItem[] = [
   },
 ];
 
-function isNavItemAllowed(
-  itemTo: string,
-  allowedPages: string[],
-  isAdmin: boolean
-) {
-  if (itemTo === "/branches-users") return Boolean(isAdmin);
-  const hasWildcard = allowedPages.includes("*") || (isAdmin && allowedPages.length === 0);
-  return (
-    isAdmin ||
-    hasWildcard ||
-    allowedPages.includes(itemTo) ||
-    (itemTo === "/discounts" && allowedPages.includes("/sales")) ||
-    ((itemTo === "/customers" || itemTo === "/suppliers") &&
-      (allowedPages.includes("/partners") || allowedPages.includes("/customers") || allowedPages.includes("/suppliers")))
-  );
-}
-
 function NavList({
   items,
   label,
-  allowedPages,
-  isAdmin = false,
+  currentUser,
 }: {
   items: typeof allNavItems;
   label: string;
-  allowedPages: string[];
-  isAdmin?: boolean;
+  currentUser: AppUser;
 }) {
   const { t } = useI18n();
   const { tickets } = useHelpdeskStore();
@@ -182,7 +164,7 @@ function NavList({
     (tk) => tk.status === "open" || tk.status === "in_progress"
   ).length;
 
-  const visibleItems = items.filter((item) => isNavItemAllowed(item.to, allowedPages, isAdmin));
+  const visibleItems = items.filter((item) => canAccessPage(currentUser, item.to));
   if (visibleItems.length === 0) return null;
 
   return (
@@ -256,26 +238,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const currentPath = location.pathname;
   const normalizedPath = currentPath === "/" ? "/" : currentPath.replace(/\/$/, "");
   const isAdmin = currentUser.role === "admin";
-  const hasWildcardAccess =
-    isAdmin ||
-    currentUser.allowedPages.includes("*") ||
-    (isAdmin && currentUser.allowedPages.length === 0);
+  const effectivePages = getEffectiveAllowedPages(currentUser);
+  const hasWildcardAccess = isAdmin || effectivePages.includes("*");
 
-  const isPageAllowed =
-    isAdmin ||
-    (normalizedPath !== "/branches-users" &&
-      (hasWildcardAccess ||
-        currentUser.allowedPages.includes(normalizedPath) ||
-        (normalizedPath === "/discounts" && currentUser.allowedPages.includes("/sales")) ||
-        ((normalizedPath === "/sales-analysis" || normalizedPath === "/branch-sales") &&
-          (currentUser.allowedPages.includes("/sales") || currentUser.allowedPages.includes("/reports") || currentUser.allowedPages.includes("/sales-analysis"))) ||
-        (normalizedPath === "/branch-manager" &&
-          (currentUser.role === "branch_manager" || currentUser.allowedPages.includes("/branch-manager") || currentUser.allowedPages.includes("/branch-sales"))) ||
-        ((normalizedPath === "/customers" || normalizedPath === "/suppliers") &&
-          (currentUser.allowedPages.includes("/partners") || currentUser.allowedPages.includes("/customers") || currentUser.allowedPages.includes("/suppliers"))) ||
-        currentUser.allowedPages.some(
-          (page) => page !== "/" && (normalizedPath === page || normalizedPath.startsWith(page + "/"))
-        )));
+  const isPageAllowed = canAccessPage(currentUser, normalizedPath);
 
   // Check if on POS screen to render dedicated full-screen POS terminal
   const isPosPage = normalizedPath === "/pos";
@@ -284,22 +250,20 @@ export function AppShell({ children }: { children: ReactNode }) {
   const hasOnlyAiPermission =
     !hasWildcardAccess &&
     (currentUser.role === "ai" ||
-      (currentUser.allowedPages.length > 0 &&
-        currentUser.allowedPages.every((p) => p === "/ai")));
+      (effectivePages.length > 0 && effectivePages.every((p) => p === "/ai")));
 
   // Check if current user only has permission for POS Screen
   const hasOnlyPosPermission =
     !hasWildcardAccess &&
     (currentUser.role === "pos_cashier" ||
-      (currentUser.allowedPages.length > 0 &&
-        currentUser.allowedPages.every((p) => p === "/pos")));
+      (effectivePages.length > 0 && effectivePages.every((p) => p === "/pos")));
 
   useEffect(() => {
     if (!isPageAllowed) {
-      const fallback = currentUser.allowedPages[0] || "/";
+      const fallback = effectivePages.find((p) => p !== "*") || "/";
       navigate({ to: fallback });
     }
-  }, [isPageAllowed, currentUser.allowedPages, navigate]);
+  }, [isPageAllowed, effectivePages, navigate]);
 
   // Notification state
   const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
@@ -354,7 +318,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const searchRef = useRef<HTMLDivElement>(null);
 
   const allowedNavItems = allNavItems.filter((item) =>
-    isNavItemAllowed(item.to, currentUser.allowedPages, isAdmin)
+    canAccessPage(currentUser, item.to)
   );
 
   const searchResults = searchQuery.trim()
@@ -381,7 +345,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     .map((group) => ({
       ...group,
       items: group.items.filter((item) => {
-        if (!isNavItemAllowed(item.to, currentUser.allowedPages, isAdmin)) return false;
+        if (!canAccessPage(currentUser, item.to)) return false;
         if (!drawerSearchQuery.trim()) return true;
         const title = t(item.key).toLowerCase();
         const q = drawerSearchQuery.toLowerCase().trim();
@@ -446,8 +410,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 key={group.id}
                 items={group.items}
                 label={pick(group.label.ar, group.label.en)}
-                allowedPages={currentUser.allowedPages}
-                isAdmin={isAdmin}
+                currentUser={currentUser}
               />
             ))}
           </div>

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { canAccessPage, canPerformAction, resolveRoleDefaults } from "@/lib/rbac";
 
 export interface AppUser {
   id: string;
@@ -691,10 +692,14 @@ export function useAuthStore() {
           : prov?.role || "employee";
 
       const profAny = profile as any;
+      const roleDefaults = resolveRoleDefaults(effectiveRole);
+
       const userAllowedActions =
         profAny?.allowed_actions && Array.isArray(profAny.allowed_actions) && profAny.allowed_actions.length > 0
           ? profAny.allowed_actions
-          : prov?.allowedActions || (effectiveRole === "admin" ? ["*"] : []);
+          : prov?.allowedActions && prov.allowedActions.length > 0
+          ? prov.allowedActions
+          : roleDefaults.allowedActions;
 
       const userHelpdeskScope =
         profAny?.helpdesk_scope ||
@@ -707,15 +712,9 @@ export function useAuthStore() {
       const resolvedPages =
         dynamicPages && dynamicPages.length > 0
           ? dynamicPages
-          : effectiveRole === "admin"
-          ? DEFAULT_USER.allowedPages
-          : effectiveRole === "pos_cashier"
-          ? ["/pos"]
-          : effectiveRole === "production_manager"
-          ? ["/", "/manufacturing", "/inventory", "/dispatch", "/reports", "/todo"]
-          : effectiveRole === "kitchen_supervisor" || effectiveRole === "chef"
-          ? ["/", "/manufacturing", "/inventory", "/todo"]
-          : ["/pos"];
+          : prov?.allowedPages && prov.allowedPages.length > 0
+          ? prov.allowedPages
+          : roleDefaults.allowedPages;
 
       const resolvedNameAr =
         profile?.full_name_ar || (cleanEmail ? cleanEmail.split("@")[0] || "User" : "User");
@@ -761,24 +760,7 @@ export function useAuthStore() {
             id: targetUserId,
             email: cleanEmail,
             role: effectiveRole as any,
-            roleLabel: {
-              ar:
-                effectiveRole === "production_manager"
-                  ? "مدير الإنتاج والتصنيع"
-                  : effectiveRole === "kitchen_supervisor"
-                  ? "مشرف صالة تشغيل / شيف قسم"
-                  : effectiveRole === "helpdesk"
-                  ? "مسؤول الدعم الفني"
-                  : "موظف معتمد",
-              en:
-                effectiveRole === "production_manager"
-                  ? "Production Manager"
-                  : effectiveRole === "kitchen_supervisor"
-                  ? "Kitchen & Production Supervisor"
-                  : effectiveRole === "helpdesk"
-                  ? "Help Desk Technician"
-                  : "Staff Member",
-            },
+            roleLabel: roleDefaults.roleLabel,
             department: {
               ar: isProdRole ? "إدارة الإنتاج والمصنع المركزي" : DEFAULT_USER.department.ar,
               en: isProdRole ? "Central Factory & Production" : DEFAULT_USER.department.en,
@@ -868,9 +850,7 @@ export function useAuthStore() {
                 const freshPages =
                   dbPages && dbPages.length > 0
                     ? dbPages.map((p: any) => p.page_path)
-                    : current.role === "admin"
-                      ? DEFAULT_USER.allowedPages
-                      : ["/pos"];
+                    : resolveRoleDefaults(current.role).allowedPages;
 
                 persistSession(
                   {
@@ -885,6 +865,30 @@ export function useAuthStore() {
           .subscribe();
       } catch (err) {
         console.warn("[Auth Store] Realtime channel setup error:", err);
+      }
+
+      if (typeof window !== "undefined") {
+        window.addEventListener("wazeer_user_permissions_updated", ((e: CustomEvent) => {
+          const current = globalUser;
+          if (!current || !e.detail) return;
+          const { id, updates } = e.detail;
+          const matchesId = current.id === id;
+          const matchesEmail = Boolean(
+            updates?.email && current.email && current.email.toLowerCase() === updates.email.toLowerCase()
+          );
+          if (!matchesId && !matchesEmail) return;
+          const nextRole = updates.role || current.role;
+          const roleDefaults = resolveRoleDefaults(nextRole);
+          persistSession(
+            {
+              ...current,
+              ...(updates.role ? { role: updates.role, roleLabel: roleDefaults.roleLabel } : {}),
+              ...(updates.allowedPages !== undefined ? { allowedPages: updates.allowedPages } : {}),
+              ...(updates.allowedActions !== undefined ? { allowedActions: updates.allowedActions } : {}),
+            },
+            true
+          );
+        }) as EventListener);
       }
     }
   }, []);
@@ -948,5 +952,16 @@ export function useAuthStore() {
     loginAs,
     logout,
     setAuthenticated,
+    canAccessPage: (path: string) => canAccessPage(currentUser || DEFAULT_USER, path),
+    canPerformAction: (actionId: string) => canPerformAction(currentUser || DEFAULT_USER, actionId),
+  };
+}
+
+export function usePermission() {
+  const { currentUser } = useAuthStore();
+  return {
+    isAdmin: currentUser.role === "admin",
+    canAccessPage: (path: string) => canAccessPage(currentUser, path),
+    canPerformAction: (actionId: string) => canPerformAction(currentUser, actionId),
   };
 }
