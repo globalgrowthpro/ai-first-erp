@@ -1991,7 +1991,7 @@ export function UsersManagement() {
       {/* ================= MODAL: ADD ROLE ================= */}
       {showAddRoleModal && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-card rounded-2xl border border-border/80 shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+          <div className="bg-card rounded-2xl border border-border/80 shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-y-auto">
             <div className="bg-primary text-primary-foreground p-4 flex items-center justify-between sticky top-0 z-10">
               <div className="flex items-center gap-2">
                 <Shield className="w-5 h-5" />
@@ -2103,7 +2103,7 @@ export function UsersManagement() {
                       : lang === "ar" ? "تحديد الكل" : "Select All"}
                   </button>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto p-1">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 max-h-56 overflow-y-auto p-1">
                   {systemPages.map((page) => {
                     const checked = newRole.allowedPages.includes(page.path);
                     return (
@@ -2155,7 +2155,7 @@ export function UsersManagement() {
                       : lang === "ar" ? "تحديد الكل" : "Select All"}
                   </button>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto p-1">
                   {systemActions.map((act) => {
                     const checked = newRole.allowedActions.includes(act.id);
                     return (
@@ -4202,7 +4202,7 @@ function EditRoleModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-card rounded-2xl border border-border/80 shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+      <div className="bg-card rounded-2xl border border-border/80 shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-y-auto">
         <div className="bg-primary text-primary-foreground p-4 flex items-center justify-between sticky top-0 z-10">
           <div className="flex items-center gap-2">
             <Edit2 className="w-4 h-4" />
