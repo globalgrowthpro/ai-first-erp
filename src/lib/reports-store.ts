@@ -1032,6 +1032,60 @@ export const STANDARD_REPORTS: StandardReportDefinition[] = [
     defaultSort: { key: "date", direction: "desc" },
   },
   {
+    id: "purchases_payables_aging",
+    name: { ar: "تقرير أعمار ديون الموردين والمستحقات", en: "Supplier Payables Aging & Overdue" },
+    description: {
+      ar: "تحليل الفواتير الآجلة والمتأخرة للموردين، أيام التأخير، والأرصدة المستحقة للسداد",
+      en: "Track unpaid vendor invoices, overdue days, and remaining payable balances",
+    },
+    category: "purchases",
+    dataSource: "purchases",
+    icon: "Clock",
+    columns: [
+      { key: "id", label: { ar: "رقم أمر الشراء", en: "PO #" }, type: "text" },
+      { key: "party", label: { ar: "المورد / الشركة", en: "Vendor" }, type: "text" },
+      { key: "branch", label: { ar: "الفرع / المستودع", en: "Branch" }, type: "text" },
+      { key: "date", label: { ar: "تاريخ الفاتورة", en: "Date" }, type: "date" },
+      { key: "amount", label: { ar: "الإجمالي", en: "Total" }, type: "currency" },
+      { key: "balance", label: { ar: "المتبقي للسداد", en: "Due Balance" }, type: "currency" },
+      { key: "daysOverdue", label: { ar: "أيام التأخير", en: "Days Overdue" }, type: "number" },
+      {
+        key: "status",
+        label: { ar: "الحالة", en: "Status" },
+        type: "badge",
+        badgeMap: {
+          paid: { label: { ar: "مسدد", en: "Settled" }, color: "success" },
+          partial: { label: { ar: "جزئي", en: "Partial" }, color: "gold" },
+          overdue: { label: { ar: "متأخر", en: "Overdue" }, color: "crimson" },
+          draft: { label: { ar: "مسودة", en: "Draft" }, color: "ink" },
+        },
+      },
+    ],
+    defaultSort: { key: "balance", direction: "desc" },
+  },
+  {
+    id: "purchases_by_branch",
+    name: { ar: "تقرير مشتريات الفروع والمستودعات", en: "Branch & Warehouse Procurement" },
+    description: {
+      ar: "توزيع أوامر الشراء وطرق الدفع حسب كل فرع ومستودع مع تتبع المسدد والمتبقي",
+      en: "Procurement spend and payment methods broken down by branch and warehouse",
+    },
+    category: "purchases",
+    dataSource: "purchases",
+    icon: "Building2",
+    columns: [
+      { key: "branch", label: { ar: "الفرع / المستودع", en: "Branch / Warehouse" }, type: "text" },
+      { key: "id", label: { ar: "رقم أمر الشراء", en: "PO #" }, type: "text" },
+      { key: "party", label: { ar: "المورد", en: "Supplier" }, type: "text" },
+      { key: "paymentMethod", label: { ar: "طريقة الدفع", en: "Payment Method" }, type: "text" },
+      { key: "date", label: { ar: "التاريخ", en: "Date" }, type: "date" },
+      { key: "amount", label: { ar: "الإجمالي", en: "Amount" }, type: "currency" },
+      { key: "paidAmount", label: { ar: "المسدد", en: "Paid" }, type: "currency" },
+      { key: "balance", label: { ar: "المتبقي", en: "Due" }, type: "currency" },
+    ],
+    defaultSort: { key: "date", direction: "desc" },
+  },
+  {
     id: "inventory_valuation",
     name: { ar: "تقرير تقييم المخزون ونواقص الفروع", en: "Inventory Valuation & Stock Alert" },
     description: {
@@ -1511,17 +1565,24 @@ export function getDataSourceRawData(
     }
 
     case "purchases": {
+      const nowMs = Date.now();
       return livePurchases.map((po: any) => {
         const amt = Number(po.amount) || 0;
         const bal = Number(po.balance) || 0;
         const paid = Math.max(0, amt - bal);
+        const dueStr = String(po.dueDate || po.date || "").slice(0, 10);
+        const dueMs = dueStr ? new Date(dueStr).getTime() : nowMs;
+        const daysOverdue = bal > 0 && !isNaN(dueMs) ? Math.max(0, Math.floor((nowMs - dueMs) / 86400000)) : 0;
         return {
           id: po.id || po.code,
           party: pick(po.party) || po.notes || (lang === "ar" ? "مورد معتمد" : "Vendor"),
+          branch: po.branch ? pick(po.branch) : (lang === "ar" ? "الفرع الرئيسي" : "Main Branch"),
+          paymentMethod: po.paymentMethod || "cash",
           date: String(po.date || "").slice(0, 10),
           amount: amt,
           balance: bal,
           paidAmount: paid,
+          daysOverdue,
           status: po.status || "completed",
           rawParty: po.party,
         };
