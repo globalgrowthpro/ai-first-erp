@@ -63,6 +63,8 @@ export const BRANCH_NAMES_MAP: Record<string, { ar: string; en: string; phone?: 
   coast: { ar: "فرع الساحل الشمالي — مارينا", en: "North Coast — Marina Hub", phone: "+20 100 331 7788" },
   kitchen: { ar: "المطبخ المركزي — طلبات التوصيل", en: "Central Kitchen Delivery Hub", phone: "+20 100 112 0000" },
   alex: { ar: "فرع الإسكندرية — سموحة", en: "Alexandria — Smouha", phone: "+20 100 771 9922" },
+  imbaba: { ar: "فرع إمبابة", en: "Imbaba", phone: "+20 100 000 0000" },
+  abu_taha: { ar: "فرع أبو طه", en: "Abu Taha", phone: "+20 100 000 0000" },
   // Map UUIDs to human-friendly branch info
   "2265d911-4037-4165-b835-31fbef5a7ffe": { ar: "فرع الكوربة — مصر الجديدة", en: "Korba — Heliopolis", phone: "+20 100 455 2211" },
   "d4bd24ca-d25a-4fac-8c64-580a55ff9826": { ar: "فرع المعادي — شارع النصر", en: "Maadi — Al-Nasr St.", phone: "+20 100 882 3344" },
