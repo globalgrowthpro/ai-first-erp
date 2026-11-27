@@ -28,6 +28,7 @@ import { UnitsTab } from "@/components/inventory/UnitsTab";
 import { BomTab } from "@/components/inventory/BomTab";
 import { StockMovementsTab } from "@/components/inventory/StockMovementsTab";
 import { StocktakingTab } from "@/components/inventory/StocktakingTab";
+import { BranchReplenishmentTab } from "@/components/inventory/BranchReplenishmentTab";
 import {
   InventoryImportModal,
   type InventoryImportTarget,
@@ -56,7 +57,7 @@ export const Route = createFileRoute("/inventory")({
   component: InventoryPage,
 });
 
-type InventorySubTab = "products" | "categories" | "warehouses" | "branches" | "units" | "bom" | "stock_movements" | "stocktaking";
+type InventorySubTab = "products" | "categories" | "warehouses" | "branches" | "units" | "bom" | "stock_movements" | "stocktaking" | "replenishment";
 
 function InventoryPage() {
   const { t, pick, money, n, dir } = useI18n();
@@ -67,6 +68,7 @@ function InventoryPage() {
         p === "stock_movements" ||
         p === "movements" ||
         p === "stocktaking" ||
+        p === "replenishment" ||
         p === "products" ||
         p === "categories" ||
         p === "warehouses" ||
@@ -172,6 +174,11 @@ function InventoryPage() {
       id: "stocktaking",
       label: { ar: "جرد الفروع", en: "Branch Stocktake" },
       icon: ClipboardCheck,
+    },
+    {
+      id: "replenishment",
+      label: { ar: "طلبات الفروع والتحويلات", en: "Branch Replenishment" },
+      icon: ArrowLeftRight,
     },
     {
       id: "warehouses",
@@ -510,6 +517,15 @@ function InventoryPage() {
 
         {activeTab === "stocktaking" && (
           <StocktakingTab
+            products={products}
+            warehouses={warehouses}
+            onRecordMove={recordStockMove}
+            onRefresh={refreshStockMoves}
+          />
+        )}
+
+        {activeTab === "replenishment" && (
+          <BranchReplenishmentTab
             products={products}
             warehouses={warehouses}
             onRecordMove={recordStockMove}
