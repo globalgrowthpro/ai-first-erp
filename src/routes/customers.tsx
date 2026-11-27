@@ -35,6 +35,7 @@ import {
 import { PartnerFormModal } from "@/components/partners/PartnerFormModal";
 import { PartnerDetailPage } from "@/components/partners/PartnerDetailPage";
 import { PartnerPaymentModal } from "@/components/partners/PartnerPaymentModal";
+import { useLoyaltyStore } from "@/lib/loyalty-store";
 
 export const Route = createFileRoute("/customers")({
   validateSearch: (search: Record<string, unknown>): { id?: string | undefined } => {
@@ -71,6 +72,10 @@ function CustomersPage() {
     toggleStatus,
     recordPayment,
   } = usePartnersStore();
+  const { vouchers, issueVoucher } = useLoyaltyStore();
+  const [voucherAmount, setVoucherAmount] = useState("250");
+  const [voucherCustomer, setVoucherCustomer] = useState("");
+  const [voucherExpiry, setVoucherExpiry] = useState("");
 
   // Filter only customers
   const allCustomers = useMemo(() => {
@@ -613,6 +618,90 @@ function CustomersPage() {
           pageSize={25}
           onPageChange={setCustomerPage}
         />
+      </Panel>
+
+      {/* Gift Vouchers & Loyalty Program Panel */}
+      <Panel
+        title={pick("قسائم الهدايا وبرنامج الولاء (Gift Vouchers & Loyalty)", "Gift Vouchers & Customer Loyalty")}
+        subtitle={pick("إصدار قسائم هدايا قابلة للاستخدام في نقاط البيع ومتابعة رصيدها", "Issue redeemable gift vouchers for POS checkout and track remaining balances")}
+      >
+        <div className="flex flex-wrap items-end gap-3 mb-4 p-3 rounded-xl bg-muted/30 border border-border/60">
+          <div className="w-36">
+            <label className="block text-[11px] font-semibold mb-1">{pick("قيمة القسيمة (ج.م)", "Amount (EGP)")}</label>
+            <input
+              type="number"
+              min="10"
+              step="10"
+              value={voucherAmount}
+              onChange={(e) => setVoucherAmount(e.target.value)}
+              className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs font-mono"
+            />
+          </div>
+          <div className="flex-1 min-w-[180px]">
+            <label className="block text-[11px] font-semibold mb-1">{pick("اسم العميل (اختياري)", "Customer Name (Optional)")}</label>
+            <input
+              type="text"
+              value={voucherCustomer}
+              onChange={(e) => setVoucherCustomer(e.target.value)}
+              placeholder={pick("مثال: أ. سارة محمود...", "e.g. Sara Mahmoud...")}
+              className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs"
+            />
+          </div>
+          <div className="w-40">
+            <label className="block text-[11px] font-semibold mb-1">{pick("تاريخ الانتهاء", "Expiry Date")}</label>
+            <input
+              type="date"
+              value={voucherExpiry}
+              onChange={(e) => setVoucherExpiry(e.target.value)}
+              className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs font-mono"
+            />
+          </div>
+          <Btn
+            onClick={async () => {
+              const amt = Number(voucherAmount) || 0;
+              if (amt <= 0) return;
+              await issueVoucher({
+                amount: amt,
+                customerName: voucherCustomer.trim() || undefined,
+                expiresAt: voucherExpiry || undefined,
+              });
+              setVoucherCustomer("");
+            }}
+          >
+            <Plus className="size-4" />
+            <span>{pick("إصدار قسيمة هدايا", "Issue Voucher")}</span>
+          </Btn>
+        </div>
+
+        <DataTable
+          headers={[
+            pick("كود القسيمة", "Voucher Code"),
+            pick("العميل", "Customer"),
+            pick("القيمة الأصلية", "Initial Value"),
+            pick("الرصيد المتبقي", "Remaining"),
+            pick("الانتهاء", "Expires"),
+            pick("الحالة", "Status"),
+          ]}
+          empty={vouchers.length === 0}
+          emptyMessage={pick("لم يتم إصدار قسائم هدايا بعد.", "No gift vouchers issued yet.")}
+        >
+          {vouchers.map((v) => (
+            <tr key={v.code} className="hover:bg-muted/30">
+              <Td className="font-mono text-xs font-bold text-primary">{v.code}</Td>
+              <Td className="text-xs">{v.customerName || pick("حامل القسيمة", "Bearer")}</Td>
+              <Td className="font-mono text-xs">{money(v.initialAmount)}</Td>
+              <Td className="font-mono text-xs font-bold text-emerald-600">{money(v.remainingAmount)}</Td>
+              <Td className="font-mono text-xs">{v.expiresAt || "—"}</Td>
+              <Td>
+                <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                  v.status === "active" ? "bg-emerald-500/15 text-emerald-600" : "bg-muted text-muted-foreground"
+                }`}>
+                  {v.status === "active" ? pick("سارية", "Active") : pick("مستخدمة", "Redeemed")}
+                </span>
+              </Td>
+            </tr>
+          ))}
+        </DataTable>
       </Panel>
 
       {/* Dedicated Customer Form Modal */}

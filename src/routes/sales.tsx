@@ -11,6 +11,8 @@ import { useDispatchStore } from "@/lib/dispatch-store";
 import { useInventoryStore } from "@/lib/inventory-store";
 import { useJournalStore } from "@/lib/accounting-store";
 import { useReturnsStore, type ReturnDisposition, type ReturnNoteItem } from "@/lib/returns-store";
+import { usePartnersStore } from "@/lib/partners-store";
+import { checkCustomerCreditLimit } from "@/lib/loyalty-store";
 import { documentMatchesCategory, getMergedSalesCategories } from "@/lib/sales-categories";
 import { DocumentFormModal, ConfirmDeleteDialog } from "@/components/documents/DocumentFormModal";
 import { AdminPosOrdersView } from "@/components/pos/AdminPosOrdersView";
@@ -54,6 +56,7 @@ function Sales() {
   const { categories: inventoryCategories, products: inventoryProducts, warehouses: inventoryWarehouses, consumeAssemblyStock, recordStockMove } = useInventoryStore();
   const { addEntries: addJournalEntries } = useJournalStore();
   const { creditNotes, addReturnNote } = useReturnsStore();
+  const { partners } = usePartnersStore();
 
   const [returnInv, setReturnInv] = useState<BizDocument | null>(null);
   const [returnQtyMap, setReturnQtyMap] = useState<Record<string, number>>({});
@@ -545,6 +548,33 @@ function Sales() {
     if (editing) {
       updateDocument(editing.id, doc);
     } else {
+      // Enforce Hard / Soft Customer Credit Limit on unpaid B2B invoices
+      const matchedPartner = partners.find(
+        (p) =>
+          p.type === "customer" &&
+          (p.id === doc.partnerId ||
+            p.name.ar === doc.party.ar ||
+            p.name.en === doc.party.en)
+      );
+      const unpaid = doc.status === "paid" ? 0 : Number(doc.balance ?? doc.amount ?? 0);
+      const creditCheck = checkCustomerCreditLimit(matchedPartner, unpaid);
+      if (!creditCheck.allowed && !canPerformAction("payment.approve")) {
+        setImportMsg({
+          type: "error",
+          text: pick(
+            creditCheck.message?.ar || "تم تجاوز الحد الائتماني للعميل",
+            creditCheck.message?.en || "Customer credit limit exceeded"
+          ),
+        });
+        return;
+      }
+      if (creditCheck.warningOnly && creditCheck.message) {
+        setImportMsg({
+          type: "error",
+          text: pick(creditCheck.message.ar, creditCheck.message.en),
+        });
+      }
+
       const created = await addDocument(doc);
       // Auto-create Dispatch Order
       addDispatchOrder({

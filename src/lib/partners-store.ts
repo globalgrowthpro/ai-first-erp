@@ -52,6 +52,9 @@ export interface Partner {
   address: { ar: string; en: string };
   contactPerson: string;
   creditLimit: number;
+  creditPolicy?: "hard_block" | "soft_warn" | undefined;
+  loyaltyPoints?: number | undefined;
+  walletBalance?: number | undefined;
   balance: number;
   paymentTerms: PaymentTerms;
   status: "active" | "inactive";
@@ -84,6 +87,9 @@ export async function fetchLivePartners(): Promise<Partner[]> {
         address: { ar: p.address || '', en: p.address || '' },
         contactPerson: p.contact_person || '',
         creditLimit: Number(p.credit_limit || 0),
+        creditPolicy: (p.credit_policy as "hard_block" | "soft_warn") || "hard_block",
+        loyaltyPoints: Number(p.loyalty_points || 0),
+        walletBalance: Number(p.wallet_balance || 0),
         balance: Number(p.balance || 0),
         paymentTerms: 'immediate' as PaymentTerms,
         status: p.is_active ? 'active' : 'inactive',
@@ -119,6 +125,9 @@ export function usePartnersStore() {
         address: { ar: p.address || '', en: p.address || '' }, // DB schema doesn't split ar/en address
         contactPerson: p.contact_person || '',
         creditLimit: Number(p.credit_limit || 0),
+        creditPolicy: (p.credit_policy as "hard_block" | "soft_warn") || "hard_block",
+        loyaltyPoints: Number(p.loyalty_points || 0),
+        walletBalance: Number(p.wallet_balance || 0),
         balance: Number(p.balance || 0),
         paymentTerms: 'immediate' as PaymentTerms, // Fallback
         status: p.is_active ? 'active' : 'inactive',

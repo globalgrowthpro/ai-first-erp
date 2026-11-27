@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useLoyaltyStore, type GiftVoucher } from "@/lib/loyalty-store";
 import {
   Store,
   Search,
@@ -1521,6 +1522,9 @@ export function PosPage() {
   // Cart State
   const [cart, setCart] = useState<CartItem[]>([]);
   const [discountPercent, setDiscountPercent] = useState(0);
+  const { findActiveVoucher, redeemVoucher } = useLoyaltyStore();
+  const [voucherCodeInput, setVoucherCodeInput] = useState("");
+  const [appliedVoucher, setAppliedVoucher] = useState<GiftVoucher | null>(null);
   const [applyVat, setApplyVat] = useState<boolean>(false);
   const [deliveryFee, setDeliveryFee] = useState(0);
 
@@ -1640,10 +1644,16 @@ export function PosPage() {
     return (subtotal - discountAmount) * 0.14; // 14% Egyptian VAT
   }, [subtotal, discountAmount, applyVat]);
 
+  const voucherDiscount = useMemo(() => {
+    if (!appliedVoucher) return 0;
+    const preVoucher = Math.max(0, subtotal - discountAmount + vatAmount + (orderType === "delivery" ? deliveryFee : 0));
+    return Math.min(appliedVoucher.remainingAmount, Math.round(preVoucher * 100) / 100);
+  }, [appliedVoucher, subtotal, discountAmount, vatAmount, orderType, deliveryFee]);
+
   const finalTotal = useMemo(() => {
-    const raw = subtotal - discountAmount + vatAmount + (orderType === "delivery" ? deliveryFee : 0);
+    const raw = subtotal - discountAmount + vatAmount + (orderType === "delivery" ? deliveryFee : 0) - voucherDiscount;
     return Math.max(0, Math.round(raw * 100) / 100);
-  }, [subtotal, discountAmount, vatAmount, orderType, deliveryFee]);
+  }, [subtotal, discountAmount, vatAmount, orderType, deliveryFee, voucherDiscount]);
 
   // Auto-sync payment tender and split amounts when total or paymentMethod changes
   useEffect(() => {
@@ -2312,10 +2322,16 @@ export function PosPage() {
       }
     })();
 
+    if (appliedVoucher && voucherDiscount > 0) {
+      void redeemVoucher(appliedVoucher.code, voucherDiscount);
+    }
+
     // Reset current ticket & close payment modal
     setShowPaymentModal(false);
     setCart([]);
     setDiscountPercent(0);
+    setAppliedVoucher(null);
+    setVoucherCodeInput("");
     setDeliveryFee(0);
     setOrderPlatform("direct");
     setOrderRefNumber("");
@@ -3215,8 +3231,39 @@ export function PosPage() {
                 )}
               </div>
 
-              {/* Toggles: Discount % & VAT & Clear */}
+              {/* Toggles: Discount % & Gift Voucher & VAT & Clear */}
               <div className="flex items-center gap-1 shrink-0">
+                <input
+                  type="text"
+                  value={voucherCodeInput}
+                  onChange={(e) => setVoucherCodeInput(e.target.value)}
+                  placeholder={lang === "ar" ? "قسيمة GIFT-..." : "Gift code..."}
+                  className="w-24 h-6 rounded-md border border-border/70 bg-background px-1.5 text-[10px] font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (appliedVoucher) {
+                      setAppliedVoucher(null);
+                      setVoucherCodeInput("");
+                      return;
+                    }
+                    const found = findActiveVoucher(voucherCodeInput);
+                    if (!found) {
+                      toast.error(lang === "ar" ? "قسيمة غير صالحة أو منتهية" : "Invalid or expired voucher");
+                      return;
+                    }
+                    setAppliedVoucher(found);
+                    toast.success(lang === "ar" ? `تم تطبيق قسيمة بقيمة ${found.remainingAmount} ج.م` : `Applied voucher (${found.remainingAmount} EGP)`);
+                  }}
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-colors ${
+                    appliedVoucher
+                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-600"
+                      : "bg-muted/50 border-border/70 text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {appliedVoucher ? (lang === "ar" ? "إلغاء القسيمة" : "Clear Gift") : (lang === "ar" ? "تطبيق" : "Gift")}
+                </button>
                 <button
                   type="button"
                   onClick={() => setDiscountPercent((prev) => (prev === 0 ? 10 : prev === 10 ? 20 : 0))}
