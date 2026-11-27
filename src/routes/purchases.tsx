@@ -24,6 +24,7 @@ import {
 import * as XLSX from "xlsx";
 import { safeDownloadWorkbook } from "@/lib/excel-utils";
 import { useI18n } from "@/lib/i18n";
+import { usePermission } from "@/lib/auth-store";
 import { Btn, DataTable, KpiCard, PageHeader, Panel, StatusPill, Td, TablePagination, usePagination } from "@/components/kit";
 import { usePurchasesStore, type BizDocument } from "@/lib/documents-store";
 import { useInventoryStore } from "@/lib/inventory-store";
@@ -47,6 +48,9 @@ export const Route = createFileRoute("/purchases")({
 
 function Purchases() {
   const { t, pick, money, lang } = useI18n();
+  const { canPerformAction } = usePermission();
+  const canCreatePurchase = canPerformAction("purchase.create");
+  const canPayPurchase = canPerformAction("purchase.pay") || canPerformAction("payment.approve");
   const navigate = useNavigate();
   const { documents, addDocument, updateDocument, deleteDocument, markPaid, nextCode } =
     usePurchasesStore();
@@ -779,7 +783,7 @@ function Purchases() {
                     </Link>
 
                     <div className="flex items-center gap-1">
-                      {po.status !== "paid" && (
+                      {po.status !== "paid" && canPayPurchase && (
                         <button
                           type="button"
                           onClick={() => markPaid(po.id)}
@@ -789,25 +793,29 @@ function Purchases() {
                           <CheckCircle2 className="size-3.5" />
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditing(po);
-                          setFormOpen(true);
-                        }}
-                        title={pick("تعديل", "Edit")}
-                        className="p-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 cursor-pointer"
-                      >
-                        <Edit2 className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleting(po)}
-                        title={pick("حذف", "Delete")}
-                        className="p-1.5 rounded-lg bg-destructive/10 text-destructive hover:bg-destructive/20 cursor-pointer"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
+                      {canCreatePurchase && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditing(po);
+                            setFormOpen(true);
+                          }}
+                          title={pick("تعديل", "Edit")}
+                          className="p-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 cursor-pointer"
+                        >
+                          <Edit2 className="size-3.5" />
+                        </button>
+                      )}
+                      {canCreatePurchase && (
+                        <button
+                          type="button"
+                          onClick={() => setDeleting(po)}
+                          title={pick("حذف", "Delete")}
+                          className="p-1.5 rounded-lg bg-destructive/10 text-destructive hover:bg-destructive/20 cursor-pointer"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -889,7 +897,7 @@ function Purchases() {
                       >
                         <Printer className="size-4" />
                       </button>
-                      {po.status !== "paid" && (
+                      {po.status !== "paid" && canPayPurchase && (
                         <button
                           type="button"
                           onClick={() => markPaid(po.id)}
@@ -899,25 +907,29 @@ function Purchases() {
                           <CheckCircle2 className="size-4" />
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditing(po);
-                          setFormOpen(true);
-                        }}
-                        title={pick("تعديل", "Edit")}
-                        className="p-1.5 rounded-md hover:bg-primary/10 text-primary"
-                      >
-                        <Edit2 className="size-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleting(po)}
-                        title={pick("حذف", "Delete")}
-                        className="p-1.5 rounded-md hover:bg-destructive/10 text-destructive"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
+                      {canCreatePurchase && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditing(po);
+                            setFormOpen(true);
+                          }}
+                          title={pick("تعديل", "Edit")}
+                          className="p-1.5 rounded-md hover:bg-primary/10 text-primary"
+                        >
+                          <Edit2 className="size-4" />
+                        </button>
+                      )}
+                      {canCreatePurchase && (
+                        <button
+                          type="button"
+                          onClick={() => setDeleting(po)}
+                          title={pick("حذف", "Delete")}
+                          className="p-1.5 rounded-md hover:bg-destructive/10 text-destructive"
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
+                      )}
                     </div>
                   </Td>
                 </tr>
@@ -1144,7 +1156,7 @@ function Purchases() {
                         <Td><StatusPill status={bill.status} /></Td>
                         <Td>
                           <div className="flex items-center gap-1">
-                            {bill.status !== "paid" && (
+                            {bill.status !== "paid" && canPayPurchase && (
                               <button
                                 type="button"
                                 onClick={() => markPaid(bill.id)}
@@ -1179,7 +1191,7 @@ function Purchases() {
         <Panel
           title={pick("تنبيهات نقص المخزون وإنشاء أوامر شراء تلقائية", "Low-Stock Alerts & Auto-PO Generator")}
           aside={
-            lowStockItems.length > 0 ? (
+            lowStockItems.length > 0 && canCreatePurchase ? (
               <Btn onClick={() => handleCreateAutoPoForLowStock(lowStockItems.slice(0, 15))}>
                 <ShoppingCart className="size-4" />
                 {pick(`إنشاء أمر شراء للكل (${Math.min(15, lowStockItems.length)})`, `Create Bulk PO (${Math.min(15, lowStockItems.length)})`)}

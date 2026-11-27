@@ -4,6 +4,7 @@ import { Plus, Edit2, Trash2, CheckCircle2, Building2, ExternalLink, Eye, Upload
 import * as XLSX from "xlsx";
 import { safeDownloadWorkbook } from "@/lib/excel-utils";
 import { useI18n } from "@/lib/i18n";
+import { usePermission } from "@/lib/auth-store";
 import { Btn, DataTable, KpiCard, PageHeader, Panel, StatusPill, Td, TablePagination, usePagination } from "@/components/kit";
 import { useSalesStore, type BizDocument } from "@/lib/documents-store";
 import { useDispatchStore } from "@/lib/dispatch-store";
@@ -34,6 +35,9 @@ export const Route = createFileRoute("/sales")({
 
 function Sales() {
   const { t, pick, money } = useI18n();
+  const { canPerformAction } = usePermission();
+  const canCreateInvoice = canPerformAction("invoice.create");
+  const canDeleteInvoice = canPerformAction("invoice.delete");
   const navigate = useNavigate();
   const { documents, addDocument, updateDocument, deleteDocument, markPaid, nextCode } =
     useSalesStore();
@@ -905,22 +909,26 @@ function Sales() {
                             <CheckCircle2 className="size-3.5" />
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => openEdit(inv)}
-                          title={pick("تعديل", "Edit")}
-                          className="p-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 cursor-pointer"
-                        >
-                          <Edit2 className="size-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleting(inv)}
-                          title={pick("حذف", "Delete")}
-                          className="p-1.5 rounded-lg bg-destructive/10 text-destructive hover:bg-destructive/20 cursor-pointer"
-                        >
-                          <Trash2 className="size-3.5" />
-                        </button>
+                        {canCreateInvoice && (
+                          <button
+                            type="button"
+                            onClick={() => openEdit(inv)}
+                            title={pick("تعديل", "Edit")}
+                            className="p-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 cursor-pointer"
+                          >
+                            <Edit2 className="size-3.5" />
+                          </button>
+                        )}
+                        {canDeleteInvoice && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleting(inv)}
+                            title={pick("حذف", "Delete")}
+                            className="p-1.5 rounded-lg bg-destructive/10 text-destructive hover:bg-destructive/20 cursor-pointer"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1006,22 +1014,26 @@ function Sales() {
                             <CheckCircle2 className="size-4" />
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => openEdit(inv)}
-                          title={pick("تعديل", "Edit")}
-                          className="p-1.5 rounded-md hover:bg-primary/10 text-primary"
-                        >
-                          <Edit2 className="size-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleting(inv)}
-                          title={pick("حذف", "Delete")}
-                          className="p-1.5 rounded-md hover:bg-destructive/10 text-destructive"
-                        >
-                          <Trash2 className="size-4" />
-                        </button>
+                        {canCreateInvoice && (
+                          <button
+                            type="button"
+                            onClick={() => openEdit(inv)}
+                            title={pick("تعديل", "Edit")}
+                            className="p-1.5 rounded-md hover:bg-primary/10 text-primary"
+                          >
+                            <Edit2 className="size-4" />
+                          </button>
+                        )}
+                        {canDeleteInvoice && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleting(inv)}
+                            title={pick("حذف", "Delete")}
+                            className="p-1.5 rounded-md hover:bg-destructive/10 text-destructive"
+                          >
+                            <Trash2 className="size-4" />
+                          </button>
+                        )}
                       </div>
                     </Td>
                   </tr>
