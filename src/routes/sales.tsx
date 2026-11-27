@@ -1,6 +1,6 @@
 import { useState, useRef, useMemo } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Plus, Edit2, Trash2, CheckCircle2, Building2, ExternalLink, Eye, Upload, Download, AlertTriangle, Store, FileSpreadsheet, Calendar, RotateCcw, Search, ChevronDown, BadgePercent, Layers, Tag } from "lucide-react";
+import { Plus, Edit2, Trash2, CheckCircle2, Building2, ExternalLink, Eye, Upload, Download, AlertTriangle, Store, FileSpreadsheet, Calendar, RotateCcw, Search, ChevronDown, BadgePercent, Layers, Tag, X } from "lucide-react";
 import * as XLSX from "xlsx";
 import { safeDownloadWorkbook } from "@/lib/excel-utils";
 import { useI18n } from "@/lib/i18n";
@@ -10,6 +10,7 @@ import { useSalesStore, type BizDocument } from "@/lib/documents-store";
 import { useDispatchStore } from "@/lib/dispatch-store";
 import { useInventoryStore } from "@/lib/inventory-store";
 import { useJournalStore } from "@/lib/accounting-store";
+import { useReturnsStore, type ReturnDisposition, type ReturnNoteItem } from "@/lib/returns-store";
 import { documentMatchesCategory, getMergedSalesCategories } from "@/lib/sales-categories";
 import { DocumentFormModal, ConfirmDeleteDialog } from "@/components/documents/DocumentFormModal";
 import { AdminPosOrdersView } from "@/components/pos/AdminPosOrdersView";
@@ -48,10 +49,17 @@ function Sales() {
   const [editing, setEditing] = useState<BizDocument | null>(null);
   const [deleting, setDeleting] = useState<BizDocument | null>(null);
   const [importMsg, setImportMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
-  const [salesTab, setSalesTab] = useState<"pos_orders" | "pos_shifts" | "sales_analysis" | "all_invoices" | "commercial" | "sales_reports">("pos_orders");
+  const [salesTab, setSalesTab] = useState<"pos_orders" | "pos_shifts" | "sales_analysis" | "all_invoices" | "commercial" | "sales_reports" | "credit_notes">("pos_orders");
   const { metrics: posMetrics } = usePosOrdersStore();
-  const { categories: inventoryCategories, products: inventoryProducts, consumeAssemblyStock } = useInventoryStore();
+  const { categories: inventoryCategories, products: inventoryProducts, warehouses: inventoryWarehouses, consumeAssemblyStock, recordStockMove } = useInventoryStore();
   const { addEntries: addJournalEntries } = useJournalStore();
+  const { creditNotes, addReturnNote } = useReturnsStore();
+
+  const [returnInv, setReturnInv] = useState<BizDocument | null>(null);
+  const [returnQtyMap, setReturnQtyMap] = useState<Record<string, number>>({});
+  const [returnDisposition, setReturnDisposition] = useState<ReturnDisposition>("restock");
+  const [returnWarehouseId, setReturnWarehouseId] = useState("");
+  const [returnReason, setReturnReason] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Filters for Standard & Commercial Invoices
@@ -375,6 +383,164 @@ function Sales() {
     setFormOpen(true);
   };
 
+  const openCreditNoteModal = (inv: BizDocument) => {
+    const items = inv.items && inv.items.length > 0
+      ? inv.items
+      : [{ id: `itm-${inv.id}`, sku: "", name: inv.party, quantity: 1, unit: { ar: "طلب", en: "order" }, unitPrice: inv.amount, total: inv.amount }];
+    const qMap: Record<string, number> = {};
+    items.forEach((it, idx) => {
+      qMap[it.id || String(idx)] = Number(it.quantity) || 1;
+    });
+    setReturnQtyMap(qMap);
+    setReturnDisposition("restock");
+    setReturnWarehouseId(inventoryWarehouses[0]?.id || "");
+    setReturnReason("");
+    setReturnInv(inv);
+  };
+
+  const handleConfirmCreditNote = async () => {
+    if (!returnInv) return;
+    const rawItems = returnInv.items && returnInv.items.length > 0
+      ? returnInv.items
+      : [{ id: `itm-${returnInv.id}`, sku: "", name: returnInv.party, quantity: 1, unit: { ar: "طلب", en: "order" }, unitPrice: returnInv.amount, total: returnInv.amount }];
+
+    const returnItems: ReturnNoteItem[] = rawItems
+      .map((it, idx) => {
+        const key = it.id || String(idx);
+        const rQty = Math.min(Number(it.quantity) || 1, Math.max(0, Number(returnQtyMap[key] ?? 0)));
+        const matchedProd = inventoryProducts.find(
+          (p) => p.sku === it.sku || p.name.ar === it.name.ar || p.name.en === it.name.en
+        );
+        return {
+          sku: it.sku || matchedProd?.sku || "",
+          productId: matchedProd?.id,
+          name: it.name,
+          originalQty: Number(it.quantity) || 1,
+          returnQty: rQty,
+          unitPrice: Number(it.unitPrice) || 0,
+          costPrice: Number(matchedProd?.costPrice) || 0,
+          total: Math.round(rQty * (Number(it.unitPrice) || 0) * 100) / 100,
+        };
+      })
+      .filter((i) => i.returnQty > 0);
+
+    if (returnItems.length === 0) return;
+
+    const note = await addReturnNote({
+      noteType: "credit_note",
+      originalDocId: returnInv.id,
+      party: returnInv.party,
+      returnDate: new Date().toISOString().slice(0, 10),
+      disposition: returnDisposition,
+      warehouseId: returnWarehouseId,
+      reason: returnReason.trim() || undefined,
+      taxRate: returnInv.taxRate ?? (returnInv.taxAmount ? 14 : 0),
+      items: returnItems,
+    });
+
+    let cogsValue = 0;
+    for (const ri of returnItems) {
+      cogsValue += ri.returnQty * ri.costPrice;
+      if (returnDisposition === "restock" && ri.productId) {
+        try {
+          await recordStockMove({
+            moveType: "in",
+            productId: ri.productId,
+            quantity: ri.returnQty,
+            toWarehouseId: returnWarehouseId || null,
+            unitCost: ri.costPrice > 0 ? ri.costPrice : undefined,
+            reference: `${note.id} (${returnInv.id})`,
+          });
+        } catch {
+          // continue remaining items
+        }
+      }
+    }
+    cogsValue = Math.round(cogsValue * 100) / 100;
+
+    const entries: any[] = [
+      {
+        date: note.returnDate,
+        reference: note.id,
+        memo: {
+          ar: `إشعار دائن (مرتجع مبيعات) للفاتورة ${returnInv.id}`,
+          en: `Sales Return Credit Note for ${returnInv.id}`,
+        },
+        accountCode: "4100",
+        account: { ar: "مبيعات الحلويات والمخبوزات (مرتجعات)", en: "Sales Returns & Revenue Reversal" },
+        debit: note.subtotal,
+        credit: 0,
+        status: "posted" as const,
+      },
+    ];
+    if (note.taxAmount > 0) {
+      entries.push({
+        date: note.returnDate,
+        reference: note.id,
+        memo: { ar: `عكس ضريبة القيمة المضافة لإشعار دائن ${note.id}`, en: `Reverse Output VAT for ${note.id}` },
+        accountCode: "2140",
+        account: { ar: "ضريبة القيمة المضافة المستحقة (مخرجات)", en: "Output VAT Payable" },
+        debit: note.taxAmount,
+        credit: 0,
+        status: "posted" as const,
+      });
+    }
+    entries.push({
+      date: note.returnDate,
+      reference: note.id,
+      memo: { ar: `تخفيض حساب العميل لإشعار دائن ${note.id}`, en: `AR Reduction for Credit Note ${note.id}` },
+      accountCode: "1120",
+      account: { ar: "حسابات العملاء والذمم المدينة", en: "Accounts Receivable" },
+      debit: 0,
+      credit: note.totalAmount,
+      status: "posted" as const,
+    });
+
+    if (cogsValue > 0) {
+      entries.push(
+        {
+          date: note.returnDate,
+          reference: note.id,
+          memo: {
+            ar: returnDisposition === "restock"
+              ? `إعادة بضاعة مرتجعة للمخزون (${note.id})`
+              : `إثبات هالك وتالف مرتجع مبيعات (${note.id})`,
+            en: returnDisposition === "restock"
+              ? `Restock Inventory on Return (${note.id})`
+              : `Spoilage Write-off on Return (${note.id})`,
+          },
+          accountCode: returnDisposition === "restock" ? "1131" : "5290",
+          account: returnDisposition === "restock"
+            ? { ar: "مخزون بضاعة بغرض البيع (بضاعة تامة)", en: "Finished Goods Merchandise Inventory" }
+            : { ar: "مصروف تالف وهالك مخزون", en: "Inventory Spoilage & Wastage Expense" },
+          debit: cogsValue,
+          credit: 0,
+          status: "posted" as const,
+        },
+        {
+          date: note.returnDate,
+          reference: note.id,
+          memo: { ar: `عكس تكلفة البضاعة المباعة (${note.id})`, en: `Reverse COGS (${note.id})` },
+          accountCode: "5100",
+          account: { ar: "تكلفة البضاعة المباعة (COGS)", en: "Cost of Goods Sold (COGS)" },
+          debit: 0,
+          credit: cogsValue,
+          status: "posted" as const,
+        }
+      );
+    }
+
+    addJournalEntries(entries);
+    setImportMsg({
+      type: "success",
+      text: pick(
+        `تم إصدار إشعار الدائن ${note.id} وترحيل القيود العكسية وتحديث المخزون بنجاح.`,
+        `Issued Credit Note ${note.id} with reversing GL/VAT entries and stock update.`
+      ),
+    });
+    setReturnInv(null);
+  };
+
   const handleSave = async (doc: Omit<BizDocument, "id"> & { id?: string }) => {
     if (editing) {
       updateDocument(editing.id, doc);
@@ -640,6 +806,28 @@ function Sales() {
             8 {pick("تقارير", "reports")}
           </span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setSalesTab("credit_notes")}
+          className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+            salesTab === "credit_notes"
+              ? "bg-primary text-primary-foreground shadow-sm scale-102"
+              : "bg-card border border-border/70 text-muted-foreground hover:text-foreground hover:bg-muted"
+          }`}
+        >
+          <RotateCcw className={`w-4 h-4 ${salesTab === "credit_notes" ? "text-rose-200" : "text-rose-500"}`} />
+          <span>{pick("مرتجعات المبيعات (إشعار دائن)", "Credit Notes (Returns)")}</span>
+          <span
+            className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-black transition-all ${
+              salesTab === "credit_notes"
+                ? "bg-white text-slate-950 shadow-sm ring-1 ring-black/10"
+                : "bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30"
+            }`}
+          >
+            {creditNotes.length}
+          </span>
+        </button>
       </div>
 
       {/* View 1: POS Retail Orders */}
@@ -654,8 +842,48 @@ function Sales() {
       {/* View 5: Comprehensive Sales Reports Hub */}
       {salesTab === "sales_reports" && <SalesReportsHub />}
 
+      {/* View 6: Sales Returns (Credit Notes) */}
+      {salesTab === "credit_notes" && (
+        <Panel
+          title={pick("سجل إشعارات الدائن ومرتجعات المبيعات", "Sales Returns & Credit Notes Ledger")}
+          subtitle={pick("مرتجعات مرتبطة بالفواتير الأصلية مع قيود عكسية للضريبة وتكلفة البضاعة", "Invoice-linked returns with reversing VAT & COGS GL postings")}
+        >
+          <DataTable
+            headers={[
+              pick("رقم الإشعار", "Credit Note #"),
+              pick("الفاتورة الأصلية", "Original Invoice"),
+              pick("العميل", "Customer"),
+              pick("التاريخ", "Date"),
+              pick("المعالجة المخزنية", "Disposition"),
+              pick("الإجمالي", "Total"),
+              pick("السبب", "Reason"),
+            ]}
+            empty={creditNotes.length === 0}
+            emptyMessage={pick("لا توجد إشعارات دائن مسجلة بعد. اضغط زر المرتجع بجانب أي فاتورة.", "No credit notes recorded yet. Click Return on any sales invoice.")}
+          >
+            {creditNotes.map((cn) => (
+              <tr key={cn.id} className="hover:bg-muted/30 transition-colors">
+                <Td className="font-mono text-xs font-bold text-rose-600">{cn.id}</Td>
+                <Td className="font-mono text-xs">{cn.originalDocId}</Td>
+                <Td className="text-xs font-medium">{pick(cn.party.ar, cn.party.en)}</Td>
+                <Td className="font-mono text-xs">{cn.returnDate}</Td>
+                <Td>
+                  <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                    cn.disposition === "restock" ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600"
+                  }`}>
+                    {cn.disposition === "restock" ? pick("إعادة للمخزون", "Restock") : pick("تالف / هالك", "Spoilage")}
+                  </span>
+                </Td>
+                <Td className="font-mono text-xs font-bold text-rose-600">-{money(cn.totalAmount)}</Td>
+                <Td className="text-xs text-muted-foreground">{cn.reason || "—"}</Td>
+              </tr>
+            ))}
+          </DataTable>
+        </Panel>
+      )}
+
       {/* View 3 & 4: Standard Invoices Table */}
-      {salesTab !== "pos_orders" && salesTab !== "pos_shifts" && salesTab !== "sales_analysis" && salesTab !== "sales_reports" && (
+      {salesTab !== "pos_orders" && salesTab !== "pos_shifts" && salesTab !== "sales_analysis" && salesTab !== "sales_reports" && salesTab !== "credit_notes" && (
         <div className="space-y-4">
           <div className="grid gap-2.5 sm:gap-4 grid-cols-1 sm:grid-cols-3">
             <KpiCard label={t("kpi_sales")} value={money(total)} accent="primary" />
@@ -966,6 +1194,16 @@ function Sales() {
                         {canCreateInvoice && (
                           <button
                             type="button"
+                            onClick={() => openCreditNoteModal(inv)}
+                            title={pick("مرتجع مبيعات (إشعار دائن)", "Sales Return (Credit Note)")}
+                            className="p-1.5 rounded-md hover:bg-amber-500/10 text-amber-600"
+                          >
+                            <RotateCcw className="size-4" />
+                          </button>
+                        )}
+                        {canCreateInvoice && (
+                          <button
+                            type="button"
                             onClick={() => openEdit(inv)}
                             title={pick("تعديل", "Edit")}
                             className="p-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 cursor-pointer"
@@ -1071,6 +1309,16 @@ function Sales() {
                         {canCreateInvoice && (
                           <button
                             type="button"
+                            onClick={() => openCreditNoteModal(inv)}
+                            title={pick("مرتجع مبيعات (إشعار دائن)", "Sales Return (Credit Note)")}
+                            className="p-1.5 rounded-md hover:bg-amber-500/10 text-amber-600"
+                          >
+                            <RotateCcw className="size-4" />
+                          </button>
+                        )}
+                        {canCreateInvoice && (
+                          <button
+                            type="button"
                             onClick={() => openEdit(inv)}
                             title={pick("تعديل", "Edit")}
                             className="p-1.5 rounded-md hover:bg-primary/10 text-primary"
@@ -1130,6 +1378,109 @@ function Sales() {
           setDeleting(null);
         }}
       />
+
+      {/* Sales Return (Credit Note) Modal */}
+      {returnInv && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-2xl border border-border bg-card shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between border-b border-border/60 px-5 py-4 bg-muted/30">
+              <div className="flex items-center gap-2">
+                <RotateCcw className="size-5 text-rose-600" />
+                <div>
+                  <h3 className="text-sm font-bold">{pick("إصدار إشعار دائن (مرتجع مبيعات)", "Issue Sales Credit Note")}</h3>
+                  <p className="text-xs text-muted-foreground font-mono">{returnInv.id} — {pick(returnInv.party.ar, returnInv.party.en)}</p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setReturnInv(null)} className="p-1.5 rounded-lg hover:bg-muted">
+                <X className="size-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">{pick("معالجة المرتجع", "Return Disposition")}</label>
+                  <select
+                    value={returnDisposition}
+                    onChange={(e) => setReturnDisposition(e.target.value as ReturnDisposition)}
+                    className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs"
+                  >
+                    <option value="restock">{pick("إعادة للمخزون السليم (Restock)", "Restock into Inventory")}</option>
+                    <option value="spoilage">{pick("تالف / هالك (Write-off to Spoilage)", "Spoilage / Damaged Write-off")}</option>
+                  </select>
+                </div>
+                {returnDisposition === "restock" && (
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">{pick("المخزن المستلم", "Restock Warehouse")}</label>
+                    <select
+                      value={returnWarehouseId}
+                      onChange={(e) => setReturnWarehouseId(e.target.value)}
+                      className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs"
+                    >
+                      {inventoryWarehouses.map((w) => (
+                        <option key={w.id} value={w.id}>{pick(w.name.ar, w.name.en)} ({w.code})</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-border/60 overflow-hidden">
+                <table className="w-full text-xs">
+                  <thead className="bg-muted/40 text-muted-foreground">
+                    <tr>
+                      <th className="p-2.5 text-start">{pick("الصنف", "Item")}</th>
+                      <th className="p-2.5 text-center">{pick("الكمية الأصلية", "Orig Qty")}</th>
+                      <th className="p-2.5 text-center">{pick("كمية المرتجع", "Return Qty")}</th>
+                      <th className="p-2.5 text-end">{pick("سعر الوحدة", "Unit Price")}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/40">
+                    {(returnInv.items && returnInv.items.length > 0
+                      ? returnInv.items
+                      : [{ id: `itm-${returnInv.id}`, sku: "", name: returnInv.party, quantity: 1, unit: { ar: "طلب", en: "order" }, unitPrice: returnInv.amount, total: returnInv.amount }]
+                    ).map((it, idx) => {
+                      const key = it.id || String(idx);
+                      return (
+                        <tr key={key}>
+                          <td className="p-2.5 font-medium">{pick(it.name.ar, it.name.en)}</td>
+                          <td className="p-2.5 text-center font-mono">{it.quantity}</td>
+                          <td className="p-2.5 text-center">
+                            <input
+                              type="number"
+                              min="0"
+                              max={it.quantity}
+                              step="0.01"
+                              value={returnQtyMap[key] ?? it.quantity}
+                              onChange={(e) => setReturnQtyMap((m) => ({ ...m, [key]: Number(e.target.value) }))}
+                              className="w-24 h-8 rounded border border-border bg-background px-2 text-center font-mono"
+                            />
+                          </td>
+                          <td className="p-2.5 text-end font-mono">{money(it.unitPrice)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">{pick("سبب المرتجع", "Return Reason")}</label>
+                <input
+                  type="text"
+                  value={returnReason}
+                  onChange={(e) => setReturnReason(e.target.value)}
+                  placeholder={pick("مثال: تلف أثناء النقل / خطأ في الطلب...", "e.g., Damaged in transit / wrong item...")}
+                  className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs"
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t border-border/60 px-5 py-3 bg-muted/20">
+              <Btn variant="outline" onClick={() => setReturnInv(null)}>{pick("إلغاء", "Cancel")}</Btn>
+              <Btn onClick={handleConfirmCreditNote}>{pick("إصدار إشعار الدائن وترحيل القيود", "Issue Credit Note & Post GL")}</Btn>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

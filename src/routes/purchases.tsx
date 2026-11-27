@@ -34,6 +34,8 @@ import { usePurchasesStore, type BizDocument } from "@/lib/documents-store";
 import { useInventoryStore } from "@/lib/inventory-store";
 import { useDispatchStore } from "@/lib/dispatch-store";
 import { useThreeWayMatchStore, canPayPurchaseOrder, type GrnItem } from "@/lib/three-way-match-store";
+import { useJournalStore } from "@/lib/accounting-store";
+import { useReturnsStore, type ReturnNoteItem } from "@/lib/returns-store";
 import { DocumentFormModal, ConfirmDeleteDialog } from "@/components/documents/DocumentFormModal";
 
 export const Route = createFileRoute("/purchases")({
@@ -63,6 +65,8 @@ function Purchases() {
   const { products: inventoryProducts, warehouses: inventoryWarehouses, recordStockMove } = useInventoryStore();
   const { addOrder: addDispatchOrder } = useDispatchStore();
   const { recordGrn, recordVendorBillMatch, overrideMatchDiscrepancy, getMatchForPo } = useThreeWayMatchStore();
+  const { addEntries: addJournalEntries } = useJournalStore();
+  const { debitNotes, addReturnNote } = useReturnsStore();
 
   const [grnPo, setGrnPo] = useState<BizDocument | null>(null);
   const [grnWarehouseId, setGrnWarehouseId] = useState("");
@@ -72,8 +76,12 @@ function Purchases() {
   const [vendorBillNo, setVendorBillNo] = useState("");
   const [vendorBillAmount, setVendorBillAmount] = useState("");
   const [overrideReason, setOverrideReason] = useState("");
+  const [debitPo, setDebitPo] = useState<BizDocument | null>(null);
+  const [debitQtyMap, setDebitQtyMap] = useState<Record<string, number>>({});
+  const [debitWarehouseId, setDebitWarehouseId] = useState("");
+  const [debitReason, setDebitReason] = useState("");
 
-  const [activeTab, setActiveTab] = useState<"orders" | "bills" | "analytics" | "reorder">("orders");
+  const [activeTab, setActiveTab] = useState<"orders" | "bills" | "analytics" | "reorder" | "debit_notes">("orders");
   const [billStatusFilter, setBillStatusFilter] = useState<"all" | "overdue" | "partial" | "paid" | "draft">("all");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<BizDocument | null>(null);
@@ -596,6 +604,126 @@ function Purchases() {
     if (res.status === "matched") setMatchPo(null);
   };
 
+  const openDebitNoteModal = (po: BizDocument) => {
+    const items = po.items && po.items.length > 0
+      ? po.items
+      : [{ id: `itm-${po.id}`, sku: "", name: po.party, quantity: 1, unit: { ar: "شحنة", en: "lot" }, unitPrice: po.amount, total: po.amount }];
+    const qMap: Record<string, number> = {};
+    items.forEach((it, idx) => {
+      qMap[it.id || String(idx)] = Number(it.quantity) || 1;
+    });
+    setDebitQtyMap(qMap);
+    setDebitWarehouseId(inventoryWarehouses[0]?.id || "");
+    setDebitReason("");
+    setDebitPo(po);
+  };
+
+  const handleConfirmDebitNote = async () => {
+    if (!debitPo) return;
+    const rawItems = debitPo.items && debitPo.items.length > 0
+      ? debitPo.items
+      : [{ id: `itm-${debitPo.id}`, sku: "", name: debitPo.party, quantity: 1, unit: { ar: "شحنة", en: "lot" }, unitPrice: debitPo.amount, total: debitPo.amount }];
+
+    const returnItems: ReturnNoteItem[] = rawItems
+      .map((it, idx) => {
+        const key = it.id || String(idx);
+        const rQty = Math.min(Number(it.quantity) || 1, Math.max(0, Number(debitQtyMap[key] ?? 0)));
+        const matchedProd = inventoryProducts.find(
+          (p) => p.sku === it.sku || p.name.ar === it.name.ar || p.name.en === it.name.en
+        );
+        return {
+          sku: it.sku || matchedProd?.sku || "",
+          productId: matchedProd?.id,
+          name: it.name,
+          originalQty: Number(it.quantity) || 1,
+          returnQty: rQty,
+          unitPrice: Number(it.unitPrice) || 0,
+          costPrice: Number(matchedProd?.costPrice) || Number(it.unitPrice) || 0,
+          total: Math.round(rQty * (Number(it.unitPrice) || 0) * 100) / 100,
+        };
+      })
+      .filter((i) => i.returnQty > 0);
+
+    if (returnItems.length === 0) return;
+
+    const note = await addReturnNote({
+      noteType: "debit_note",
+      originalDocId: debitPo.id,
+      party: debitPo.party,
+      returnDate: new Date().toISOString().slice(0, 10),
+      disposition: "restock",
+      warehouseId: debitWarehouseId,
+      reason: debitReason.trim() || undefined,
+      taxRate: debitPo.taxRate ?? (debitPo.taxAmount ? 14 : 0),
+      items: returnItems,
+    });
+
+    for (const ri of returnItems) {
+      if (ri.productId) {
+        try {
+          await recordStockMove({
+            moveType: "out",
+            productId: ri.productId,
+            quantity: ri.returnQty,
+            fromWarehouseId: debitWarehouseId || null,
+            unitCost: ri.unitPrice,
+            reference: `${note.id} (${debitPo.id})`,
+          });
+        } catch {
+          // continue remaining items
+        }
+      }
+    }
+
+    const entries: any[] = [
+      {
+        date: note.returnDate,
+        reference: note.id,
+        memo: {
+          ar: `إشعار مدين (مرتجع مشتريات) لأمر الشراء ${debitPo.id}`,
+          en: `Purchase Return Debit Note for ${debitPo.id}`,
+        },
+        accountCode: "2110",
+        account: { ar: "حسابات الموردين والذمم الدائنة", en: "Accounts Payable" },
+        debit: note.totalAmount,
+        credit: 0,
+        status: "posted" as const,
+      },
+      {
+        date: note.returnDate,
+        reference: note.id,
+        memo: { ar: `صرف مخزون مرتجع للمورد (${note.id})`, en: `Inventory Returned to Supplier (${note.id})` },
+        accountCode: "1130",
+        account: { ar: "مخزون الخامات ومستلزمات الإنتاج", en: "Raw Materials Inventory" },
+        debit: 0,
+        credit: note.subtotal,
+        status: "posted" as const,
+      },
+    ];
+    if (note.taxAmount > 0) {
+      entries.push({
+        date: note.returnDate,
+        reference: note.id,
+        memo: { ar: `عكس ضريبة مدخلات إشعار مدين ${note.id}`, en: `Reverse Input VAT for ${note.id}` },
+        accountCode: "1145",
+        account: { ar: "ضريبة القيمة المضافة (مدخلات)", en: "Input VAT Recoverable" },
+        debit: 0,
+        credit: note.taxAmount,
+        status: "posted" as const,
+      });
+    }
+    addJournalEntries(entries);
+
+    setImportMsg({
+      type: "success",
+      text: pick(
+        `تم إصدار إشعار المدين ${note.id} وصرف المخزون وترحيل القيود العكسية للمورد.`,
+        `Issued Debit Note ${note.id}, deducted inventory, and posted reversing AP/VAT GL entries.`
+      ),
+    });
+    setDebitPo(null);
+  };
+
   const handleSave = async (doc: Omit<BizDocument, "id"> & { id?: string }) => {
     if (editing) {
       updateDocument(editing.id, doc);
@@ -712,6 +840,22 @@ function Purchases() {
           <span>{pick("نواقص المخزون وإعادة الطلب", "Low-Stock Auto-PO")}</span>
           {lowStockItems.length > 0 && (
             <span className="px-1.5 py-0.5 rounded-md bg-rose-500 text-white text-[10px] font-mono">{lowStockItems.length}</span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("debit_notes")}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+            activeTab === "debit_notes"
+              ? "bg-primary text-primary-foreground border-primary shadow-sm"
+              : "bg-card text-muted-foreground border-border hover:bg-muted"
+          }`}
+        >
+          <RotateCcw className="size-4" />
+          <span>{pick("مرتجعات المشتريات (إشعار مدين)", "Debit Notes (Returns)")}</span>
+          {debitNotes.length > 0 && (
+            <span className="px-1.5 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-mono">{debitNotes.length}</span>
           )}
         </button>
       </div>
@@ -957,6 +1101,16 @@ function Purchases() {
                       {canCreatePurchase && (
                         <button
                           type="button"
+                          onClick={() => openDebitNoteModal(po)}
+                          title={pick("مرتجع مشتريات (إشعار مدين)", "Purchase Return (Debit Note)")}
+                          className="p-1.5 rounded-lg bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 cursor-pointer"
+                        >
+                          <RotateCcw className="size-3.5" />
+                        </button>
+                      )}
+                      {canCreatePurchase && (
+                        <button
+                          type="button"
                           onClick={() => {
                             setEditing(po);
                             setFormOpen(true);
@@ -1092,6 +1246,16 @@ function Purchases() {
                           className="p-1.5 rounded-md hover:bg-emerald-500/10 text-emerald-600"
                         >
                           <CheckCircle2 className="size-4" />
+                        </button>
+                      )}
+                      {canCreatePurchase && (
+                        <button
+                          type="button"
+                          onClick={() => openDebitNoteModal(po)}
+                          title={pick("مرتجع مشتريات (إشعار مدين)", "Purchase Return (Debit Note)")}
+                          className="p-1.5 rounded-md hover:bg-amber-500/10 text-amber-600"
+                        >
+                          <RotateCcw className="size-4" />
                         </button>
                       )}
                       {canCreatePurchase && (
@@ -1427,6 +1591,37 @@ function Purchases() {
         </Panel>
       )}
 
+      {activeTab === "debit_notes" && (
+        <Panel
+          title={pick("سجل إشعارات المدين ومرتجعات المشتريات", "Purchase Returns & Debit Notes Ledger")}
+          subtitle={pick("مرتجعات للموردين مرتبطة بأوامر الشراء مع صرف المخزون وقيود عكسية للمورد والضريبة", "Supplier returns linked to POs with outbound stock & reversing AP/VAT GL entries")}
+        >
+          <DataTable
+            headers={[
+              pick("رقم الإشعار", "Debit Note #"),
+              pick("أمر الشراء", "Original PO"),
+              pick("المورد", "Supplier"),
+              pick("التاريخ", "Date"),
+              pick("الإجمالي", "Total"),
+              pick("السبب", "Reason"),
+            ]}
+            empty={debitNotes.length === 0}
+            emptyMessage={pick("لا توجد إشعارات مدين مسجلة بعد. اضغط زر المرتجع بجانب أي أمر شراء.", "No debit notes recorded yet. Click Return on any Purchase Order.")}
+          >
+            {debitNotes.map((dn) => (
+              <tr key={dn.id} className="hover:bg-muted/30 transition-colors">
+                <Td className="font-mono text-xs font-bold text-amber-600">{dn.id}</Td>
+                <Td className="font-mono text-xs">{dn.originalDocId}</Td>
+                <Td className="text-xs font-medium">{pick(dn.party.ar, dn.party.en)}</Td>
+                <Td className="font-mono text-xs">{dn.returnDate}</Td>
+                <Td className="font-mono text-xs font-bold text-amber-600">-{money(dn.totalAmount)}</Td>
+                <Td className="text-xs text-muted-foreground">{dn.reason || "—"}</Td>
+              </tr>
+            ))}
+          </DataTable>
+        </Panel>
+      )}
+
       <DocumentFormModal
         open={formOpen}
         onOpenChange={(o) => {
@@ -1641,6 +1836,91 @@ function Purchases() {
           </div>
         );
       })()}
+      {/* Purchase Return (Debit Note) Modal */}
+      {debitPo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-2xl border border-border bg-card shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between border-b border-border/60 px-5 py-4 bg-muted/30">
+              <div className="flex items-center gap-2">
+                <RotateCcw className="size-5 text-amber-600" />
+                <div>
+                  <h3 className="text-sm font-bold">{pick("إصدار إشعار مدين (مرتجع مشتريات للمورد)", "Issue Purchase Debit Note")}</h3>
+                  <p className="text-xs text-muted-foreground font-mono">{debitPo.id} — {pick(debitPo.party.ar, debitPo.party.en)}</p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setDebitPo(null)} className="p-1.5 rounded-lg hover:bg-muted">
+                <X className="size-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+              <div>
+                <label className="block text-xs font-semibold mb-1">{pick("المخزن المصروف منه المرتجع", "Source Warehouse")}</label>
+                <select
+                  value={debitWarehouseId}
+                  onChange={(e) => setDebitWarehouseId(e.target.value)}
+                  className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs"
+                >
+                  {inventoryWarehouses.map((w) => (
+                    <option key={w.id} value={w.id}>{pick(w.name.ar, w.name.en)} ({w.code})</option>
+                  ))}
+                </select>
+              </div>
+              <div className="rounded-xl border border-border/60 overflow-hidden">
+                <table className="w-full text-xs">
+                  <thead className="bg-muted/40 text-muted-foreground">
+                    <tr>
+                      <th className="p-2.5 text-start">{pick("الصنف", "Item")}</th>
+                      <th className="p-2.5 text-center">{pick("الكمية الأصلية", "Orig Qty")}</th>
+                      <th className="p-2.5 text-center">{pick("كمية المرتجع للمورد", "Return Qty")}</th>
+                      <th className="p-2.5 text-end">{pick("سعر الوحدة", "Unit Cost")}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/40">
+                    {(debitPo.items && debitPo.items.length > 0
+                      ? debitPo.items
+                      : [{ id: `itm-${debitPo.id}`, sku: "", name: debitPo.party, quantity: 1, unit: { ar: "شحنة", en: "lot" }, unitPrice: debitPo.amount, total: debitPo.amount }]
+                    ).map((it, idx) => {
+                      const key = it.id || String(idx);
+                      return (
+                        <tr key={key}>
+                          <td className="p-2.5 font-medium">{pick(it.name.ar, it.name.en)}</td>
+                          <td className="p-2.5 text-center font-mono">{it.quantity}</td>
+                          <td className="p-2.5 text-center">
+                            <input
+                              type="number"
+                              min="0"
+                              max={it.quantity}
+                              step="0.01"
+                              value={debitQtyMap[key] ?? it.quantity}
+                              onChange={(e) => setDebitQtyMap((m) => ({ ...m, [key]: Number(e.target.value) }))}
+                              className="w-24 h-8 rounded border border-border bg-background px-2 text-center font-mono"
+                            />
+                          </td>
+                          <td className="p-2.5 text-end font-mono">{money(it.unitPrice)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">{pick("سبب المرتجع للمورد", "Return Reason")}</label>
+                <input
+                  type="text"
+                  value={debitReason}
+                  onChange={(e) => setDebitReason(e.target.value)}
+                  placeholder={pick("مثال: خامات غير مطابقة للمواصفات / منتهية الصلاحية...", "e.g., Non-conforming raw materials / expired...")}
+                  className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs"
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t border-border/60 px-5 py-3 bg-muted/20">
+              <Btn variant="outline" onClick={() => setDebitPo(null)}>{pick("إلغاء", "Cancel")}</Btn>
+              <Btn onClick={handleConfirmDebitNote}>{pick("إصدار إشعار المدين وترحيل القيود", "Issue Debit Note & Post GL")}</Btn>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
