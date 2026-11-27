@@ -33,7 +33,29 @@ BEGIN
   END IF;
 END $$;
 
--- 3. RLS Policies for goods_receipts
+-- 3. RLS Policies for goods_receipts (ensure public.has_action exists even if 000001 was not run)
+CREATE OR REPLACE FUNCTION public.has_action(action_id text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+AS $$
+  SELECT
+    EXISTS (
+      SELECT 1
+      FROM public.user_roles ur
+      WHERE ur.user_id = auth.uid()
+        AND ur.role = 'admin'
+    )
+    OR EXISTS (
+      SELECT 1
+      FROM public.profiles p
+      WHERE p.id = auth.uid()
+        AND p.allowed_actions IS NOT NULL
+        AND ('*' = ANY(p.allowed_actions) OR action_id = ANY(p.allowed_actions))
+    );
+$$;
+
 ALTER TABLE public.goods_receipts ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "goods_receipts_read_all" ON public.goods_receipts;
@@ -49,10 +71,10 @@ CREATE POLICY "goods_receipts_write_action"
   FOR ALL
   TO authenticated
   USING (
-    public.has_action_permission('purchase.create')
-    OR public.has_action_permission('stock.adjust')
+    public.has_action('purchase.create')
+    OR public.has_action('stock.adjust')
   )
   WITH CHECK (
-    public.has_action_permission('purchase.create')
-    OR public.has_action_permission('stock.adjust')
+    public.has_action('purchase.create')
+    OR public.has_action('stock.adjust')
   );
