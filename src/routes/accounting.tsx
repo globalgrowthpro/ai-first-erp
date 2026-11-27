@@ -23,6 +23,7 @@ import {
   Lock,
   Unlock,
   ShieldCheck,
+  ReceiptText,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { safeDownloadWorkbook } from "@/lib/excel-utils";
@@ -42,6 +43,7 @@ import { JournalEntryForm } from "@/components/accounting/JournalEntryForm";
 import { JournalEntriesTable } from "@/components/accounting/JournalEntriesTable";
 import { GeneralLedgerView } from "@/components/accounting/GeneralLedgerView";
 import { AmericanJournalView } from "@/components/reports/AmericanJournalView";
+import { VatReturnReportView } from "@/components/accounting/VatReturnReportView";
 import { useJournalStore } from "@/lib/accounting-store";
 import { useFiscalPeriodsStore } from "@/lib/fiscal-periods-store";
 import { useAuthStore, usePermission } from "@/lib/auth-store";
@@ -82,7 +84,7 @@ const BRANCH_FILTER_OPTIONS = [
   { id: "hq", label: { ar: "الإدارة العامة — الخزينة المركزية", en: "Executive HQ Safe" } },
 ];
 
-type AccountingTab = "coa" | "journal" | "american" | "ledger" | "trial" | "periods";
+type AccountingTab = "coa" | "journal" | "american" | "ledger" | "trial" | "periods" | "vat_return";
 
 function Accounting() {
   const { t, pick, money, dir, n } = useI18n();
@@ -421,6 +423,16 @@ function Accounting() {
           >
             <Lock className="size-4 text-rose-600 dark:text-rose-400" />
             <span>{pick("الفترات المالية والإغلاق", "Fiscal Periods")}</span>
+          </Btn>
+
+          {/* Tab 7: VAT Return Report */}
+          <Btn
+            variant={activeTab === "vat_return" ? "solid" : "outline"}
+            onClick={() => setActiveTab("vat_return")}
+            className="text-xs font-bold gap-2 shrink-0 whitespace-nowrap cursor-pointer"
+          >
+            <ReceiptText className="size-4 text-indigo-600 dark:text-indigo-400" />
+            <span>{pick("إقرار ضريبة القيمة المضافة", "VAT Return (Form 10)")}</span>
           </Btn>
         </div>
 
@@ -967,6 +979,8 @@ function Accounting() {
       )}
 
       {/* Journal Entry Form Modal */}
+      {activeTab === "vat_return" && <VatReturnReportView />}
+
       <JournalEntryForm open={isJournalFormOpen} onOpenChange={setIsJournalFormOpen} />
     </div>
   );
