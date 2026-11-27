@@ -1518,7 +1518,14 @@ export interface SystemPage {
 
 const EXTRA_SYSTEM_PAGES: SystemPage[] = [
   { id: "page-partners", path: "/partners", name: { ar: "العملاء والموردون والفنادق", en: "Customers & Vendors" }, badge: { ar: "علاقات", en: "CRM" } },
+  { id: "page-customers", path: "/customers", name: { ar: "العملاء التجاريون والولاء", en: "Commercial Customers & Loyalty" }, badge: { ar: "عملاء", en: "CRM" } },
+  { id: "page-suppliers", path: "/suppliers", name: { ar: "الموردون والمستحقات", en: "Suppliers & Payables" }, badge: { ar: "مشتريات", en: "SRM" } },
+  { id: "page-discounts", path: "/discounts", name: { ar: "الخصومات والعروض الترويجية", en: "Discounts & Promotions" }, badge: { ar: "مبيعات", en: "Promo" } },
   { id: "page-sales-analysis", path: "/sales-analysis", name: { ar: "تحليل المبيعات التفصيلي", en: "Sales Analysis" }, badge: { ar: "تحليل", en: "BI" } },
+  { id: "page-branch-sales", path: "/branch-sales", name: { ar: "مبيعات الفروع الحية", en: "Branch Live Sales" }, badge: { ar: "فروع", en: "POS" } },
+  { id: "page-branch-manager", path: "/branch-manager", name: { ar: "لوحة مدير الفرع", en: "Branch Manager Panel" }, badge: { ar: "فروع", en: "Branch" } },
+  { id: "page-pos-shifts", path: "/pos-shifts", name: { ar: "ورديات الكاشير والصندوق", en: "POS Shifts & Cashiers" }, badge: { ar: "نقاط بيع", en: "POS" } },
+  { id: "page-branches-users", path: "/branches-users", name: { ar: "تعيين مديري وطاقم الفروع", en: "Branch Staff Assignment" }, badge: { ar: "إدارة", en: "Admin" } },
 ];
 
 export const systemPages: SystemPage[] = (() => {
@@ -1563,6 +1570,12 @@ const BASE_SYSTEM_ACTIONS: SystemAction[] = [
   { id: "stock.adjust", name: { ar: "تسويات المخزون والجرد الدوري", en: "Stock Audits & Adjustments" }, category: "inventory" },
   { id: "stocktake.post", name: { ar: "اعتماد وترحيل جرد الفروع", en: "Post Branch Stocktake" }, category: "inventory" },
   { id: "stock.transfer", name: { ar: "تحويل خامات بين الفروع والمطبخ", en: "Inter-branch Transfers" }, category: "inventory" },
+  { id: "wastage.record", name: { ar: "تسجيل الهالك والتالف وفروق المطبخ", en: "Record Wastage & Kitchen Variance" }, category: "inventory" },
+  { id: "manufacturing.manage", name: { ar: "إدارة أوامر التشغيل والمطبخ المركزي", en: "Manage Central Kitchen Manufacturing" }, category: "inventory" },
+  { id: "dispatch.manage", name: { ar: "إدارة التوصيل وشحنات الفروع", en: "Manage Dispatch & Fleet Deliveries" }, category: "fleet" },
+  { id: "branch.manage", name: { ar: "إدارة عمليات وموظفي الفرع", en: "Manage Branch Operations & Staff" }, category: "sales" },
+  { id: "returns.create", name: { ar: "إصدار إشعارات الدائن والمدين (المرتجعات)", en: "Issue Credit & Debit Notes (Returns)" }, category: "sales" },
+  { id: "treasury.reconcile", name: { ar: "تسوية البنك والشيكات الآجلة ونقاط البيع", en: "Bank Reconciliation, PDC & POS Clearing" }, category: "accounting" },
   { id: "reports.export", name: { ar: "تصدير القوائم المالية والأرباح", en: "Export Financial Statements" }, category: "admin" },
   { id: "users.manage", name: { ar: "إدارة المستخدمين والأقسام والصلاحيات", en: "Manage Users & Permissions" }, category: "admin" },
   { id: "ai.configure", name: { ar: "إعداد وكلاء الذكاء ومفاتيح API", en: "Configure AI Modules & Keys" }, category: "ai" },
