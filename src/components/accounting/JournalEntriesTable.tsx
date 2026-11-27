@@ -617,24 +617,24 @@ export function JournalEntriesTable({
           <table className="w-full text-xs text-start border-collapse">
             <thead>
               <tr className="bg-secondary/40 text-muted-foreground border-b border-border text-[11px] font-bold">
-                <th className="py-3 px-3 text-start w-10"></th>
-                <th className="py-3 px-3 text-start w-32">{pick("رقم القيد", "JV Number")}</th>
-                <th className="py-3 px-3 text-start w-28">{pick("التاريخ", "Date")}</th>
-                <th className="py-3 px-3 text-start w-40">
+                <th className="py-3 px-2.5 text-start w-9"></th>
+                <th className="py-3 px-2.5 text-start w-48">{pick("رقم القيد", "JV Number")}</th>
+                <th className="py-3 px-2.5 text-start w-28">{pick("التاريخ", "Date")}</th>
+                <th className="py-3 px-2.5 text-start w-44">
                   {pick("الفرع / المركز", "Branch / Hub")}
                 </th>
-                <th className="py-3 px-3 text-start w-28">{pick("المرجع", "Reference")}</th>
-                <th className="py-3 px-3 text-start">
+                <th className="py-3 px-2.5 text-start w-40">{pick("المرجع", "Reference")}</th>
+                <th className="py-3 px-2.5 text-start">
                   {pick("البيان / الشرح المحاسبي", "Description & Memo")}
                 </th>
-                <th className="py-3 px-3 text-end w-32 text-emerald-600 dark:text-emerald-400">
+                <th className="py-3 px-2.5 text-end w-32 text-emerald-600 dark:text-emerald-400">
                   {pick("إجمالي المدين", "Total Debit")}
                 </th>
-                <th className="py-3 px-3 text-end w-32 text-sky-600 dark:text-sky-400">
+                <th className="py-3 px-2.5 text-end w-32 text-sky-600 dark:text-sky-400">
                   {pick("إجمالي الدائن", "Total Credit")}
                 </th>
-                <th className="py-3 px-3 text-center w-24">{pick("الحالة", "Status")}</th>
-                <th className="py-3 px-3 text-center w-20">{pick("معاينة", "Action")}</th>
+                <th className="py-3 px-2.5 text-center w-24">{pick("الحالة", "Status")}</th>
+                <th className="py-3 px-2.5 text-center w-20">{pick("معاينة", "Action")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/40">
@@ -657,13 +657,13 @@ export function JournalEntriesTable({
                         <div
                           onClick={() => toggleExpand(voucher.id)}
                           className={cn(
-                            "flex items-center w-full px-3 py-3 cursor-pointer select-none transition-colors",
+                            "flex items-center w-full py-3 cursor-pointer select-none transition-colors",
                             isExpanded
                               ? "bg-primary/5 border-b border-border/60"
                               : "hover:bg-secondary/30",
                           )}
                         >
-                          <div className="w-10 shrink-0 text-muted-foreground">
+                          <div className="w-9 px-2.5 shrink-0 text-muted-foreground">
                             {isExpanded ? (
                               <ChevronUp className="size-4 text-primary" />
                             ) : (
@@ -671,42 +671,52 @@ export function JournalEntriesTable({
                             )}
                           </div>
 
-                          <div className="w-32 shrink-0 font-mono font-black text-primary text-xs">
+                          <div
+                            className="w-48 px-2.5 shrink-0 font-mono font-black text-primary text-xs truncate"
+                            title={voucher.id}
+                          >
                             {voucher.id}
                           </div>
 
-                          <div
-                            className="w-28 shrink-0 font-mono font-bold text-muted-foreground text-[11px]"
-                            dir="ltr"
-                          >
+                          <div className="w-28 px-2.5 shrink-0 font-mono font-bold text-muted-foreground text-[11px] whitespace-nowrap">
                             {voucher.date}
                           </div>
 
-                          <div className="w-40 shrink-0 truncate pe-2 text-foreground font-bold text-xs">
+                          <div
+                            className="w-44 px-2.5 shrink-0 truncate text-foreground font-bold text-xs"
+                            title={
+                              voucher.branchName
+                                ? pick(voucher.branchName.ar, voucher.branchName.en)
+                                : pick("الإدارة العامة", "HQ")
+                            }
+                          >
                             {voucher.branchName
                               ? pick(voucher.branchName.ar, voucher.branchName.en)
                               : pick("الإدارة العامة", "HQ")}
                           </div>
 
-                          <div className="w-28 shrink-0 font-mono text-[11px] text-muted-foreground font-semibold">
+                          <div
+                            className="w-40 px-2.5 shrink-0 font-mono text-[11px] text-muted-foreground font-semibold truncate"
+                            title={voucher.reference || undefined}
+                          >
                             {voucher.reference ? `#${voucher.reference}` : "—"}
                           </div>
 
-                          <div className="flex-1 truncate pe-4 text-foreground/80 font-medium text-xs">
+                          <div className="flex-1 min-w-0 px-2.5 truncate text-foreground/80 font-medium text-xs">
                             {voucher.memo
                               ? pick(voucher.memo.ar, voucher.memo.en)
                               : pick("قيد محاسبي معتمد", "Journal Voucher")}
                           </div>
 
-                          <div className="w-32 shrink-0 text-end font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                          <div className="w-32 px-2.5 shrink-0 text-end font-mono font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                             {money(voucher.totalDebit)}
                           </div>
 
-                          <div className="w-32 shrink-0 text-end font-mono font-bold text-sky-600 dark:text-sky-400">
+                          <div className="w-32 px-2.5 shrink-0 text-end font-mono font-bold text-sky-600 dark:text-sky-400 whitespace-nowrap">
                             {money(voucher.totalCredit)}
                           </div>
 
-                          <div className="w-24 shrink-0 text-center">
+                          <div className="w-24 px-2.5 shrink-0 text-center">
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-black border border-emerald-500/20">
                               <CheckCircle2 className="size-3" />
                               <span>{pick("مرحل", "Posted")}</span>
@@ -714,7 +724,7 @@ export function JournalEntriesTable({
                           </div>
 
                           <div
-                            className="w-20 shrink-0 text-center"
+                            className="w-20 px-2.5 shrink-0 text-center"
                             onClick={(e) => e.stopPropagation()}
                           >
                             <button
