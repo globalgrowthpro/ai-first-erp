@@ -9,6 +9,7 @@ import { Btn, DataTable, KpiCard, PageHeader, Panel, StatusPill, Td, TablePagina
 import { useSalesStore, type BizDocument } from "@/lib/documents-store";
 import { useDispatchStore } from "@/lib/dispatch-store";
 import { useInventoryStore } from "@/lib/inventory-store";
+import { useJournalStore } from "@/lib/accounting-store";
 import { documentMatchesCategory, getMergedSalesCategories } from "@/lib/sales-categories";
 import { DocumentFormModal, ConfirmDeleteDialog } from "@/components/documents/DocumentFormModal";
 import { AdminPosOrdersView } from "@/components/pos/AdminPosOrdersView";
@@ -49,7 +50,8 @@ function Sales() {
   const [importMsg, setImportMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [salesTab, setSalesTab] = useState<"pos_orders" | "pos_shifts" | "sales_analysis" | "all_invoices" | "commercial" | "sales_reports">("pos_orders");
   const { metrics: posMetrics } = usePosOrdersStore();
-  const { categories: inventoryCategories, products: inventoryProducts } = useInventoryStore();
+  const { categories: inventoryCategories, products: inventoryProducts, consumeAssemblyStock } = useInventoryStore();
+  const { addEntries: addJournalEntries } = useJournalStore();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Filters for Standard & Commercial Invoices
@@ -387,6 +389,58 @@ function Sales() {
         totalItems: created.items?.reduce((sum: number, item: any) => sum + item.quantity, 0) || 0,
         items: [],
       });
+
+      // Auto-deduct inventory & post Weighted Average COGS journal entry
+      if (created.items && created.items.length > 0) {
+        let totalCogs = 0;
+        for (const item of created.items) {
+          const matchedProd = inventoryProducts.find(
+            (p) =>
+              p.sku === item.sku ||
+              p.name.ar === item.name?.ar ||
+              p.name.en === item.name?.en
+          );
+          if (matchedProd && item.quantity > 0) {
+            totalCogs += (Number(matchedProd.costPrice) || 0) * Number(item.quantity);
+            try {
+              await consumeAssemblyStock(matchedProd.sku, item.quantity, undefined, created.id);
+            } catch {
+              // ignore stock deduction error if item is service/non-stocked
+            }
+          }
+        }
+        totalCogs = Math.round(totalCogs * 100) / 100;
+        if (totalCogs > 0) {
+          addJournalEntries([
+            {
+              date: created.date,
+              reference: created.id,
+              memo: {
+                ar: `إثبات تكلفة البضاعة المباعة (COGS) للفاتورة ${created.id}`,
+                en: `Auto-COGS for Sales Invoice ${created.id}`,
+              },
+              accountCode: "5100",
+              account: { ar: "تكلفة البضاعة المباعة (COGS)", en: "Cost of Goods Sold (COGS)" },
+              debit: totalCogs,
+              credit: 0,
+              status: "posted",
+            },
+            {
+              date: created.date,
+              reference: created.id,
+              memo: {
+                ar: `صرف مخزون بضاعة تامة للفاتورة ${created.id}`,
+                en: `Inventory Reduction for Sales Invoice ${created.id}`,
+              },
+              accountCode: "1131",
+              account: { ar: "مخزون بضاعة بغرض البيع (بضاعة تامة)", en: "Finished Goods Merchandise Inventory" },
+              debit: 0,
+              credit: totalCogs,
+              status: "posted",
+            },
+          ]);
+        }
+      }
     }
     setEditing(null);
   };

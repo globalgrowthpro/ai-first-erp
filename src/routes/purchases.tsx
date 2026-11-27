@@ -20,6 +20,10 @@ import {
   Calendar,
   ShoppingCart,
   Printer,
+  ClipboardCheck,
+  PackageCheck,
+  ShieldAlert,
+  X,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { safeDownloadWorkbook } from "@/lib/excel-utils";
@@ -29,6 +33,7 @@ import { Btn, DataTable, KpiCard, PageHeader, Panel, StatusPill, Td, TablePagina
 import { usePurchasesStore, type BizDocument } from "@/lib/documents-store";
 import { useInventoryStore } from "@/lib/inventory-store";
 import { useDispatchStore } from "@/lib/dispatch-store";
+import { useThreeWayMatchStore, canPayPurchaseOrder, type GrnItem } from "@/lib/three-way-match-store";
 import { DocumentFormModal, ConfirmDeleteDialog } from "@/components/documents/DocumentFormModal";
 
 export const Route = createFileRoute("/purchases")({
@@ -51,11 +56,22 @@ function Purchases() {
   const { canPerformAction } = usePermission();
   const canCreatePurchase = canPerformAction("purchase.create");
   const canPayPurchase = canPerformAction("purchase.pay") || canPerformAction("payment.approve");
+  const canApproveOverride = canPerformAction("payment.approve");
   const navigate = useNavigate();
   const { documents, addDocument, updateDocument, deleteDocument, markPaid, nextCode } =
     usePurchasesStore();
-  const { products: inventoryProducts } = useInventoryStore();
+  const { products: inventoryProducts, warehouses: inventoryWarehouses, recordStockMove } = useInventoryStore();
   const { addOrder: addDispatchOrder } = useDispatchStore();
+  const { recordGrn, recordVendorBillMatch, overrideMatchDiscrepancy, getMatchForPo } = useThreeWayMatchStore();
+
+  const [grnPo, setGrnPo] = useState<BizDocument | null>(null);
+  const [grnWarehouseId, setGrnWarehouseId] = useState("");
+  const [grnQtyMap, setGrnQtyMap] = useState<Record<string, number>>({});
+  const [grnCostMap, setGrnCostMap] = useState<Record<string, number>>({});
+  const [matchPo, setMatchPo] = useState<BizDocument | null>(null);
+  const [vendorBillNo, setVendorBillNo] = useState("");
+  const [vendorBillAmount, setVendorBillAmount] = useState("");
+  const [overrideReason, setOverrideReason] = useState("");
 
   const [activeTab, setActiveTab] = useState<"orders" | "bills" | "analytics" | "reorder">("orders");
   const [billStatusFilter, setBillStatusFilter] = useState<"all" | "overdue" | "partial" | "paid" | "draft">("all");
@@ -461,6 +477,125 @@ function Purchases() {
     setFormOpen(true);
   };
 
+  const handleProtectedPay = (po: BizDocument) => {
+    const check = canPayPurchaseOrder(po.id, po.status);
+    if (!check.allowed) {
+      setImportMsg({
+        type: "error",
+        text: pick(check.reason?.ar || "يلزم إتمام المطابقة الثلاثية قبل السداد", check.reason?.en || "3-Way Match required before payment"),
+      });
+      return;
+    }
+    markPaid(po.id);
+  };
+
+  const openGrnModal = (po: BizDocument) => {
+    const items = po.items && po.items.length > 0
+      ? po.items
+      : [{ id: `itm-${po.id}`, sku: "", name: po.party, quantity: 1, unit: { ar: "شحنة", en: "lot" }, unitPrice: po.amount, total: po.amount }];
+    const qMap: Record<string, number> = {};
+    const cMap: Record<string, number> = {};
+    items.forEach((it, idx) => {
+      const key = it.id || String(idx);
+      qMap[key] = Number(it.quantity) || 1;
+      cMap[key] = Number(it.unitPrice) || 0;
+    });
+    setGrnQtyMap(qMap);
+    setGrnCostMap(cMap);
+    setGrnWarehouseId(inventoryWarehouses[0]?.id || "");
+    setGrnPo(po);
+  };
+
+  const handleConfirmGrn = async () => {
+    if (!grnPo) return;
+    const items = grnPo.items && grnPo.items.length > 0
+      ? grnPo.items
+      : [{ id: `itm-${grnPo.id}`, sku: "", name: grnPo.party, quantity: 1, unit: { ar: "شحنة", en: "lot" }, unitPrice: grnPo.amount, total: grnPo.amount }];
+
+    const grnItems: GrnItem[] = items.map((it, idx) => {
+      const key = it.id || String(idx);
+      const rQty = Math.max(0, Number(grnQtyMap[key] ?? it.quantity) || 0);
+      const uCost = Math.max(0, Number(grnCostMap[key] ?? it.unitPrice) || 0);
+      const matchedProd = inventoryProducts.find(
+        (p) => p.sku === it.sku || p.name.ar === it.name.ar || p.name.en === it.name.en
+      );
+      return {
+        sku: it.sku || matchedProd?.sku || "",
+        productId: matchedProd?.id,
+        name: it.name,
+        orderedQty: Number(it.quantity) || 0,
+        receivedQty: rQty,
+        unitCost: uCost,
+        totalCost: Math.round(rQty * uCost * 100) / 100,
+      };
+    });
+
+    const grn = await recordGrn({
+      poId: grnPo.id,
+      poAmount: grnPo.amount,
+      warehouseId: grnWarehouseId,
+      receivedDate: new Date().toISOString().slice(0, 10),
+      receivedBy: "Warehouse Receiver",
+      items: grnItems,
+    });
+
+    // Record inbound stock moves -> automatically updates Weighted Average Cost (AVCO)
+    for (const gi of grnItems) {
+      if (gi.productId && gi.receivedQty > 0) {
+        try {
+          await recordStockMove({
+            moveType: "in",
+            productId: gi.productId,
+            quantity: gi.receivedQty,
+            toWarehouseId: grnWarehouseId || null,
+            unitCost: gi.unitCost,
+            reference: `${grn.id} / ${grnPo.id}`,
+          });
+        } catch {
+          // continue remaining items
+        }
+      }
+    }
+
+    setImportMsg({
+      type: "success",
+      text: pick(
+        `تم تسجيل إذن الاستلام ${grn.id} وتحديث متوسط التكلفة المرجح للمخزون بنجاح.`,
+        `Recorded ${grn.id} and updated Weighted Average Cost in inventory.`
+      ),
+    });
+    setGrnPo(null);
+  };
+
+  const openMatchModal = (po: BizDocument) => {
+    const existing = getMatchForPo(po.id);
+    setVendorBillNo(existing?.vendorBillNo || `VB-${po.id}`);
+    setVendorBillAmount(String(existing?.vendorBillAmount ?? po.amount));
+    setOverrideReason(existing?.overrideReason || "");
+    setMatchPo(po);
+  };
+
+  const handleConfirmMatch = async () => {
+    if (!matchPo) return;
+    const amt = Math.max(0, Number(vendorBillAmount) || 0);
+    const res = await recordVendorBillMatch({
+      poId: matchPo.id,
+      poAmount: matchPo.amount,
+      vendorBillNo: vendorBillNo.trim() || `VB-${matchPo.id}`,
+      vendorBillAmount: amt,
+    });
+    setImportMsg({
+      type: res.status === "discrepancy" ? "error" : "success",
+      text:
+        res.status === "matched"
+          ? pick("تمت المطابقة الثلاثية بنجاح (PO ↔ GRN ↔ فاتورة المورد). يمكنك الآن السداد.", "3-Way Match passed! Ready for payment.")
+          : res.status === "pending_grn"
+            ? pick("تم حفظ فاتورة المورد — يرجى تسجيل إذن الاستلام المخزني (GRN) لإتمام المطابقة.", "Vendor bill saved — please record GRN to complete 3-Way Match.")
+            : pick(`يوجد فارق مطابقة بقيمة ${res.variance} ج.م.`, `Discrepancy of ${res.variance} EGP detected.`),
+    });
+    if (res.status === "matched") setMatchPo(null);
+  };
+
   const handleSave = async (doc: Omit<BizDocument, "id"> & { id?: string }) => {
     if (editing) {
       updateDocument(editing.id, doc);
@@ -783,11 +918,37 @@ function Purchases() {
                     </Link>
 
                     <div className="flex items-center gap-1">
+                      {po.status !== "paid" && canCreatePurchase && (
+                        <button
+                          type="button"
+                          onClick={() => openGrnModal(po)}
+                          title={pick("إذن استلام مخزني (GRN)", "Record GRN")}
+                          className="p-1.5 rounded-lg bg-sky-500/10 text-sky-600 hover:bg-sky-500/20 cursor-pointer"
+                        >
+                          <PackageCheck className="size-3.5" />
+                        </button>
+                      )}
+                      {po.status !== "paid" && (
+                        <button
+                          type="button"
+                          onClick={() => openMatchModal(po)}
+                          title={pick("المطابقة الثلاثية (3-Way Match)", "3-Way Match")}
+                          className={`p-1.5 rounded-lg cursor-pointer ${
+                            getMatchForPo(po.id)?.status === "matched" || getMatchForPo(po.id)?.status === "override_approved"
+                              ? "bg-emerald-500/10 text-emerald-600"
+                              : getMatchForPo(po.id)?.status === "discrepancy"
+                                ? "bg-rose-500/10 text-rose-600"
+                                : "bg-amber-500/10 text-amber-600"
+                          }`}
+                        >
+                          <ClipboardCheck className="size-3.5" />
+                        </button>
+                      )}
                       {po.status !== "paid" && canPayPurchase && (
                         <button
                           type="button"
-                          onClick={() => markPaid(po.id)}
-                          title={pick("تسجيل سداد", "Mark paid")}
+                          onClick={() => handleProtectedPay(po)}
+                          title={pick("تسجيل سداد (يتطلب مطابقة ثلاثية)", "Mark paid (requires 3-Way Match)")}
                           className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 cursor-pointer"
                         >
                           <CheckCircle2 className="size-3.5" />
@@ -897,11 +1058,37 @@ function Purchases() {
                       >
                         <Printer className="size-4" />
                       </button>
+                      {po.status !== "paid" && canCreatePurchase && (
+                        <button
+                          type="button"
+                          onClick={() => openGrnModal(po)}
+                          title={pick("إذن استلام مخزني (GRN)", "Record GRN")}
+                          className="p-1.5 rounded-md hover:bg-sky-500/10 text-sky-600"
+                        >
+                          <PackageCheck className="size-4" />
+                        </button>
+                      )}
+                      {po.status !== "paid" && (
+                        <button
+                          type="button"
+                          onClick={() => openMatchModal(po)}
+                          title={pick("المطابقة الثلاثية (3-Way Match)", "3-Way Match")}
+                          className={`p-1.5 rounded-md ${
+                            getMatchForPo(po.id)?.status === "matched" || getMatchForPo(po.id)?.status === "override_approved"
+                              ? "hover:bg-emerald-500/10 text-emerald-600"
+                              : getMatchForPo(po.id)?.status === "discrepancy"
+                                ? "hover:bg-rose-500/10 text-rose-600"
+                                : "hover:bg-amber-500/10 text-amber-600"
+                          }`}
+                        >
+                          <ClipboardCheck className="size-4" />
+                        </button>
+                      )}
                       {po.status !== "paid" && canPayPurchase && (
                         <button
                           type="button"
-                          onClick={() => markPaid(po.id)}
-                          title={pick("تسجيل سداد", "Mark paid")}
+                          onClick={() => handleProtectedPay(po)}
+                          title={pick("تسجيل سداد (يتطلب مطابقة ثلاثية)", "Mark paid (requires 3-Way Match)")}
                           className="p-1.5 rounded-md hover:bg-emerald-500/10 text-emerald-600"
                         >
                           <CheckCircle2 className="size-4" />
@@ -1159,8 +1346,8 @@ function Purchases() {
                             {bill.status !== "paid" && canPayPurchase && (
                               <button
                                 type="button"
-                                onClick={() => markPaid(bill.id)}
-                                title={pick("تسجيل سداد الفاتورة", "Mark Bill Paid")}
+                                onClick={() => handleProtectedPay(bill)}
+                                title={pick("تسجيل سداد الفاتورة (يتطلب مطابقة ثلاثية)", "Mark Bill Paid (requires 3-Way Match)")}
                                 className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 text-[11px] font-bold cursor-pointer"
                               >
                                 <CheckCircle2 className="size-3.5" />
@@ -1265,6 +1452,195 @@ function Purchases() {
           setDeleting(null);
         }}
       />
+
+      {/* GRN (Goods Receipt Note) Modal */}
+      {grnPo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-2xl border border-border bg-card shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between border-b border-border/60 px-5 py-4 bg-muted/30">
+              <div className="flex items-center gap-2">
+                <PackageCheck className="size-5 text-sky-600" />
+                <div>
+                  <h3 className="text-sm font-bold">{pick("إذن استلام مخزني (GRN)", "Goods Receipt Note (GRN)")}</h3>
+                  <p className="text-xs text-muted-foreground font-mono">{grnPo.id} — {pick(grnPo.party.ar, grnPo.party.en)}</p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setGrnPo(null)} className="p-1.5 rounded-lg hover:bg-muted">
+                <X className="size-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">{pick("المخزن المستلم", "Destination Warehouse")}</label>
+                <select
+                  value={grnWarehouseId}
+                  onChange={(e) => setGrnWarehouseId(e.target.value)}
+                  className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs"
+                >
+                  {inventoryWarehouses.map((w) => (
+                    <option key={w.id} value={w.id}>{pick(w.name.ar, w.name.en)} ({w.code})</option>
+                  ))}
+                </select>
+              </div>
+              <div className="rounded-xl border border-border/60 overflow-hidden">
+                <table className="w-full text-xs">
+                  <thead className="bg-muted/40 text-muted-foreground">
+                    <tr>
+                      <th className="p-2.5 text-start">{pick("الصنف", "Item")}</th>
+                      <th className="p-2.5 text-center">{pick("المطلوب", "Ordered")}</th>
+                      <th className="p-2.5 text-center">{pick("المستلم فعلياً", "Received Qty")}</th>
+                      <th className="p-2.5 text-center">{pick("سعر الوحدة", "Unit Cost")}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/40">
+                    {(grnPo.items && grnPo.items.length > 0
+                      ? grnPo.items
+                      : [{ id: `itm-${grnPo.id}`, sku: "", name: grnPo.party, quantity: 1, unit: { ar: "شحنة", en: "lot" }, unitPrice: grnPo.amount, total: grnPo.amount }]
+                    ).map((it, idx) => {
+                      const key = it.id || String(idx);
+                      return (
+                        <tr key={key}>
+                          <td className="p-2.5 font-medium">{pick(it.name.ar, it.name.en)}</td>
+                          <td className="p-2.5 text-center font-mono">{it.quantity}</td>
+                          <td className="p-2.5 text-center">
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={grnQtyMap[key] ?? it.quantity}
+                              onChange={(e) => setGrnQtyMap((m) => ({ ...m, [key]: Number(e.target.value) }))}
+                              className="w-24 h-8 rounded border border-border bg-background px-2 text-center font-mono"
+                            />
+                          </td>
+                          <td className="p-2.5 text-center">
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={grnCostMap[key] ?? it.unitPrice}
+                              onChange={(e) => setGrnCostMap((m) => ({ ...m, [key]: Number(e.target.value) }))}
+                              className="w-24 h-8 rounded border border-border bg-background px-2 text-center font-mono"
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                {pick(
+                  "سيتم إضافة الكميات المستلمة للمخزن وتحديث متوسط التكلفة المرجح (AVCO) تلقائياً.",
+                  "Received quantities will be added to stock and Weighted Average Cost (AVCO) will be recalculated automatically."
+                )}
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t border-border/60 px-5 py-3 bg-muted/20">
+              <Btn variant="outline" onClick={() => setGrnPo(null)}>{pick("إلغاء", "Cancel")}</Btn>
+              <Btn onClick={handleConfirmGrn}>{pick("تأكيد الاستلام وتحديث التكلفة", "Confirm GRN & Update Cost")}</Btn>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 3-Way Matching Modal (PO <-> GRN <-> Vendor Bill) */}
+      {matchPo && (() => {
+        const rec = getMatchForPo(matchPo.id);
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-lg rounded-2xl border border-border bg-card shadow-2xl overflow-hidden">
+              <div className="flex items-center justify-between border-b border-border/60 px-5 py-4 bg-muted/30">
+                <div className="flex items-center gap-2">
+                  <ClipboardCheck className="size-5 text-primary" />
+                  <div>
+                    <h3 className="text-sm font-bold">{pick("المطابقة الثلاثية (3-Way Matching)", "3-Way Matching Verification")}</h3>
+                    <p className="text-xs text-muted-foreground font-mono">{matchPo.id}</p>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setMatchPo(null)} className="p-1.5 rounded-lg hover:bg-muted">
+                  <X className="size-4" />
+                </button>
+              </div>
+              <div className="p-5 space-y-4">
+                <div className="grid grid-cols-3 gap-3 text-center">
+                  <div className="rounded-xl border border-border/60 p-3 bg-muted/20">
+                    <div className="text-[11px] text-muted-foreground">{pick("أمر الشراء (PO)", "PO Amount")}</div>
+                    <div className="text-sm font-bold font-mono mt-1">{money(matchPo.amount)}</div>
+                  </div>
+                  <div className="rounded-xl border border-border/60 p-3 bg-muted/20">
+                    <div className="text-[11px] text-muted-foreground">{pick("الاستلام (GRN)", "GRN Value")}</div>
+                    <div className="text-sm font-bold font-mono mt-1">
+                      {rec?.grnAmount !== undefined ? money(rec.grnAmount) : pick("لم يُستلم", "Pending")}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-border/60 p-3 bg-muted/20">
+                    <div className="text-[11px] text-muted-foreground">{pick("فاتورة المورد", "Vendor Bill")}</div>
+                    <div className="text-sm font-bold font-mono mt-1">
+                      {rec?.vendorBillAmount !== undefined ? money(rec.vendorBillAmount) : pick("غير مدخلة", "Pending")}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">{pick("رقم فاتورة المورد", "Vendor Bill No.")}</label>
+                    <input
+                      type="text"
+                      value={vendorBillNo}
+                      onChange={(e) => setVendorBillNo(e.target.value)}
+                      className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">{pick("إجمالي فاتورة المورد", "Vendor Bill Amount")}</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={vendorBillAmount}
+                      onChange={(e) => setVendorBillAmount(e.target.value)}
+                      className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs font-mono"
+                    />
+                  </div>
+                </div>
+
+                {rec?.status === "discrepancy" && (
+                  <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 space-y-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-rose-600">
+                      <ShieldAlert className="size-4" />
+                      <span>{pick(`فارق مطابقة: ${money(rec.variance)}`, `Discrepancy: ${money(rec.variance)}`)}</span>
+                    </div>
+                    {canApproveOverride && (
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          placeholder={pick("سبب اعتماد الفارق (للمدير فقط)...", "Manager override reason...")}
+                          value={overrideReason}
+                          onChange={(e) => setOverrideReason(e.target.value)}
+                          className="flex-1 h-8 rounded-lg border border-border bg-background px-2.5 text-xs"
+                        />
+                        <Btn
+                          variant="outline"
+                          onClick={async () => {
+                            if (!overrideReason.trim()) return;
+                            await overrideMatchDiscrepancy(matchPo.id, overrideReason.trim());
+                            setMatchPo(null);
+                          }}
+                        >
+                          {pick("اعتماد الفارق", "Approve Override")}
+                        </Btn>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center justify-end gap-2 border-t border-border/60 px-5 py-3 bg-muted/20">
+                <Btn variant="outline" onClick={() => setMatchPo(null)}>{pick("إغلاق", "Close")}</Btn>
+                <Btn onClick={handleConfirmMatch}>{pick("فحص وحفظ المطابقة", "Verify & Save Match")}</Btn>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </>
   );
 }

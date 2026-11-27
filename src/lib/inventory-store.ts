@@ -1751,6 +1751,19 @@ export function useInventoryStore() {
         throw error;
       }
 
+      // Weighted Average Cost (AVCO) recalculation on inbound stock receipts
+      if (payload.moveType === "in" && cost > 0) {
+        const currentQty = Math.max(0, Number(prod.stockQuantity || 0));
+        const currentCost = Math.max(0, Number(prod.costPrice || 0));
+        const newAvgCost = computeWeightedAverageCost(currentQty, currentCost, qty, cost);
+        if (newAvgCost > 0 && newAvgCost !== currentCost) {
+          await supabase
+            .from("products")
+            .update({ cost_price: newAvgCost })
+            .eq("id", prod.id);
+        }
+      }
+
       // Refresh store state to reflect the move and updated stock levels
       await fetchDatabaseState();
       return data;
@@ -1793,6 +1806,22 @@ export function useInventoryStore() {
     importBoms,
     resetToSeed,
   };
+}
+
+export function computeWeightedAverageCost(
+  currentQty: number,
+  currentCost: number,
+  incomingQty: number,
+  incomingCost: number
+): number {
+  const safeCurrentQty = Math.max(0, Number(currentQty) || 0);
+  const safeIncomingQty = Math.max(0, Number(incomingQty) || 0);
+  const totalQty = safeCurrentQty + safeIncomingQty;
+  if (totalQty <= 0) return Math.max(0, Number(incomingCost) || Number(currentCost) || 0);
+  const totalValue =
+    safeCurrentQty * Math.max(0, Number(currentCost) || 0) +
+    safeIncomingQty * Math.max(0, Number(incomingCost) || 0);
+  return Math.round((totalValue / totalQty) * 100) / 100;
 }
 
 export function getLatestInventoryProducts(): InventoryProduct[] {
