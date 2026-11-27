@@ -969,6 +969,28 @@
   <!-- 5. OUTBOX SYNC QUEUE MODAL                                                -->
   <!-- ========================================================================= -->
   <!-- ========================================================================= -->
+  <!-- 4b. PARKED / HELD TICKETS MODAL                                           -->
+  <!-- ========================================================================= -->
+  <div id="parked-tickets-modal" onclick="if(event.target===this) closeParkedTicketsModal()" class="hidden fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[85vh]">
+      <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center font-black">⏸</div>
+          <div>
+            <h3 class="text-sm font-black" id="parked-modal-title">الفواتير المعلقة (Held Orders)</h3>
+            <p class="text-[11px] text-slate-300" id="parked-modal-subtitle">استئناف أي طلب معلق أو حذفه من القائمة</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeParkedTicketsModal()" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-sm font-bold cursor-pointer">✕</button>
+      </div>
+      <div id="parked-tickets-list" class="p-4 overflow-y-auto flex-1 space-y-2.5 bg-slate-50"></div>
+      <div class="px-5 py-3 bg-white border-t border-slate-100 flex justify-end">
+        <button type="button" onclick="closeParkedTicketsModal()" class="px-5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer">إغلاق</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
   <!-- 4c. SHIFT OPENING & CLOSING MODAL (CASH DRAWER RECONCILIATION)            -->
   <!-- ========================================================================= -->
   <div id="shift-modal" onclick="if(event.target===this) closeShiftModal()" class="hidden fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
@@ -7932,13 +7954,176 @@
       });
     }
 
+    const PARKED_TICKETS_KEY = "wazeer_pos_parked_tickets_v1";
+
+    function getParkedTickets() {
+      try {
+        const raw = localStorage.getItem(PARKED_TICKETS_KEY);
+        const list = raw ? JSON.parse(raw) : [];
+        return Array.isArray(list) ? list : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveParkedTickets(list) {
+      try {
+        localStorage.setItem(PARKED_TICKETS_KEY, JSON.stringify(list));
+      } catch (e) {}
+      updateParkedBadge();
+    }
+
+    function updateParkedBadge() {
+      const badge = document.getElementById("parked-badge-count");
+      if (!badge) return;
+      const count = getParkedTickets().length;
+      badge.textContent = String(count);
+      if (count > 0) {
+        badge.className = "min-w-5 h-5 px-1.5 rounded-full bg-amber-500 text-white text-[10px] font-black flex items-center justify-center";
+      } else {
+        badge.className = "min-w-5 h-5 px-1.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-black flex items-center justify-center";
+      }
+    }
+
     function parkTicket() {
-      alert("تم تعليق الفاتورة الحالية في قائمة المعلقات بنجاح (Hold Ticket #1)");
+      const isAr = currentLanguage === "ar";
+      if (!Array.isArray(cart) || cart.length === 0) {
+        showToast(isAr ? "السلة فارغة — أضف أصنافاً لتعليق الطلب" : "Cart is empty — add items to hold order", "warning");
+        return;
+      }
+      const list = getParkedTickets();
+      const subtotal = cart.reduce((s, i) => s + (Number(i.unitPrice) || 0) * (Number(i.quantity) || 1), 0);
+      const disc = subtotal * ((Number(discountPercent) || 0) / 100);
+      const vat = applyVat ? (subtotal - disc) * 0.14 : 0;
+      const total = Math.max(0, Math.round((subtotal - disc + vat) * 100) / 100);
+      const ticketNo = `HOLD-${String(list.length + 1).padStart(2, "0")}-${String(Date.now()).slice(-4)}`;
+
+      const ticket = {
+        id: `park_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        ticketNo,
+        createdAt: new Date().toISOString(),
+        branchName: typeof currentBranch === "string" ? currentBranch : "",
+        cashierName: activeCashier ? activeCashier.name : "",
+        orderType: orderType || "takeaway",
+        applyVat: Boolean(applyVat),
+        discountPercent: Number(discountPercent) || 0,
+        customer: selectedCustomer ? { ...selectedCustomer } : { ...WALKIN_CUSTOMER },
+        items: cart.map((it) => ({ ...it })),
+        total,
+      };
+
+      list.unshift(ticket);
+      saveParkedTickets(list);
+
+      cart = [];
+      discountPercent = 0;
+      selectedCustomer = { ...WALKIN_CUSTOMER };
+      if (typeof updateSelectedCustomerChip === "function") updateSelectedCustomerChip();
+      renderCart();
+
+      showToast(
+        isAr ? `تم تعليق الطلب (${ticketNo}) بنجاح` : `Order held (${ticketNo})`,
+        "success"
+      );
+    }
+
+    function closeParkedTicketsModal() {
+      const modal = document.getElementById("parked-tickets-modal");
+      if (modal) modal.classList.add("hidden");
+    }
+
+    function renderParkedTicketsList() {
+      const isAr = currentLanguage === "ar";
+      const container = document.getElementById("parked-tickets-list");
+      if (!container) return;
+      const list = getParkedTickets();
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="py-12 text-center text-slate-400">
+            <div class="text-3xl mb-2">⏸</div>
+            <p class="text-xs font-bold">${isAr ? "لا توجد فواتير معلقة حالياً" : "No parked/held orders right now"}</p>
+          </div>
+        `;
+        return;
+      }
+      container.innerHTML = list
+        .map((t) => {
+          const timeStr = new Date(t.createdAt).toLocaleTimeString(isAr ? "ar-EG" : "en-US", {
+            hour: "2-digit",
+            minute: "2-digit",
+          });
+          const itemsSummary = (t.items || [])
+            .map((i) => `${i.quantity || i.qty || 1}× ${isAr ? (i.nameAr || (i.name && i.name.ar) || i.name) : (i.nameEn || (i.name && i.name.en) || i.name)}`)
+            .join("، ");
+          return `
+            <div class="bg-white rounded-2xl border border-slate-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+              <div class="min-w-0 space-y-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-mono text-xs font-black text-[#D10056]">${t.ticketNo}</span>
+                  <span class="text-[10px] font-mono text-slate-400">${timeStr}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">${(t.customer && t.customer.name) || (isAr ? "عميل نقدي" : "Walk-in")}</span>
+                </div>
+                <p class="text-xs text-slate-600 truncate">${itemsSummary}</p>
+                <div class="text-xs font-mono font-black text-emerald-600">${Number(t.total || 0).toFixed(2)} ${isAr ? "ج.م" : "EGP"}</div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="resumeParkedTicket('${t.id}')" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">
+                  ${isAr ? "▶ استئناف" : "▶ Resume"}
+                </button>
+                <button type="button" onclick="deleteParkedTicket('${t.id}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold cursor-pointer">
+                  ${isAr ? "حذف" : "Delete"}
+                </button>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
     }
 
     function showParkedTickets() {
-      alert("لا توجد فواتير معلقة أخرى في الوقت الحالي.");
+      renderParkedTicketsList();
+      const modal = document.getElementById("parked-tickets-modal");
+      if (modal) modal.classList.remove("hidden");
     }
+
+    function resumeParkedTicket(ticketId) {
+      const isAr = currentLanguage === "ar";
+      const list = getParkedTickets();
+      const idx = list.findIndex((t) => t.id === ticketId);
+      if (idx === -1) return;
+      const ticket = list[idx];
+
+      // Auto-park current non-empty cart so nothing is lost
+      if (Array.isArray(cart) && cart.length > 0) {
+        parkTicket();
+      }
+
+      const freshList = getParkedTickets().filter((t) => t.id !== ticketId);
+      saveParkedTickets(freshList);
+
+      cart = (ticket.items || []).map((it) => ({ ...it }));
+      discountPercent = Number(ticket.discountPercent) || 0;
+      applyVat = Boolean(ticket.applyVat);
+      orderType = ticket.orderType || "takeaway";
+      selectedCustomer = ticket.customer ? { ...ticket.customer } : { ...WALKIN_CUSTOMER };
+      if (typeof setOrderType === "function") setOrderType(orderType);
+      if (typeof updateSelectedCustomerChip === "function") updateSelectedCustomerChip();
+      renderCart();
+      closeParkedTicketsModal();
+
+      showToast(
+        isAr ? `تم استئناف الطلب (${ticket.ticketNo})` : `Resumed order (${ticket.ticketNo})`,
+        "success"
+      );
+    }
+
+    function deleteParkedTicket(ticketId) {
+      const freshList = getParkedTickets().filter((t) => t.id !== ticketId);
+      saveParkedTickets(freshList);
+      renderParkedTicketsList();
+    }
+
+    updateParkedBadge();
 
     const OFFLINE_SHIFT_KEY = "wazeer_pos_active_shift";
 
