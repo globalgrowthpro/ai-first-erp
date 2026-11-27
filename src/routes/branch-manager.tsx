@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/lib/i18n";
-import { useAuthStore } from "@/lib/auth-store";
+import { useAuthStore, usePermission } from "@/lib/auth-store";
 import { useOrgStore } from "@/lib/org-store";
 import { BRANCH_NAMES_MAP, usePosOrdersStore, type AdminPosOrder } from "@/lib/pos-orders-store";
 import { resolveBranchName } from "@/components/pos/AdminPosShiftsView";
@@ -77,6 +77,9 @@ function BranchManagerPage() {
   const { pick, money, lang, n } = useI18n();
   const { currentUser } = useAuthStore();
   const isAdmin = currentUser.role === "admin";
+  const { canPerformAction } = usePermission();
+  const canOpenShift = canPerformAction("pos.shift_open");
+  const canCloseShift = canPerformAction("pos.shift_close");
   const { orders, loading: ordersLoading, refreshing, refresh: refreshOrders } = usePosOrdersStore();
   const { employees } = useHrStore();
   const { users: orgUsers } = useOrgStore();
@@ -576,10 +579,12 @@ function BranchManagerPage() {
             <span>{pick("تحديث", "Refresh")}</span>
           </Btn>
 
-          <Btn size="sm" onClick={() => handleTriggerOpenShift()} className="gap-1.5 text-xs">
-            <Plus className="w-3.5 h-3.5" />
-            <span>{pick("فتح وردية جديدة", "Open New Shift")}</span>
-          </Btn>
+          {canOpenShift && (
+            <Btn size="sm" onClick={() => handleTriggerOpenShift()} className="gap-1.5 text-xs">
+              <Plus className="w-3.5 h-3.5" />
+              <span>{pick("فتح وردية جديدة", "Open New Shift")}</span>
+            </Btn>
+          )}
         </div>
       </div>
 
@@ -882,7 +887,7 @@ function BranchManagerPage() {
                     </p>
                   </div>
 
-                  {isAdmin && !st.onShift && (
+                  {isAdmin && canOpenShift && !st.onShift && (
                     <button
                       type="button"
                       onClick={() => handleTriggerOpenShift(st)}
