@@ -48,6 +48,11 @@ import {
 import { usePartnersStore } from "@/lib/partners-store";
 import { useInventoryStore } from "@/lib/inventory-store";
 import { useHrStore } from "@/lib/hr-store";
+import {
+  BankReconciliationView,
+  PdcLifecycleView,
+  PosClearingSettlementView,
+} from "@/components/treasury/TreasuryReconcileTabs";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/treasury")({
@@ -80,6 +85,7 @@ function TreasuryPage() {
   const { partners } = usePartnersStore();
   const { branches } = useInventoryStore();
   const { employees } = useHrStore();
+  const [treasuryTab, setTreasuryTab] = useState<"safes" | "reconciliation" | "pdc" | "pos_clearing">("safes");
 
   const [partyDropdownOpen, setPartyDropdownOpen] = useState(false);
   const [partySearch, setPartySearch] = useState("");
@@ -491,13 +497,51 @@ function TreasuryPage() {
       )}
 
       {/* KPI Summary */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5 mb-6">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5 mb-4">
         <KpiCard label={pick("إجمالي السيولة", "Total Liquidity")} value={money(metrics.totalBalance)} color="emerald" />
         <KpiCard label={pick("رصيد الخزائن النقدية", "Cash Safes")} value={money(metrics.cashSafesBalance)} color="blue" />
         <KpiCard label={pick("الأرصدة البنكية", "Bank Balances")} value={money(metrics.bankBalance)} color="indigo" />
         <KpiCard label={pick("مقبوضات اليوم", "Today Receipts")} value={money(metrics.todayReceipts)} color="teal" />
         <KpiCard label={pick("مصروفات اليوم", "Today Payments")} value={money(metrics.todayPayments)} color="rose" />
       </div>
+
+      {/* Treasury Module Tabs */}
+      <div className="flex flex-wrap items-center gap-2 mb-5">
+        {[
+          { id: "safes", label: pick("الخزائن والحركات", "Safes & Vouchers") },
+          { id: "reconciliation", label: pick("تسوية كشف البنك", "Bank Reconciliation") },
+          { id: "pdc", label: pick("الشيكات الآجلة (PDC)", "Post-Dated Checks") },
+          { id: "pos_clearing", label: pick("تسوية نقاط البيع (1125 / 1128)", "POS Clearing Settlement") },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setTreasuryTab(tab.id as any)}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+              treasuryTab === tab.id
+                ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                : "bg-card text-muted-foreground border-border hover:bg-muted"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {treasuryTab === "reconciliation" && (
+        <BankReconciliationView safes={safes} transactions={transactions} />
+      )}
+
+      {treasuryTab === "pdc" && (
+        <PdcLifecycleView safes={safes} />
+      )}
+
+      {treasuryTab === "pos_clearing" && (
+        <PosClearingSettlementView safes={safes} />
+      )}
+
+      {treasuryTab === "safes" && (
+        <>
 
       {/* Safes & Bank Accounts Grid */}
       <Panel
@@ -683,6 +727,8 @@ function TreasuryPage() {
           </div>
         )}
       </Panel>
+      </>
+      )}
 
       {/* Add Safe Modal */}
       <Dialog open={isAddSafeOpen} onOpenChange={setIsAddSafeOpen}>
