@@ -15,6 +15,7 @@ import {
   Store,
   ArrowLeftRight,
   ClipboardCheck,
+  Flame,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { PageHeader, KpiCard, Btn } from "@/components/kit";
@@ -29,6 +30,7 @@ import { BomTab } from "@/components/inventory/BomTab";
 import { StockMovementsTab } from "@/components/inventory/StockMovementsTab";
 import { StocktakingTab } from "@/components/inventory/StocktakingTab";
 import { BranchReplenishmentTab } from "@/components/inventory/BranchReplenishmentTab";
+import { WastageTab } from "@/components/inventory/WastageTab";
 import {
   InventoryImportModal,
   type InventoryImportTarget,
@@ -57,7 +59,7 @@ export const Route = createFileRoute("/inventory")({
   component: InventoryPage,
 });
 
-type InventorySubTab = "products" | "categories" | "warehouses" | "branches" | "units" | "bom" | "stock_movements" | "stocktaking" | "replenishment";
+type InventorySubTab = "products" | "categories" | "warehouses" | "branches" | "units" | "bom" | "stock_movements" | "stocktaking" | "replenishment" | "wastage";
 
 function InventoryPage() {
   const { t, pick, money, n, dir } = useI18n();
@@ -69,6 +71,7 @@ function InventoryPage() {
         p === "movements" ||
         p === "stocktaking" ||
         p === "replenishment" ||
+        p === "wastage" ||
         p === "products" ||
         p === "categories" ||
         p === "warehouses" ||
@@ -179,6 +182,11 @@ function InventoryPage() {
       id: "replenishment",
       label: { ar: "طلبات الفروع والتحويلات", en: "Branch Replenishment" },
       icon: ArrowLeftRight,
+    },
+    {
+      id: "wastage",
+      label: { ar: "الهالك والتالف", en: "Wastage & Spoilage" },
+      icon: Flame,
     },
     {
       id: "warehouses",
@@ -526,6 +534,15 @@ function InventoryPage() {
 
         {activeTab === "replenishment" && (
           <BranchReplenishmentTab
+            products={products}
+            warehouses={warehouses}
+            onRecordMove={recordStockMove}
+            onRefresh={refreshStockMoves}
+          />
+        )}
+
+        {activeTab === "wastage" && (
+          <WastageTab
             products={products}
             warehouses={warehouses}
             onRecordMove={recordStockMove}
