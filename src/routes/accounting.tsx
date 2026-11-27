@@ -20,6 +20,9 @@ import {
   Download,
   Eye,
   SlidersHorizontal,
+  Lock,
+  Unlock,
+  ShieldCheck,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { safeDownloadWorkbook } from "@/lib/excel-utils";
@@ -40,7 +43,10 @@ import { JournalEntriesTable } from "@/components/accounting/JournalEntriesTable
 import { GeneralLedgerView } from "@/components/accounting/GeneralLedgerView";
 import { AmericanJournalView } from "@/components/reports/AmericanJournalView";
 import { useJournalStore } from "@/lib/accounting-store";
+import { useFiscalPeriodsStore } from "@/lib/fiscal-periods-store";
+import { useAuthStore, usePermission } from "@/lib/auth-store";
 import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/accounting")({
@@ -76,13 +82,17 @@ const BRANCH_FILTER_OPTIONS = [
   { id: "hq", label: { ar: "الإدارة العامة — الخزينة المركزية", en: "Executive HQ Safe" } },
 ];
 
-type AccountingTab = "coa" | "journal" | "american" | "ledger" | "trial";
+type AccountingTab = "coa" | "journal" | "american" | "ledger" | "trial" | "periods";
 
 function Accounting() {
   const { t, pick, money, dir, n } = useI18n();
+  const { currentUser } = useAuthStore();
+  const { canPerformAction } = usePermission();
+  const canEditAccounting = canPerformAction("accounting.edit");
   const [activeTab, setActiveTab] = useState<AccountingTab>("coa");
   const [isJournalFormOpen, setIsJournalFormOpen] = useState(false);
-  const { entries, loading, isLive, fetchJournal } = useJournalStore();
+  const { entries, loading, isLive, fetchJournal, addEntries } = useJournalStore();
+  const { periods, setPeriodStatus } = useFiscalPeriodsStore();
 
   // Dynamic Branches from Supabase
   const [branchesList, setBranchesList] = useState<
@@ -336,7 +346,7 @@ function Accounting() {
           "Chart of accounts, general journal, American journal matrix, general ledger, and verified trial balance"
         )}
         actions={
-          activeTab === "journal" ? (
+          activeTab === "journal" && canEditAccounting ? (
             <div className="flex items-center gap-2">
               <Btn onClick={() => setIsJournalFormOpen(true)} className="gap-2 font-bold shadow-sm">
                 <Plus className="size-4" />
@@ -402,6 +412,16 @@ function Accounting() {
             <Scale className="size-4 text-emerald-600 dark:text-emerald-400" />
             <span>{t("trialBalance")}</span>
           </Btn>
+
+          {/* Tab 6: Fiscal Periods & Closing */}
+          <Btn
+            variant={activeTab === "periods" ? "solid" : "outline"}
+            onClick={() => setActiveTab("periods")}
+            className="text-xs font-bold gap-2 shrink-0 whitespace-nowrap cursor-pointer"
+          >
+            <Lock className="size-4 text-rose-600 dark:text-rose-400" />
+            <span>{pick("الفترات المالية والإغلاق", "Fiscal Periods")}</span>
+          </Btn>
         </div>
 
         {/* Live Supabase Sync & Fast Excel Export on Journal tab */}
@@ -455,6 +475,154 @@ function Accounting() {
 
       {/* Tab 4: General Ledger Account Statement (دفتر الأستاذ العام وتفاصيل حركة الحساب) */}
       {activeTab === "ledger" && <GeneralLedgerView branchOptions={branchFilterOptions} />}
+
+      {/* Tab 6: Fiscal Periods & Year-End Closing */}
+      {activeTab === "periods" && (
+        <div className="space-y-6">
+          <Panel
+            title={pick("إدارة الفترات المحاسبية وإغلاق الأشهر", "Fiscal Periods & Period Locking")}
+            aside={
+              canEditAccounting ? (
+                <Btn
+                  size="sm"
+                  onClick={async () => {
+                    const revTotal = entries
+                      .filter((e) => (e.accountCode || "").startsWith("4"))
+                      .reduce((s, e) => s + (Number(e.credit) || 0) - (Number(e.debit) || 0), 0);
+                    const expTotal = entries
+                      .filter((e) => (e.accountCode || "").startsWith("5"))
+                      .reduce((s, e) => s + (Number(e.debit) || 0) - (Number(e.credit) || 0), 0);
+                    const netProfit = Math.round((revTotal - expTotal) * 100) / 100;
+                    if (Math.abs(netProfit) < 0.01) {
+                      toast.info(pick("صافي الربح صفر — لا يوجد رصيد للإقفال", "Net income is zero — nothing to close"));
+                      return;
+                    }
+                    const closeDate = "2026-12-31";
+                    const jvId = `JV-CLOSE-2026-${Date.now().toString().slice(-4)}`;
+                    const memo = {
+                      ar: `قيد إقفال السنة المالية 2026 وترحيل صافي الربح (${money(netProfit)}) إلى الأرباح المحتجزة`,
+                      en: `FY 2026 Year-End Closing Entry to Retained Earnings`,
+                    };
+                    try {
+                      await addEntries([
+                        {
+                          id: jvId,
+                          date: closeDate,
+                          reference: "FY2026-CLOSE",
+                          memo,
+                          accountCode: "3200",
+                          account: { ar: "الأرباح المحتجزة / أرباح العام", en: "Retained Earnings" },
+                          debit: netProfit < 0 ? Math.abs(netProfit) : 0,
+                          credit: netProfit > 0 ? netProfit : 0,
+                          status: "posted",
+                        },
+                        {
+                          id: jvId,
+                          date: closeDate,
+                          reference: "FY2026-CLOSE",
+                          memo,
+                          accountCode: "3999",
+                          account: { ar: "حساب ملخص الدخل (الأرباح والخسائر)", en: "Income Summary" },
+                          debit: netProfit > 0 ? netProfit : 0,
+                          credit: netProfit < 0 ? Math.abs(netProfit) : 0,
+                          status: "posted",
+                        },
+                      ]);
+                      toast.success(pick("تم ترحيل قيد إقفال السنة المالية بنجاح", "Year-End closing entry posted"));
+                    } catch (err: any) {
+                      toast.error(err?.message || pick("تعذر ترحيل قيد الإقفال", "Failed to post closing entry"));
+                    }
+                  }}
+                  className="gap-1.5 text-xs"
+                >
+                  <ShieldCheck className="size-3.5" />
+                  <span>{pick("ترحيل قيد إقفال السنة المالية", "Post Year-End Closing")}</span>
+                </Btn>
+              ) : undefined
+            }
+          >
+            <DataTable
+              head={[
+                pick("الكود", "Code"),
+                pick("الفترة", "Period"),
+                pick("من تاريخ", "Start Date"),
+                pick("إلى تاريخ", "End Date"),
+                pick("الحالة", "Status"),
+                pick("أُغلقت بواسطة", "Closed By"),
+                pick("إجراءات", "Actions"),
+              ]}
+            >
+              {periods.map((fp) => {
+                const actor = pick(currentUser.name.ar, currentUser.name.en) || currentUser.email;
+                return (
+                  <tr key={fp.id}>
+                    <Td className="font-mono text-xs font-bold">{fp.code}</Td>
+                    <Td className="text-xs font-semibold">{pick(fp.nameAr, fp.nameEn)}</Td>
+                    <Td className="font-mono text-xs">{fp.startDate}</Td>
+                    <Td className="font-mono text-xs">{fp.endDate}</Td>
+                    <Td>
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold",
+                          fp.status === "open"
+                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                            : fp.status === "soft_closed"
+                            ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                            : "bg-destructive/10 text-destructive"
+                        )}
+                      >
+                        {fp.status === "open"
+                          ? pick("مفتوحة", "Open")
+                          : fp.status === "soft_closed"
+                          ? pick("إغلاق مؤقت", "Soft Closed")
+                          : pick("مقفلة نهائياً", "Locked")}
+                      </span>
+                    </Td>
+                    <Td className="text-xs text-muted-foreground">{fp.closedBy || "—"}</Td>
+                    <Td>
+                      {canEditAccounting ? (
+                        <div className="flex items-center gap-1.5">
+                          {fp.status !== "locked" && (
+                            <button
+                              type="button"
+                              onClick={() => setPeriodStatus(fp.id, "locked", actor)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-destructive/10 px-2.5 py-1 text-[11px] font-bold text-destructive hover:bg-destructive/20 cursor-pointer"
+                            >
+                              <Lock className="size-3" />
+                              <span>{pick("قفل نهائي", "Lock")}</span>
+                            </button>
+                          )}
+                          {fp.status === "open" && (
+                            <button
+                              type="button"
+                              onClick={() => setPeriodStatus(fp.id, "soft_closed", actor)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-amber-500/10 px-2.5 py-1 text-[11px] font-bold text-amber-700 hover:bg-amber-500/20 cursor-pointer"
+                            >
+                              <span>{pick("إغلاق مؤقت", "Soft Close")}</span>
+                            </button>
+                          )}
+                          {fp.status !== "open" && (
+                            <button
+                              type="button"
+                              onClick={() => setPeriodStatus(fp.id, "open", actor)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-500/20 cursor-pointer"
+                            >
+                              <Unlock className="size-3" />
+                              <span>{pick("إعادة فتح", "Reopen")}</span>
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
+                    </Td>
+                  </tr>
+                );
+              })}
+            </DataTable>
+          </Panel>
+        </div>
+      )}
 
       {/* Tab 5: Trial Balance (ميزان المراجعة بالمجاميع والأرصدة) */}
       {activeTab === "trial" && (

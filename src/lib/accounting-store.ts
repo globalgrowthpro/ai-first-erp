@@ -4,6 +4,7 @@ import {
   type JournalEntry,
 } from "@/lib/demo-data";
 import { supabase } from "@/integrations/supabase/client";
+import { checkFiscalPeriodLock } from "@/lib/fiscal-periods-store";
 
 export type { JournalEntry, AccountItem };
 
@@ -555,6 +556,15 @@ export function useJournalStore() {
 
   const addEntries = useCallback(
     async (newEntries: JournalEntry[]) => {
+      for (const ent of newEntries) {
+        const entryDate = ent.date || new Date().toISOString().slice(0, 10);
+        const lockCheck = checkFiscalPeriodLock(entryDate);
+        if (lockCheck.locked) {
+          throw new Error(
+            `الفترة المحاسبية (${lockCheck.period?.code}) مقفلة ولا يمكن الترحيل بتاريخ ${entryDate}`
+          );
+        }
+      }
       setEntries((prev) => [...newEntries, ...prev]);
 
       try {
