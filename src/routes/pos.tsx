@@ -5285,19 +5285,6 @@ export function PosPage() {
                             {ord.paymentMethodLabel || ord.paymentMethod}
                           </span>
                         </div>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setLastCompletedOrder(ord);
-                            setShowReceiptModal(true);
-                          }}
-                          className="px-3 py-1.5 rounded-xl border border-border/80 hover:border-primary hover:bg-primary/10 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-                          title={lang === "ar" ? "معاينة وطباعة الفاتورة" : "Preview & Print Receipt"}
-                        >
-                          <Printer className="w-3.5 h-3.5 text-primary" />
-                          <span>{lang === "ar" ? "إيصال" : "Receipt"}</span>
-                        </button>
                       </div>
                     </div>
                   );
