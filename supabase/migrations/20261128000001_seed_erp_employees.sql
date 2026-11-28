@@ -143,7 +143,7 @@ ON CONFLICT (id) DO UPDATE SET
 
 -- 3. Populate public.user_roles
 INSERT INTO public.user_roles (user_id, role)
-SELECT u.id, t.app_role::public.app_role
+SELECT u.id, t.app_role
 FROM auth.users u
 JOIN (VALUES
   ('emp1@erp.org', 'sales'),
@@ -159,7 +159,7 @@ JOIN (VALUES
 ON lower(u.email) = t.email
 WHERE NOT EXISTS (
   SELECT 1 FROM public.user_roles ur
-  WHERE ur.user_id = u.id AND ur.role = t.app_role::public.app_role
+  WHERE ur.user_id = u.id AND ur.role::text = t.app_role
 );
 
 -- 4. Populate public.user_pages from each employee's module list
