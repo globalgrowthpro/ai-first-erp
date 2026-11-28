@@ -938,7 +938,6 @@
               <th class="p-2.5 text-start">طريقة الدفع</th>
               <th class="p-2.5 text-start">المبلغ</th>
               <th class="p-2.5 text-start">حالة المزامنة</th>
-              <th class="p-2.5 text-center">إجراء</th>
             </tr>
           </thead>
           <tbody id="my-orders-table-body" class="divide-y divide-slate-100 text-xs">
@@ -7610,12 +7609,6 @@
             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${order.isSynced ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
               ${order.isSynced ? 'متزامنة سحابياً 🟢' : 'معلقة محلياً 🟠'}
             </span>
-          </td>
-          <td class="p-2.5 text-center whitespace-nowrap">
-            <button onclick="reprintOrderReceipt('${order.id}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px] transition cursor-pointer flex items-center gap-1 mx-auto whitespace-nowrap">
-              <span>🖨️</span>
-              <span>بون</span>
-            </button>
           </td>
         </tr>
       `).join('');
