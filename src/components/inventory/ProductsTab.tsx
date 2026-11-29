@@ -1450,9 +1450,21 @@ export function ProductsTab({
                     </div>
                   </Td>
 
-                  {/* Warehouse */}
+                  {/* Warehouse / Branch Scope */}
                   <Td className="text-xs text-muted-foreground">
-                    {wh ? pick(wh.name.ar, wh.name.en) : "—"}
+                    {!p.branchId || p.branchId === "ALL" ? (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap">
+                        🌐 {pick("كل الفروع (تعميم على الجميع)", "All Branches")}
+                      </span>
+                    ) : (
+                      (() => {
+                        const matchedBranch = branches.find((b) => b.id === p.branchId);
+                        if (matchedBranch) return pick(matchedBranch.name.ar, matchedBranch.name.en);
+                        const matchedWh = warehouses.find((w) => w.id === p.branchId);
+                        if (matchedWh) return pick(matchedWh.name.ar, matchedWh.name.en);
+                        return wh ? pick(wh.name.ar, wh.name.en) : "—";
+                      })()
+                    )}
                   </Td>
 
                   {/* Qty & Unit */}
