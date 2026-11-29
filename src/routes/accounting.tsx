@@ -70,20 +70,6 @@ export const Route = createFileRoute("/accounting")({
   component: Accounting,
 });
 
-const BRANCH_FILTER_OPTIONS = [
-  { id: "all", label: { ar: "جميع الفروع والمراكز", en: "All Branches & Hubs" } },
-  { id: "korba", label: { ar: "فرع الكوربة — مصر الجديدة", en: "Korba — Heliopolis" } },
-  { id: "maadi", label: { ar: "فرع المعادي — شارع النصر", en: "Maadi — Al-Nasr St." } },
-  { id: "tagamoa", label: { ar: "فرع التجمع الخامس — التسعين", en: "New Cairo — 90th St." } },
-  { id: "sahel", label: { ar: "فرع الساحل الشمالي — مارينا", en: "North Coast — Marina" } },
-  { id: "alex", label: { ar: "فرع الإسكندرية — سموحة", en: "Alexandria — Smouha" } },
-  {
-    id: "kitchen",
-    label: { ar: "المطبخ المركزي — تشغيل وتوصيل", en: "Central Kitchen Delivery Hub" },
-  },
-  { id: "hq", label: { ar: "الإدارة العامة — الخزينة المركزية", en: "Executive HQ Safe" } },
-];
-
 type AccountingTab = "coa" | "journal" | "american" | "ledger" | "trial" | "periods" | "vat_return";
 
 function Accounting() {
@@ -120,10 +106,7 @@ function Accounting() {
 
   const branchFilterOptions = useMemo(() => {
     const allOpt = { id: "all", label: { ar: "جميع الفروع والمراكز", en: "All Branches & Hubs" } };
-    if (branchesList.length > 0) {
-      return [allOpt, ...branchesList];
-    }
-    return BRANCH_FILTER_OPTIONS;
+    return [allOpt, ...branchesList];
   }, [branchesList]);
 
   // Grouped Entries Count for Badge

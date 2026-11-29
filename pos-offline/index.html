@@ -922,7 +922,7 @@
         </div>
         <div class="bg-white p-2.5 rounded-2xl border border-slate-200 shadow-2xs">
           <span class="text-[10px] text-slate-500 block">فيزا / بطاقات:</span>
-          <strong id="kpi-orders-card" class="text-sm font-mono font-black text-[#D10056]">1,090.00 ج.م</strong>
+          <strong id="kpi-orders-card" class="text-sm font-mono font-black text-[#D10056]">0.00 ج.م</strong>
         </div>
       </div>
 
@@ -938,7 +938,7 @@
           />
           <svg class="w-3.5 h-3.5 text-slate-400 absolute top-2.5 start-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
         </div>
-        <span class="text-[11px] text-slate-500 font-mono px-2" id="orders-filter-count">14 فاتورة</span>
+        <span class="text-[11px] text-slate-500 font-mono px-2" id="orders-filter-count">0 فاتورة</span>
       </div>
 
       <!-- Orders Table -->
@@ -1038,9 +1038,9 @@
         <div id="sync-summary-box" class="bg-slate-100 border border-slate-200 rounded-xl p-3 flex items-center justify-between">
           <div>
             <span class="font-bold text-slate-800">إجمالي الفواتير في قائمة الانتظار:</span>
-            <span id="sync-modal-order-count" class="font-mono font-bold text-slate-700 ms-1">14 فاتورة</span>
+            <span id="sync-modal-order-count" class="font-mono font-bold text-slate-700 ms-1">0 فاتورة</span>
           </div>
-          <span id="sync-modal-order-amount" class="font-mono font-bold text-emerald-700">4,890.00 ج.م</span>
+          <span id="sync-modal-order-amount" class="font-mono font-bold text-emerald-700">0.00 ج.م</span>
         </div>
 
         <table class="w-full text-start border border-slate-200 rounded-xl overflow-hidden">
@@ -5180,7 +5180,6 @@
       if (typeof activeCashier !== "undefined" && activeCashier && activeCashier.email && activeCashier.password) {
         candidates.push({ email: activeCashier.email, password: activeCashier.password });
       }
-      candidates.push({ email: "cashier.korba@wazeer-elhelw.com", password: "Korba@2026" });
 
       for (const creds of candidates) {
         try {
@@ -5965,8 +5964,8 @@
     let paymentMethod = "cash";
     let applyVat = false;
     let discountPercent = 0;
-    let tenderAmount = 310;
-    let pendingOrdersCount = 14;
+    let tenderAmount = 0;
+    let pendingOrdersCount = 0;
 
     let ALL_BRANCHES = (Array.isArray(LIVE_BRANCHES) && LIVE_BRANCHES.length > 0)
       ? LIVE_BRANCHES.map(b => b.name_ar || b.name_en).filter(Boolean)
