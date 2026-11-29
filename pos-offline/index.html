@@ -417,9 +417,9 @@
         <svg id="theme-icon-sun" class="w-4 h-4 hidden text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
       </button>
 
-      <!-- Fullscreen Kiosk Toggle -->
-      <button type="button" onclick="toggleFullscreen()" class="size-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 transition-all shadow-2xs flex items-center justify-center cursor-pointer" title="وضع ملء الشاشة (F11)">
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
+      <!-- Refresh Items, Prices & Stock from Database -->
+      <button type="button" id="catalog-refresh-btn" onclick="refreshCatalogFromDatabase()" class="size-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 hover:text-emerald-600 transition-all shadow-2xs flex items-center justify-center cursor-pointer" title="تحديث الأصناف والأسعار والمخزون من قاعدة البيانات">
+        <svg id="catalog-refresh-icon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path><path d="M16 16h5v5"></path></svg>
       </button>
 
       <!-- Lock / Logout -->
@@ -7923,6 +7923,39 @@
         alert(`✅ تمت مزامنة ${syncedCount} فاتورة بنجاح مع قاعدة بيانات وزير الحلو!`);
       } else {
         alert(`⚠️ تمت مزامنة ${syncedCount} فاتورة، وتبقت ${remaining} فاتورة قيد الانتظار. يرجى التحقق من الاتصال.`);
+      }
+    }
+
+    async function refreshCatalogFromDatabase() {
+      const isAr = currentLanguage === "ar";
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        if (typeof showToast === "function") {
+          showToast(isAr ? "لا يوجد اتصال بالإنترنت لتحديث الأصناف" : "Offline — cannot fetch item updates", "warning");
+        }
+        return;
+      }
+      const icon = document.getElementById("catalog-refresh-icon");
+      const btn = document.getElementById("catalog-refresh-btn");
+      if (icon) icon.classList.add("animate-spin");
+      if (btn) btn.disabled = true;
+      try {
+        const ok = typeof syncLiveCatalogFromCloud === "function" ? await syncLiveCatalogFromCloud() : false;
+        if (typeof syncCustomersFromCloud === "function") {
+          await syncCustomersFromCloud().catch(() => {});
+        }
+        if (typeof showToast === "function") {
+          if (ok) {
+            showToast(
+              isAr ? `تم تحديث الأصناف والمخزون (${PRODUCTS.length} صنف)` : `Catalog & stock updated (${PRODUCTS.length} items)`,
+              "success"
+            );
+          } else {
+            showToast(isAr ? "تعذر جلب التحديثات من السيرفر" : "Could not fetch updates from database", "warning");
+          }
+        }
+      } finally {
+        if (icon) icon.classList.remove("animate-spin");
+        if (btn) btn.disabled = false;
       }
     }
 
