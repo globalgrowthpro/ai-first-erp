@@ -1755,38 +1755,9 @@ export function PosPage() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [cart, finalTotal, paymentMethod, tenderAmount, splitCashAmount, splitCardAmount]);
 
-  // Add Item to Cart (Enforces Inventory Stock Availability)
+  // Add Item to Cart (Allows orders even with zero stock)
   const handleAddToCart = (product: PosProduct, customQty = 1) => {
-    if (product.stock <= 0) {
-      toast.error(
-        lang === "ar"
-          ? `عفواً، صنف "${pick(product.name.ar, product.name.en)}" غير متوفر حالياً في المخزن!`
-          : `Sorry, "${pick(product.name.ar, product.name.en)}" is out of stock in inventory!`
-      );
-      return;
-    }
-
-    const currentInCart = cart.find((item) => item.product.sku === product.sku)?.quantity || 0;
-    if (currentInCart >= product.stock) {
-      toast.error(
-        lang === "ar"
-          ? `عفواً، لا يمكن إضافة المزيد! تم الوصول للحد الأقصى المتاح بالمخزن (${product.stock} قطعة)`
-          : `Cannot add more! Reached maximum available inventory stock (${product.stock} pcs)`
-      );
-      return;
-    }
-
-    const maxCanAdd = Math.max(0, product.stock - currentInCart);
-    const actualAdd = Math.min(customQty, maxCanAdd);
-    if (actualAdd <= 0) return;
-
-    if (actualAdd < customQty) {
-      toast.warning(
-        lang === "ar"
-          ? `تمت إضافة (${actualAdd}) فقط لمطابقة أقصى رصيد متاح في المخزن (${product.stock} قطعة)`
-          : `Added (${actualAdd}) only to match available inventory stock (${product.stock} pcs)`
-      );
-    }
+    const actualAdd = Math.max(1, customQty);
 
     const vipCheck = getEffectiveProductPrice(
       { sellingPrice: product.price, price: product.price, sku: product.sku, ...(product.id ? { id: product.id } : {}) },
@@ -1817,7 +1788,7 @@ export function PosPage() {
       if (existing) {
         return prev.map((item) =>
           item.product.sku === product.sku
-            ? { ...item, quantity: Math.min(product.stock, item.quantity + actualAdd), unitPrice: finalUnitPrice }
+            ? { ...item, quantity: item.quantity + actualAdd, unitPrice: finalUnitPrice }
             : item
         );
       }
@@ -1857,23 +1828,14 @@ export function PosPage() {
     }
   };
 
-  // Update Item Quantity with strict inventory stock ceiling
+  // Update Item Quantity (no stock ceiling)
   const handleUpdateQty = (itemId: string, delta: number) => {
     registerUserActivity();
     setCart((prev) =>
       prev
         .map((item) => {
           if (item.id === itemId) {
-            const maxAllowed = Math.max(1, item.product.stock);
-            if (delta > 0 && item.quantity >= maxAllowed) {
-              toast.error(
-                lang === "ar"
-                  ? `عفواً، لا يمكن زيادة الكمية عن رصيد المخزن المتاح (${maxAllowed} قطعة)`
-                  : `Cannot exceed available inventory stock (${maxAllowed} pcs)`
-              );
-              return item;
-            }
-            const nextQty = Math.min(maxAllowed, item.quantity + delta);
+            const nextQty = item.quantity + delta;
             return nextQty > 0 ? { ...item, quantity: nextQty } : null;
           }
           return item;
@@ -1882,22 +1844,14 @@ export function PosPage() {
     );
   };
 
-  // Direct manual set quantity (typing directly in the quantity input, strictly capped to stock)
+  // Direct manual set quantity (no stock ceiling)
   const handleSetDirectQty = (itemId: string, newQty: number) => {
     registerUserActivity();
     if (isNaN(newQty) || newQty <= 0) return;
     setCart((prev) =>
       prev.map((item) => {
         if (item.id === itemId) {
-          const maxAllowed = Math.max(1, item.product.stock);
-          if (newQty > maxAllowed) {
-            toast.error(
-              lang === "ar"
-                ? `عفواً، الكمية المطلوبة (${newQty}) تتجاوز رصيد المخزن! تم ضبطها على أقصى رصيد متاح (${maxAllowed} قطعة)`
-                : `Requested quantity (${newQty}) exceeds stock! Capped to maximum available (${maxAllowed} pcs)`
-            );
-          }
-          const finalQty = Math.min(maxAllowed, Math.max(1, newQty));
+          const finalQty = Math.max(1, newQty);
           return { ...item, quantity: finalQty };
         }
         return item;
@@ -2066,18 +2020,6 @@ export function PosPage() {
   // Complete Payment & Generate Invoice
   const handleCompletePayment = async () => {
     if (cart.length === 0) return;
-
-    // Safety check: ensure no item quantity exceeds available stock
-    for (const item of cart) {
-      if (item.quantity > item.product.stock) {
-        toast.error(
-          lang === "ar"
-            ? `عفواً، كمية الصنف "${pick(item.product.name.ar, item.product.name.en)}" (${item.quantity}) تتجاوز رصيد المخزن المتاح (${item.product.stock})!`
-            : `Quantity for "${pick(item.product.name.ar, item.product.name.en)}" (${item.quantity}) exceeds stock (${item.product.stock})!`
-        );
-        return;
-      }
-    }
 
     const orderId = `INV-POS-${Date.now().toString().slice(-6)}`;
     const changeAmount = Math.max(0, tenderAmount - finalTotal);
@@ -2754,11 +2696,7 @@ export function PosPage() {
                   <div
                     key={prod.sku}
                     onClick={() => handleAddToCart(prod, 1)}
-                    className={`group relative bg-card rounded-2xl border p-2.5 flex flex-col justify-between transition-all duration-200 select-none overflow-hidden ${
-                      prod.stock <= 0
-                        ? "border-rose-500/30 opacity-70 cursor-not-allowed bg-rose-500/5"
-                        : "border-border/80 hover:border-primary/60 hover:bg-accent/5 hover:shadow-xl active:scale-98 cursor-pointer"
-                    }`}
+                    className="group relative bg-card rounded-2xl border p-2.5 flex flex-col justify-between transition-all duration-200 select-none overflow-hidden border-border/80 hover:border-primary/60 hover:bg-accent/5 hover:shadow-xl active:scale-98 cursor-pointer"
                   >
                     {/* Product Photo with Badge Overlays */}
                     <div className="relative w-full aspect-4/3 rounded-xl overflow-hidden bg-muted/50 mb-2 border border-border/40">
