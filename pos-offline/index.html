@@ -5627,13 +5627,13 @@
         let headers = makeHdrs(tok);
 
         let [prodRes, catRes, stockRes, whRes, discRes, bomRes, bomLinesRes] = await Promise.all([
-          fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,reorder_level,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat&is_active=eq.true&order=name_ar", { headers }).catch(() => null),
-          fetch(SUPABASE_CONFIG.url + "/rest/v1/categories?select=id,code,name_ar,name_en&order=name_ar", { headers }).catch(() => null),
-          fetch(SUPABASE_CONFIG.url + "/rest/v1/stock_levels?select=product_id,warehouse_id,quantity", { headers }).catch(() => null),
-          fetch(SUPABASE_CONFIG.url + "/rest/v1/warehouses?select=id,code,name_ar,name_en", { headers }).catch(() => null),
-          fetch(SUPABASE_CONFIG.url + "/rest/v1/discounts?select=*&is_active=eq.true", { headers }).catch(() => null),
-          fetch(SUPABASE_CONFIG.url + "/rest/v1/boms?select=id,product_id,is_active&is_active=eq.true", { headers }).catch(() => null),
-          fetch(SUPABASE_CONFIG.url + "/rest/v1/bom_lines?select=bom_id,component_product_id,quantity", { headers }).catch(() => null)
+          fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,reorder_level,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat&is_active=eq.true&order=name_ar&limit=5000", { headers, cache: "no-store" }).catch(() => null),
+          fetch(SUPABASE_CONFIG.url + "/rest/v1/categories?select=id,code,name_ar,name_en&order=name_ar&limit=1000", { headers, cache: "no-store" }).catch(() => null),
+          fetch(SUPABASE_CONFIG.url + "/rest/v1/stock_levels?select=product_id,warehouse_id,quantity&limit=10000", { headers, cache: "no-store" }).catch(() => null),
+          fetch(SUPABASE_CONFIG.url + "/rest/v1/warehouses?select=id,code,name_ar,name_en&limit=1000", { headers, cache: "no-store" }).catch(() => null),
+          fetch(SUPABASE_CONFIG.url + "/rest/v1/discounts?select=*&is_active=eq.true&limit=1000", { headers, cache: "no-store" }).catch(() => null),
+          fetch(SUPABASE_CONFIG.url + "/rest/v1/boms?select=id,product_id,is_active&is_active=eq.true&limit=5000", { headers, cache: "no-store" }).catch(() => null),
+          fetch(SUPABASE_CONFIG.url + "/rest/v1/bom_lines?select=bom_id,component_product_id,quantity&limit=10000", { headers, cache: "no-store" }).catch(() => null)
         ]);
 
         if (prodRes && prodRes.status === 401) {
@@ -5641,13 +5641,13 @@
           if (refreshed) {
             headers = makeHdrs(refreshed);
             [prodRes, catRes, stockRes, whRes, discRes, bomRes, bomLinesRes] = await Promise.all([
-              fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,reorder_level,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat&is_active=eq.true&order=name_ar", { headers }).catch(() => null),
-              fetch(SUPABASE_CONFIG.url + "/rest/v1/categories?select=id,code,name_ar,name_en&order=name_ar", { headers }).catch(() => null),
-              fetch(SUPABASE_CONFIG.url + "/rest/v1/stock_levels?select=product_id,warehouse_id,quantity", { headers }).catch(() => null),
-              fetch(SUPABASE_CONFIG.url + "/rest/v1/warehouses?select=id,code,name_ar,name_en", { headers }).catch(() => null),
-              fetch(SUPABASE_CONFIG.url + "/rest/v1/discounts?select=*&is_active=eq.true", { headers }).catch(() => null),
-              fetch(SUPABASE_CONFIG.url + "/rest/v1/boms?select=id,product_id,is_active&is_active=eq.true", { headers }).catch(() => null),
-              fetch(SUPABASE_CONFIG.url + "/rest/v1/bom_lines?select=bom_id,component_product_id,quantity", { headers }).catch(() => null)
+              fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,reorder_level,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat&is_active=eq.true&order=name_ar&limit=5000", { headers, cache: "no-store" }).catch(() => null),
+              fetch(SUPABASE_CONFIG.url + "/rest/v1/categories?select=id,code,name_ar,name_en&order=name_ar&limit=1000", { headers, cache: "no-store" }).catch(() => null),
+              fetch(SUPABASE_CONFIG.url + "/rest/v1/stock_levels?select=product_id,warehouse_id,quantity&limit=10000", { headers, cache: "no-store" }).catch(() => null),
+              fetch(SUPABASE_CONFIG.url + "/rest/v1/warehouses?select=id,code,name_ar,name_en&limit=1000", { headers, cache: "no-store" }).catch(() => null),
+              fetch(SUPABASE_CONFIG.url + "/rest/v1/discounts?select=*&is_active=eq.true&limit=1000", { headers, cache: "no-store" }).catch(() => null),
+              fetch(SUPABASE_CONFIG.url + "/rest/v1/boms?select=id,product_id,is_active&is_active=eq.true&limit=5000", { headers, cache: "no-store" }).catch(() => null),
+              fetch(SUPABASE_CONFIG.url + "/rest/v1/bom_lines?select=bom_id,component_product_id,quantity&limit=10000", { headers, cache: "no-store" }).catch(() => null)
             ]);
           }
         }
@@ -5718,7 +5718,7 @@
               .map(p => {
                 const catObj = catDict[p.category_id];
                 let realStock = branchWhIds.size > 0
-                  ? (branchStockByProd[p.id] !== undefined ? branchStockByProd[p.id] : (stockByProd[p.id] || 0))
+                  ? ((branchStockByProd[p.id] || 0) > 0 ? branchStockByProd[p.id] : (stockByProd[p.id] || 0))
                   : (stockByProd[p.id] !== undefined ? stockByProd[p.id] : 0);
 
                 const bomId = bomByProdId[p.id];
@@ -5780,6 +5780,20 @@
 
       loadFromCache();
       return false;
+    }
+
+    // Periodically refresh live stock & catalog every 30s while online, and on tab focus
+    setInterval(() => {
+      if (typeof navigator !== "undefined" && navigator.onLine && isOnline) {
+        syncLiveCatalogFromCloud();
+      }
+    }, 30000);
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && navigator.onLine && isOnline) {
+          syncLiveCatalogFromCloud();
+        }
+      });
     }
 
     // Dynamic Category Tabs Generator (100% reactive to whatever products are loaded)
