@@ -1339,18 +1339,27 @@ export function useInventoryStore() {
     if (updates.isRawMaterial !== undefined) dbUpdate.is_raw_material = updates.isRawMaterial;
     if (updates.image !== undefined) dbUpdate.image_url = updates.image || null;
     if (updates.group !== undefined) dbUpdate.product_group = updates.group || null;
-    if (updates.branchId !== undefined) dbUpdate.branch_id = updates.branchId || null;
+    if (updates.branchId !== undefined) {
+      dbUpdate.branch_id = isValidUuid(updates.branchId) ? updates.branchId : null;
+    }
     if (updates.showOnPos !== undefined) dbUpdate.show_on_pos = updates.showOnPos;
 
     // Optimistically update in-memory state so user edits take effect immediately
-    dbProducts = dbProducts.map((p) => (p.id === id ? { ...p, ...updates } : p));
+    const normalizedUpdates = {
+      ...updates,
+      ...(updates.branchId !== undefined
+        ? { branchId: isValidUuid(updates.branchId) ? updates.branchId : undefined }
+        : {}),
+    };
+    dbProducts = dbProducts.map((p) => (p.id === id ? { ...p, ...normalizedUpdates } : p));
     notify();
 
     if (Object.keys(dbUpdate).length > 0) {
       try {
         const { error: updErr } = await supabase.from("products").update(dbUpdate).eq("id", id);
         if (updErr) {
-          console.warn("Supabase update product error:", updErr);
+          console.error("Supabase update product error:", updErr);
+          throw updErr;
         }
       } catch (err) {
         console.warn("Supabase update product warning:", err);

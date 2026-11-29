@@ -467,8 +467,8 @@ export function ProductsTab({
     setCategoryId(categories[0]?.id || "");
     const firstWhId = warehouses[0]?.id || "";
     setWarehouseId(firstWhId);
-    setSelectedWarehouseIds(firstWhId ? [firstWhId] : []);
-    setIsAllBranches(false);
+    setSelectedWarehouseIds([]);
+    setIsAllBranches(true);
     setWarehouseDropdownOpen(false);
     setUnitId(units[0]?.id || "");
     setCostPrice(30);
@@ -499,7 +499,7 @@ export function ProductsTab({
     setNameEn(p.name.en);
     setCategoryId(p.categoryId);
     setWarehouseId(p.warehouseId);
-    if (p.branchId === "ALL") {
+    if (!p.branchId || p.branchId === "ALL") {
       setIsAllBranches(true);
       setSelectedWarehouseIds([]);
     } else if (p.branchId && p.branchId.includes(",")) {
