@@ -5627,7 +5627,7 @@
         let headers = makeHdrs(tok);
 
         let [prodRes, catRes, stockRes, whRes, discRes, bomRes, bomLinesRes] = await Promise.all([
-          fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,reorder_level,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat&is_active=eq.true&order=name_ar&limit=5000", { headers, cache: "no-store" }).catch(() => null),
+          fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,reorder_level,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat&order=name_ar&limit=5000", { headers, cache: "no-store" }).catch(() => null),
           fetch(SUPABASE_CONFIG.url + "/rest/v1/categories?select=id,code,name_ar,name_en&order=name_ar&limit=1000", { headers, cache: "no-store" }).catch(() => null),
           fetch(SUPABASE_CONFIG.url + "/rest/v1/stock_levels?select=product_id,warehouse_id,quantity&limit=10000", { headers, cache: "no-store" }).catch(() => null),
           fetch(SUPABASE_CONFIG.url + "/rest/v1/warehouses?select=id,code,name_ar,name_en&limit=1000", { headers, cache: "no-store" }).catch(() => null),
@@ -5641,7 +5641,7 @@
           if (refreshed) {
             headers = makeHdrs(refreshed);
             [prodRes, catRes, stockRes, whRes, discRes, bomRes, bomLinesRes] = await Promise.all([
-              fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,reorder_level,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat&is_active=eq.true&order=name_ar&limit=5000", { headers, cache: "no-store" }).catch(() => null),
+              fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,reorder_level,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat&order=name_ar&limit=5000", { headers, cache: "no-store" }).catch(() => null),
               fetch(SUPABASE_CONFIG.url + "/rest/v1/categories?select=id,code,name_ar,name_en&order=name_ar&limit=1000", { headers, cache: "no-store" }).catch(() => null),
               fetch(SUPABASE_CONFIG.url + "/rest/v1/stock_levels?select=product_id,warehouse_id,quantity&limit=10000", { headers, cache: "no-store" }).catch(() => null),
               fetch(SUPABASE_CONFIG.url + "/rest/v1/warehouses?select=id,code,name_ar,name_en&limit=1000", { headers, cache: "no-store" }).catch(() => null),
@@ -5684,6 +5684,8 @@
             (cloudCategories || []).forEach(c => { catDict[c.id] = c; });
 
             const branchId = typeof resolveBranchId === "function" ? resolveBranchId() : "korba";
+            const matchedBranchObj = typeof matchBranchFromList === "function" ? matchBranchFromList(currentBranchName || branchId) : null;
+            const branchUuid = matchedBranchObj && matchedBranchObj.id ? matchedBranchObj.id : null;
             const branchWhIds = new Set(
               (cloudWarehouses || [])
                 .filter(w => {
@@ -5714,7 +5716,7 @@
             });
 
             const mapped = cloudProducts
-              .filter(p => !p.is_raw_material && p.show_on_pos !== false && (!p.branch_id || p.branch_id === branchId))
+              .filter(p => p.is_active !== false && !p.is_raw_material && p.show_on_pos !== false && (!p.branch_id || p.branch_id === branchId || (branchUuid && p.branch_id === branchUuid)))
               .map(p => {
                 const catObj = catDict[p.category_id];
                 let realStock = branchWhIds.size > 0
