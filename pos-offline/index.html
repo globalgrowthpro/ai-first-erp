@@ -7047,9 +7047,7 @@
       const promo = calculateProductDiscount(prod);
       const existing = cart.find(i => i.sku === sku);
       if (existing) {
-        if (existing.quantity < prod.stock) {
-          existing.quantity++;
-        }
+        existing.quantity++;
       } else {
         cart.push({
           id: prod.id || null,
@@ -7077,8 +7075,6 @@
       item.quantity += delta;
       if (item.quantity <= 0) {
         cart = cart.filter(c => c.sku !== sku);
-      } else if (item.quantity > item.stock) {
-        item.quantity = item.stock;
       }
 
       renderProducts();
