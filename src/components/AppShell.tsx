@@ -669,17 +669,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
           </div>
 
-          {/* Quick Helpdesk Link */}
-          {(currentUser.allowedPages.includes("/helpdesk") || currentUser.allowedPages.includes("/settings")) && (
-            <Link
-              to="/helpdesk"
-              title={pick("مركز الدعم الفني والتذاكر", "Helpdesk & Support Tickets")}
-              className="inline-flex size-9 items-center justify-center rounded-xl border border-border/70 bg-secondary/40 text-muted-foreground hover:text-primary hover:bg-secondary hover:border-primary/30 shadow-2xs hover:shadow-xs transition-all duration-150 active:scale-95 shrink-0"
-            >
-              <LifeBuoy className="size-4" />
-            </Link>
-          )}
-
           {/* Language Switcher */}
           <button
             onClick={toggle}
