@@ -149,6 +149,7 @@ export function UsersManagement() {
   const [activeTab, setActiveTab] = useState<"users" | "departments" | "positions" | "roles">("users");
   const [searchQuery, setSearchQuery] = useState("");
   const [deptFilter, setDeptFilter] = useState("all");
+  const [roleFilter, setRoleFilter] = useState("all");
 
   // Role search & type filter
   const [roleSearchQuery, setRoleSearchQuery] = useState("");
@@ -236,9 +237,10 @@ export function UsersManagement() {
         u.name.en.toLowerCase().includes(searchQuery.toLowerCase()) ||
         u.email.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesDept = deptFilter === "all" || u.departmentId === deptFilter;
-      return matchesSearch && matchesDept;
+      const matchesRole = roleFilter === "all" || (u.roles || []).includes(roleFilter);
+      return matchesSearch && matchesDept && matchesRole;
     });
-  }, [usersList, searchQuery, deptFilter]);
+  }, [usersList, searchQuery, deptFilter, roleFilter]);
 
   const { employees, updateEmployee } = useHrStore();
   const [selectedLinkedEmployeeId, setSelectedLinkedEmployeeId] = useState<string>("");
@@ -799,6 +801,24 @@ export function UsersManagement() {
                 {deptList.map((d) => (
                   <option key={d.id} value={d.id}>
                     {pick(d.name.ar, d.name.en)}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-muted-foreground">
+                {t("roles")}:
+              </span>
+              <select
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value)}
+                className="px-3 py-1.5 text-xs bg-secondary/50 rounded-lg border border-border/60 font-bold focus:outline-none"
+              >
+                <option value="all">{lang === "ar" ? "كل الأدوار" : "All Roles"}</option>
+                {rolesList.map((r) => (
+                  <option key={r.key} value={r.key}>
+                    {pick(r.name.ar, r.name.en)}
                   </option>
                 ))}
               </select>
