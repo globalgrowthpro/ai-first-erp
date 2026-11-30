@@ -23,6 +23,7 @@ import {
   Boxes,
   Store,
   ChevronDown,
+  MapPin,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { safeDownloadWorkbook } from "@/lib/excel-utils";
@@ -46,6 +47,7 @@ import {
   type DiscountStatus,
 } from "@/lib/discounts-store";
 import { useInventoryStore } from "@/lib/inventory-store";
+import { useOrgStore } from "@/lib/org-store";
 import {
   Dialog,
   DialogContent,
@@ -86,6 +88,7 @@ function DiscountsPage() {
     resetToSeedDiscounts,
   } = useDiscountsStore();
   const { categories, products } = useInventoryStore();
+  const { branches } = useOrgStore();
 
   // Filter States
   const [searchQuery, setSearchQuery] = useState("");
@@ -109,6 +112,8 @@ function DiscountsPage() {
   const [formScope, setFormScope] = useState<DiscountScope>("all_products");
   const [formCategoryIds, setFormCategoryIds] = useState<string[]>([]);
   const [formProductIds, setFormProductIds] = useState<string[]>([]);
+  const [formBranchScope, setFormBranchScope] = useState<"all" | "selected">("all");
+  const [formBranchIds, setFormBranchIds] = useState<string[]>([]);
   const [formStartDate, setFormStartDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [formEndDate, setFormEndDate] = useState(() => {
     const nextMonth = new Date();
@@ -134,6 +139,8 @@ function DiscountsPage() {
     setFormScope("all_products");
     setFormCategoryIds([]);
     setFormProductIds([]);
+    setFormBranchScope("all");
+    setFormBranchIds([]);
     setFormStartDate(new Date().toISOString().slice(0, 10));
     const nextM = new Date();
     nextM.setMonth(nextM.getMonth() + 1);
@@ -158,6 +165,12 @@ function DiscountsPage() {
     setFormScope(rule.scope);
     setFormCategoryIds(rule.categoryIds || []);
     setFormProductIds(rule.productIds || []);
+    const hasSpecificBranches =
+      Array.isArray(rule.branchIds) &&
+      rule.branchIds.length > 0 &&
+      !rule.branchIds.includes("all");
+    setFormBranchScope(hasSpecificBranches ? "selected" : "all");
+    setFormBranchIds(hasSpecificBranches ? (rule.branchIds || []) : []);
     setFormStartDate(rule.startDate);
     setFormEndDate(rule.endDate);
     setFormMinOrder(rule.minOrderAmount || 0);
@@ -185,6 +198,10 @@ function DiscountsPage() {
       toast.error(pick("يرجى اختيار صنف واحد على الأقل", "Please select at least one product"));
       return;
     }
+    if (formBranchScope === "selected" && formBranchIds.length === 0) {
+      toast.error(pick("يرجى اختيار فرع واحد على الأقل", "Please select at least one branch"));
+      return;
+    }
     if (formEndDate < formStartDate) {
       toast.error(pick("تاريخ نهاية العرض يجب أن يكون بعد تاريخ البداية", "End date must be after start date"));
       return;
@@ -201,6 +218,8 @@ function DiscountsPage() {
       const found = products.find((p) => p.id === prodId || p.sku === prodId);
       return found ? { ar: found.name.ar, en: found.name.en } : { ar: prodId, en: prodId };
     });
+
+    const resolvedBranchIds = formBranchScope === "all" ? ["all"] : formBranchIds;
 
     if (editingDiscount) {
       updateDiscount(editingDiscount.id, {
@@ -221,6 +240,7 @@ function DiscountsPage() {
         categoryNames: formScope === "categories" ? matchedCategoryNames : undefined,
         productIds: formScope === "products" ? formProductIds : undefined,
         productNames: formScope === "products" ? matchedProductNames : undefined,
+        branchIds: resolvedBranchIds,
         startDate: formStartDate,
         endDate: formEndDate,
         minOrderAmount: formMinOrder > 0 ? Number(formMinOrder) : undefined,
@@ -247,7 +267,7 @@ function DiscountsPage() {
         categoryNames: formScope === "categories" ? matchedCategoryNames : undefined,
         productIds: formScope === "products" ? formProductIds : undefined,
         productNames: formScope === "products" ? matchedProductNames : undefined,
-        branchIds: ["all"],
+        branchIds: resolvedBranchIds,
         startDate: formStartDate,
         endDate: formEndDate,
         minOrderAmount: formMinOrder > 0 ? Number(formMinOrder) : undefined,
@@ -1103,6 +1123,96 @@ function DiscountsPage() {
                           <div className="min-w-0 flex-1 truncate">
                             <span className="font-mono text-[10px] text-muted-foreground me-1">[{p.sku}]</span>
                             <span>{pick(p.name.ar, p.name.en)}</span>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Branch Scope Selection: All Branches or Selected Branches */}
+            <div className="p-3 rounded-xl border border-border bg-secondary/30 space-y-3">
+              <label className="block text-xs font-bold text-foreground">
+                {pick("الفروع المطبّق عليها الخصم *", "Applicable Branches *")}
+              </label>
+
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { id: "all", label: { ar: "كل الفروع", en: "All Branches" }, icon: Store },
+                  { id: "selected", label: { ar: "فروع محددة", en: "Selected Branches" }, icon: MapPin },
+                ].map((opt) => {
+                  const isSelected = formBranchScope === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setFormBranchScope(opt.id as "all" | "selected")}
+                      className={cn(
+                        "p-2.5 rounded-lg border text-center transition-all cursor-pointer flex flex-col items-center gap-1.5",
+                        isSelected
+                          ? "border-primary bg-primary/10 text-primary font-bold shadow-xs"
+                          : "border-border bg-background text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      <opt.icon className="size-4" />
+                      <span className="text-[11px]">{pick(opt.label.ar, opt.label.en)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {formBranchScope === "selected" && (
+                <div className="mt-3 space-y-1.5 animate-in fade-in duration-150">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-bold text-foreground">
+                      {pick("حدد الفروع المشمولة بالخصم:", "Select Applicable Branches:")}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (formBranchIds.length === branches.length) {
+                          setFormBranchIds([]);
+                        } else {
+                          setFormBranchIds(branches.map((b) => b.id));
+                        }
+                      }}
+                      className="text-primary hover:underline text-[10px] font-semibold cursor-pointer"
+                    >
+                      {formBranchIds.length === branches.length
+                        ? pick("إلغاء تحديد الكل", "Deselect All")
+                        : pick("تحديد كل الفروع", "Select All")}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto p-2 rounded-lg border border-border bg-background">
+                    {branches.map((b) => {
+                      const isChecked = formBranchIds.includes(b.id) || formBranchIds.includes(b.code);
+                      return (
+                        <label
+                          key={b.id}
+                          className={cn(
+                            "flex items-center gap-2 p-1.5 rounded-md text-xs cursor-pointer hover:bg-secondary/60 transition-colors",
+                            isChecked && "bg-primary/5 font-semibold text-primary"
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setFormBranchIds([...formBranchIds, b.id]);
+                              } else {
+                                setFormBranchIds(
+                                  formBranchIds.filter((id) => id !== b.id && id !== b.code)
+                                );
+                              }
+                            }}
+                            className="rounded border-input text-primary focus:ring-primary size-4"
+                          />
+                          <div className="min-w-0 flex-1 truncate">
+                            <span>{pick(b.name.ar, b.name.en)}</span>
                           </div>
                         </label>
                       );
