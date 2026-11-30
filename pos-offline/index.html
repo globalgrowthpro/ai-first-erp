@@ -5245,6 +5245,7 @@
       if (!codeOrName || !Array.isArray(LIVE_BRANCHES) || LIVE_BRANCHES.length === 0) return null;
       const needle = String(codeOrName).trim().toLowerCase();
       return LIVE_BRANCHES.find(b =>
+        (b.id && String(b.id).toLowerCase() === needle) ||
         (b.code && String(b.code).toLowerCase() === needle) ||
         (b.name_ar && String(b.name_ar).trim().toLowerCase() === needle) ||
         (b.name_en && String(b.name_en).trim().toLowerCase() === needle) ||
@@ -6916,7 +6917,14 @@
       let bestRule = null;
 
       const currentBranchId = typeof resolveBranchId === "function" ? resolveBranchId() : "";
-      const currentBranchSlug = typeof currentBranch === "string" ? currentBranch : "";
+      const currentCode = typeof currentBranchCode === "string" ? currentBranchCode : "";
+      const currentName = typeof currentBranchName === "string" ? currentBranchName : "";
+      const matchedBranchObj =
+        typeof matchBranchFromList === "function"
+          ? (matchBranchFromList(currentName) || matchBranchFromList(currentCode) || matchBranchFromList(currentBranchId))
+          : null;
+      const currentBranchUuid = matchedBranchObj && matchedBranchObj.id ? String(matchedBranchObj.id) : "";
+      const currentBranchSlug = (matchedBranchObj && matchedBranchObj.code ? String(matchedBranchObj.code) : "") || currentCode || currentBranchId;
       const now = new Date();
       const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
@@ -6927,6 +6935,7 @@
 
         if (Array.isArray(rule.branchIds) && rule.branchIds.length > 0 && !rule.branchIds.includes("all")) {
           const matchesBranch =
+            (currentBranchUuid && rule.branchIds.includes(currentBranchUuid)) ||
             (currentBranchId && rule.branchIds.includes(currentBranchId)) ||
             (currentBranchSlug && rule.branchIds.includes(currentBranchSlug));
           if (!matchesBranch) continue;
