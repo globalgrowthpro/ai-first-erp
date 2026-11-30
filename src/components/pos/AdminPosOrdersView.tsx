@@ -1,4 +1,4 @@
-import { useState, useMemo, Component, type ErrorInfo, type ReactNode } from "react";
+import { useState, useEffect, useMemo, Component, type ErrorInfo, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Store,
