@@ -19,7 +19,7 @@ export const Route = createFileRoute("/sales-analysis")({
 function SalesAnalysisPage() {
   return (
     <div className="space-y-4">
-      <SalesAnalysisReportView initialBranch="khosoos" />
+      <SalesAnalysisReportView initialBranch="all" />
     </div>
   );
 }

@@ -572,37 +572,42 @@ export function SalesAnalysisReportView({
       )}
 
       {/* Top Interactive Header & Filter Bar (Screen Only) */}
-      <div className="print:hidden bg-card rounded-2xl p-4 sm:p-5 shadow-xs border border-border/80 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+      <div className="print:hidden bg-card rounded-2xl p-4 sm:p-5 shadow-xs border border-border/80 flex flex-col gap-4">
         {/* Title and Badges */}
-        <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-amber-500 to-rose-500 flex items-center justify-center text-white font-black text-lg shadow-md shadow-amber-500/20">
+        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+          <div className="w-11 h-11 shrink-0 rounded-xl bg-gradient-to-tr from-amber-500 to-rose-500 flex items-center justify-center text-white font-black text-lg shadow-md shadow-amber-500/20">
             وح
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-xl sm:text-2xl font-black text-foreground tracking-tight">
+              <h1 className="text-lg sm:text-2xl font-black text-foreground tracking-tight">
                 {selectedBranch === "all"
                   ? lang === "ar"
                     ? "تقرير تحليل مبيعات كافة الفروع"
                     : "All Branches Sales Analysis Report"
                   : lang === "ar"
-                    ? `تقرير تحليل مبيعات فرع ${BRANCH_NAMES_MAP[selectedBranch]?.ar || selectedBranch}`
-                    : `Branch Sales Report: ${selectedBranch}`}
+                    ? (() => {
+                        const bName = BRANCH_NAMES_MAP[selectedBranch]?.ar || selectedBranch;
+                        return bName.startsWith("فرع ")
+                          ? `تقرير تحليل مبيعات ${bName}`
+                          : `تقرير تحليل مبيعات فرع ${bName}`;
+                      })()
+                    : `Branch Sales Report: ${BRANCH_NAMES_MAP[selectedBranch]?.en || selectedBranch}`}
               </h1>
-              <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">
+              <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
                 {selectedBranch === "all"
                   ? lang === "ar"
-                    ? "مجمع مركزي — 10 فروع"
-                    : "10 Consolidated Branches"
+                    ? "مجمع مركزي — كافة الفروع"
+                    : "Consolidated — All Branches"
                   : lang === "ar"
                     ? "فرع منفرد"
                     : "Single Branch"}
               </span>
-              <span className="px-2 py-0.5 text-[11px] font-bold rounded-md bg-secondary text-muted-foreground font-mono">
+              <span className="px-2 py-0.5 text-[11px] font-bold rounded-md bg-secondary text-muted-foreground font-mono whitespace-nowrap">
                 {reportData.orderCount.toLocaleString("en-US")} {lang === "ar" ? "فاتورة" : "orders"}
               </span>
             </div>
-            <p className="text-xs text-muted-foreground font-medium mt-0.5">
+            <p className="text-xs text-muted-foreground font-medium mt-1">
               {lang === "ar" ? "السلسلة: " : "Chain: "}
               <strong className="text-foreground">سلسلة وزير الحلو</strong> • {lang === "ar" ? "النطاق: " : "Scope: "}
               <strong className="text-foreground">
@@ -616,8 +621,8 @@ export function SalesAnalysisReportView({
           </div>
         </div>
 
-        {/* Filter Controls Row - Strictly in one single row without wrapping */}
-        <div className="flex items-center gap-2 flex-nowrap overflow-x-auto pb-1 max-w-full shrink-0">
+        {/* Filter Controls Row */}
+        <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-border/50">
           {/* Branch Selector */}
           <div className="flex items-center gap-1.5 bg-secondary/80 px-2.5 py-1.5 rounded-xl border border-border/80 text-xs shrink-0 whitespace-nowrap">
             <Store className="size-3.5 text-muted-foreground shrink-0" />
@@ -648,7 +653,7 @@ export function SalesAnalysisReportView({
               onChange={(e) => handlePresetChange(e.target.value as any)}
               className="bg-transparent text-foreground font-bold text-xs outline-none cursor-pointer"
             >
-              <option value="all">كافة الفترات (سجل POS الكامل — شامل 2,573 طلب للكوربة)</option>
+              <option value="all">{lang === "ar" ? "كافة الفترات (سجل POS الكامل)" : "All Periods (Full POS History)"}</option>
               <option value="oct_2026">أكتوبر 2026 (تقرير السلسلة المعتمد)</option>
               <option value="today">اليوم (Today)</option>
               <option value="this_month">الشهر الحالي (This Month)</option>
