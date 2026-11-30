@@ -679,7 +679,7 @@
             <span class="text-[10px] truncate" data-i18n="payVoucher">وفرها (F7)</span>
           </button>
           <!-- 5. More -->
-          <button type="button" onclick="switchViewTab('screen-sync')" class="py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border border-dashed border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-500 transition-all cursor-pointer">
+          <button type="button" onclick="openMorePaymentsModal()" id="pay-more-btn" class="pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border border-dashed border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-500 transition-all cursor-pointer">
             <span>⋯</span>
             <span class="text-[10px]" data-i18n="payMore">المزيد</span>
           </button>
@@ -1031,7 +1031,7 @@
             <span class="font-bold text-slate-800">إجمالي الفواتير في قائمة الانتظار:</span>
             <span id="sync-modal-order-count" class="font-mono font-bold text-slate-700 ms-1">0 فاتورة</span>
           </div>
-          <span id="sync-modal-order-amount" class="font-mono font-bold text-emerald-700">0.00 ج.م</span>
+          <span class="text-[11px] font-bold text-slate-500">آخر 20 فاتورة</span>
         </div>
 
         <table class="w-full text-start border border-slate-200 rounded-xl overflow-hidden">
@@ -1040,7 +1040,6 @@
               <th class="p-2 text-start">رقم الفاتورة</th>
               <th class="p-2 text-start">التاريخ والوقت</th>
               <th class="p-2 text-start">الأصناف</th>
-              <th class="p-2 text-start">المبلغ</th>
               <th class="p-2 text-start">حالة المزامنة</th>
             </tr>
           </thead>
@@ -1056,6 +1055,30 @@
         </button>
         <button onclick="triggerImmediateSync()" id="sync-modal-action-btn" class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs">
           <span>فحص الاتصال ومزامنة الفواتير الآن</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5b. MORE PAYMENT METHODS MODAL ("المزيد") -->
+  <div id="more-payment-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95">
+      <div class="bg-[#0f2744] text-white p-4 flex items-center justify-between">
+        <h3 class="font-bold text-sm" data-i18n="morePayTitle">طرق دفع إضافية</h3>
+        <button type="button" onclick="closeMorePaymentsModal()" class="size-7 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center text-xs font-bold cursor-pointer">✕</button>
+      </div>
+      <div class="p-4 grid grid-cols-1 gap-2 text-xs">
+        <button type="button" onclick="selectExtraPaymentMethod('fawry')" class="w-full p-3 rounded-2xl border border-slate-200 hover:border-purple-400 hover:bg-purple-50 flex items-center justify-between font-bold text-slate-800 cursor-pointer transition">
+          <span>📲 فوري (Fawry)</span>
+          <span class="text-[10px] text-slate-500">E-Wallet / Kiosk</span>
+        </button>
+        <button type="button" onclick="selectExtraPaymentMethod('valu')" class="w-full p-3 rounded-2xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50 flex items-center justify-between font-bold text-slate-800 cursor-pointer transition">
+          <span>💳 فاليو / تقسيط (ValU)</span>
+          <span class="text-[10px] text-slate-500">Installments / Card</span>
+        </button>
+        <button type="button" onclick="selectExtraPaymentMethod('bank_transfer')" class="w-full p-3 rounded-2xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50 flex items-center justify-between font-bold text-slate-800 cursor-pointer transition">
+          <span>🏦 تحويل بنكي (Bank Transfer)</span>
+          <span class="text-[10px] text-slate-500">Bank / InstaPay</span>
         </button>
       </div>
     </div>
@@ -5410,6 +5433,7 @@
         payWallet: "محفظة (F6)",
         payVoucher: "وفرها (F7)",
         payMore: "المزيد",
+        morePayTitle: "طرق دفع إضافية",
         tenderedLabel: "المستلم:",
         currency: "ج.م",
         exactBtn: "بالضبط",
@@ -5473,6 +5497,7 @@
         payWallet: "Wallet (F6)",
         payVoucher: "Waffarha (F7)",
         payMore: "More",
+        morePayTitle: "More Payment Methods",
         tenderedLabel: "Tendered:",
         currency: "EGP",
         exactBtn: "Exact",
@@ -5554,6 +5579,10 @@
       updateCategoryTabsDynamic();
       renderProducts();
       renderCart();
+      if (typeof renderMyOrdersTable === "function") {
+        renderMyOrdersTable(document.getElementById("orders-filter-input")?.value || "");
+      }
+      if (typeof populateSyncTable === "function") populateSyncTable();
       updatePendingSyncBadges();
       applyNetworkState(isOnline, 0);
     }
@@ -6195,7 +6224,7 @@
         updatePendingSyncBadges();
         const modal = document.getElementById("my-orders-modal");
         if (modal && !modal.classList.contains("hidden")) {
-          renderMyOrdersTable(document.getElementById("orders-search-input")?.value || "");
+          renderMyOrdersTable(document.getElementById("orders-filter-input")?.value || "");
         }
       } catch (err) {
         console.warn("Failed to fetch cloud orders:", err);
@@ -7091,14 +7120,19 @@
       renderCart();
     }
 
+    function getCartTotals() {
+      const subtotal = cart.reduce((sum, i) => sum + (Number(i.unitPrice || 0) * Number(i.quantity || 1)), 0);
+      const discountVal = subtotal * ((Number(discountPercent) || 0) / 100);
+      const vatVal = applyVat ? (subtotal - discountVal) * 0.14 : 0;
+      const grandTotal = Math.max(0, Math.round((subtotal - discountVal + vatVal) * 100) / 100);
+      return { subtotal, discountVal, vatVal, grandTotal };
+    }
+
     function renderCart() {
       const container = document.getElementById("cart-items-container");
       if (!container) return;
 
-      const subtotal = cart.reduce((sum, i) => sum + (i.unitPrice * i.quantity), 0);
-      const discountAmount = subtotal * (discountPercent / 100);
-      const vatAmount = applyVat ? (subtotal - discountAmount) * 0.14 : 0;
-      const grandTotal = Math.max(0, subtotal - discountAmount + vatAmount);
+      const { subtotal, vatVal: vatAmount, grandTotal } = getCartTotals();
 
       const totalPcs = cart.reduce((sum, i) => sum + i.quantity, 0);
       document.getElementById("cart-item-count").textContent = cart.length;
@@ -7128,23 +7162,26 @@
 
       container.innerHTML = cart.map(item => {
         const lineTotal = item.unitPrice * item.quantity;
+        const itemLabel = currentLanguage === "ar" ? item.nameAr : (item.nameEn || item.nameAr);
+        const stockLabel = currentLanguage === "ar" ? "المتاح:" : "Stock:";
+        const ccy = cur();
         return `
           <div class="p-2 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 transition-all flex items-center justify-between gap-2 shadow-2xs">
             <div class="flex items-center gap-2 flex-1 min-w-0">
               <img
                 src="${normalizePosImage(item.image, item.nameAr)}"
-                alt="${item.nameAr}"
+                alt="${itemLabel}"
                 class="w-9 h-9 rounded-xl object-cover shrink-0 border border-slate-200 shadow-xs"
                 onerror="this.onerror=null; this.src='products/rice-pistachio.jpg';"
               />
               <div class="flex-1 min-w-0">
                 <span class="text-xs font-black text-slate-900 block leading-tight truncate">
-                  ${item.nameAr}
+                  ${itemLabel}
                 </span>
                 <div class="flex items-center gap-1.5 text-[10px] text-slate-500 truncate font-mono">
-                  <span>${item.unitPrice.toFixed(2)} ج.م</span>
+                  <span>${item.unitPrice.toFixed(2)} ${ccy}</span>
                   <span>•</span>
-                  <span>المتاح: ${item.stock}</span>
+                  <span>${stockLabel} ${item.stock}</span>
                 </div>
               </div>
             </div>
@@ -7164,7 +7201,7 @@
 
               <div class="w-16 text-end">
                 <span class="text-xs font-black text-[#16A34A] block font-mono">
-                  ${lineTotal.toFixed(2)} ج.م
+                  ${lineTotal.toFixed(2)} ${ccy}
                 </span>
               </div>
 
@@ -7237,8 +7274,11 @@
     function getPaymentMethodBadgeLabel(method) {
       const pm = normalizePaymentMethod(method);
       if (pm === "cash") return "كاش 💵";
-      if (pm === "card" || pm === "valu") return "فيزا 💳";
-      if (pm === "wallet" || pm === "fawry") return "محفظة 📱";
+      if (pm === "card") return "فيزا 💳";
+      if (pm === "valu") return "فاليو 💳";
+      if (pm === "wallet") return "محفظة 📱";
+      if (pm === "fawry") return "فوري 📲";
+      if (pm === "bank_transfer") return "تحويل بنكي 🏦";
       if (pm === "waffarha_voucher") return "وفرها 🎟️";
       return pm;
     }
@@ -7247,8 +7287,11 @@
       const pm = normalizePaymentMethod(method);
       const isAr = (lang || currentLanguage) === "ar";
       if (pm === "cash") return isAr ? "نقداً (كاش)" : "Cash";
-      if (pm === "card" || pm === "valu") return isAr ? "فيزا / شبكة" : "Card / Visa";
-      if (pm === "wallet" || pm === "fawry") return isAr ? "محفظة إلكترونية" : "E-Wallet";
+      if (pm === "card") return isAr ? "فيزا / شبكة" : "Card / Visa";
+      if (pm === "valu") return isAr ? "فاليو / تقسيط" : "ValU";
+      if (pm === "wallet") return isAr ? "محفظة إلكترونية" : "E-Wallet";
+      if (pm === "fawry") return isAr ? "فوري" : "Fawry";
+      if (pm === "bank_transfer") return isAr ? "تحويل بنكي" : "Bank Transfer";
       if (pm === "waffarha_voucher") return isAr ? "قسيمة وفرها" : "Waffarha Voucher";
       return pm;
     }
@@ -7256,7 +7299,7 @@
     function getPaymentMethodBadgeClass(method) {
       const pm = normalizePaymentMethod(method);
       if (pm === "cash") return "bg-emerald-100 text-emerald-800";
-      if (pm === "card" || pm === "valu") return "bg-blue-100 text-blue-800";
+      if (pm === "card" || pm === "valu" || pm === "bank_transfer") return "bg-blue-100 text-blue-800";
       if (pm === "wallet" || pm === "fawry") return "bg-purple-100 text-purple-800";
       if (pm === "waffarha_voucher") return "bg-rose-100 text-rose-800";
       return "bg-slate-100 text-slate-800";
@@ -7313,24 +7356,46 @@
       }
     }
 
+    function openMorePaymentsModal() {
+      const modal = document.getElementById("more-payment-modal");
+      if (modal) modal.classList.remove("hidden");
+    }
+
+    function closeMorePaymentsModal() {
+      const modal = document.getElementById("more-payment-modal");
+      if (modal) modal.classList.add("hidden");
+    }
+
+    function selectExtraPaymentMethod(method) {
+      selectPaymentMethod(method);
+      const moreBtn = document.getElementById("pay-more-btn");
+      if (moreBtn) {
+        moreBtn.className = "pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer bg-emerald-500/15 border-emerald-500/50 text-emerald-800 font-black shadow-xs ring-1 ring-emerald-500/30";
+      }
+      closeMorePaymentsModal();
+      showToast(getPaymentMethodBadgeLabel(method), "info");
+    }
+
     function handleTenderChange(val) {
       tenderAmount = Number(val) || 0;
-      const subtotal = cart.reduce((sum, i) => sum + (i.unitPrice * i.quantity), 0);
-      updateChangeDisplay(subtotal);
+      const { grandTotal } = getCartTotals();
+      updateChangeDisplay(grandTotal);
     }
 
     function setExactTender() {
-      const subtotal = cart.reduce((sum, i) => sum + (i.unitPrice * i.quantity), 0);
-      tenderAmount = subtotal;
-      document.getElementById("tender-amount-input").value = subtotal;
-      updateChangeDisplay(subtotal);
+      const { grandTotal } = getCartTotals();
+      tenderAmount = grandTotal;
+      const input = document.getElementById("tender-amount-input");
+      if (input) input.value = grandTotal;
+      updateChangeDisplay(grandTotal);
     }
 
     function addTender(delta) {
-      const subtotal = cart.reduce((sum, i) => sum + (i.unitPrice * i.quantity), 0);
-      tenderAmount = (tenderAmount < subtotal ? subtotal : tenderAmount) + delta;
-      document.getElementById("tender-amount-input").value = tenderAmount;
-      updateChangeDisplay(subtotal);
+      const { grandTotal } = getCartTotals();
+      tenderAmount = (tenderAmount < grandTotal ? grandTotal : tenderAmount) + delta;
+      const input = document.getElementById("tender-amount-input");
+      if (input) input.value = tenderAmount;
+      updateChangeDisplay(grandTotal);
     }
 
     function updateChangeDisplay(total) {
@@ -7386,12 +7451,19 @@
       try {
         const branchId = typeof resolveBranchId === "function" ? resolveBranchId() : "korba";
         const orderNumber = `INV-${branchId.slice(0, 3).toUpperCase()}-${Date.now().toString().slice(-5)}${Math.floor(10 + Math.random() * 89)}`;
-        const subtotal = cart.reduce((sum, i) => sum + (Number(i.unitPrice || 0) * Number(i.quantity || 1)), 0);
-        const discountVal = subtotal * ((Number(discountPercent) || 0) / 100);
-        const vatVal = applyVat ? (subtotal - discountVal) * 0.14 : 0;
-        const total = Math.max(0, subtotal - discountVal + vatVal);
-        const paidTender = paymentMethod === "cash" ? (Number(tenderAmount) || total) : total;
-        const changeVal = paymentMethod === "cash" ? Math.max(0, paidTender - total) : 0;
+        const { subtotal, discountVal, vatVal, grandTotal: total } = getCartTotals();
+        const normalizedPmCheck = normalizePaymentMethod(paymentMethod || "cash");
+        if (normalizedPmCheck === "cash" && total > 0 && Number(tenderAmount) > 0 && Number(tenderAmount) < total) {
+          showToast(
+            currentLanguage === "ar"
+              ? `⚠️ المبلغ المدفوع (${Number(tenderAmount).toFixed(2)}) أقل من إجمالي الفاتورة (${total.toFixed(2)})`
+              : `⚠️ Tender amount (${Number(tenderAmount).toFixed(2)}) is less than total (${total.toFixed(2)})`,
+            "warning"
+          );
+          return;
+        }
+        const paidTender = normalizedPmCheck === "cash" ? (Number(tenderAmount) || total) : total;
+        const changeVal = normalizedPmCheck === "cash" ? Math.max(0, paidTender - total) : 0;
         const nowIso = new Date().toISOString();
         const nowTime = new Date().toLocaleTimeString("en-US", { timeZone: "Africa/Cairo", hour12: false });
         const cashierName = (activeCashier && activeCashier.name) 
@@ -7448,8 +7520,14 @@
           modal.classList.remove("hidden");
         }
 
-        // Clear Cart & Reset Customer & Platform & Update UI
+        // Clear Cart & Reset Customer, Discount & Platform & Update UI
         cart = [];
+        discountPercent = 0;
+        const discBtn = document.getElementById("discount-toggle-btn");
+        if (discBtn) {
+          discBtn.textContent = currentLanguage === "ar" ? "%خصم" : "%Disc";
+          discBtn.className = "px-1.5 py-0.5 rounded-md text-[10px] font-bold border border-slate-200 bg-slate-100 text-slate-600 hover:text-slate-900 transition";
+        }
         selectedCustomer = { id: "walkin", name: "عميل نقدي سريع", phone: "" };
         if (typeof setOrderPlatform === "function") setOrderPlatform("direct");
         if (typeof updateSelectedCustomerChip === "function") updateSelectedCustomerChip();
@@ -7652,25 +7730,16 @@
                o.payMethodLabel.includes(q);
       });
 
-      // Update KPIs
-      const totalAmount = MY_ORDERS.reduce((sum, o) => sum + o.total, 0);
-      const cashAmount = MY_ORDERS.filter(o => o.payMethod === "cash").reduce((sum, o) => sum + o.total, 0);
-      const cardAmount = MY_ORDERS.filter(o => o.payMethod !== "cash").reduce((sum, o) => sum + o.total, 0);
-
+      // Update KPIs (order count only — blind close)
+      const isAr = currentLanguage === "ar";
       const kpiCount = document.getElementById("kpi-orders-count");
-      const kpiTotal = document.getElementById("kpi-orders-total");
-      const kpiCash = document.getElementById("kpi-orders-cash");
-      const kpiCard = document.getElementById("kpi-orders-card");
       const filterCountEl = document.getElementById("orders-filter-count");
 
-      if (kpiCount) kpiCount.textContent = MY_ORDERS.length + " طلب";
-      if (kpiTotal) kpiTotal.textContent = totalAmount.toLocaleString("en-US", { minimumFractionDigits: 2 }) + " ج.م";
-      if (kpiCash) kpiCash.textContent = cashAmount.toLocaleString("en-US", { minimumFractionDigits: 2 }) + " ج.م";
-      if (kpiCard) kpiCard.textContent = cardAmount.toLocaleString("en-US", { minimumFractionDigits: 2 }) + " ج.م";
-      if (filterCountEl) filterCountEl.textContent = filtered.length + " فاتورة";
+      if (kpiCount) kpiCount.textContent = MY_ORDERS.length + (isAr ? " طلب" : " orders");
+      if (filterCountEl) filterCountEl.textContent = filtered.length + (isAr ? " فاتورة" : " invoices");
 
       tbody.innerHTML = filtered.length === 0
-        ? `<tr><td colspan="5" class="p-8 text-center text-slate-400 font-bold text-xs">لا توجد فواتير مسجلة في هذه الوردية حتى الآن</td></tr>`
+        ? `<tr><td colspan="5" class="p-8 text-center text-slate-400 font-bold text-xs">${isAr ? "لا توجد فواتير مسجلة في هذه الوردية حتى الآن" : "No orders recorded in this shift yet"}</td></tr>`
         : filtered.map(order => `
         <tr class="hover:bg-slate-50 transition">
           <td class="p-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">${order.id}</td>
@@ -7684,7 +7753,7 @@
           </td>
           <td class="p-2.5 whitespace-nowrap">
             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${order.isSynced ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
-              ${order.isSynced ? 'متزامنة سحابياً 🟢' : 'معلقة محلياً 🟠'}
+              ${order.isSynced ? (isAr ? 'متزامنة سحابياً 🟢' : 'Cloud Synced 🟢') : (isAr ? 'معلقة محلياً 🟠' : 'Pending Local 🟠')}
             </span>
           </td>
         </tr>
@@ -7876,8 +7945,8 @@
         csvContent += `"${idx + 1}","${activeCashier.name}","${o.id}","${o.time}","${cleanSummary}","${qty}","${amount.toFixed(2)}","${payLabel}","${syncLabel}"\r\n`;
       });
 
-      // Shift Totals row
-      csvContent += `"===","=== إجمالي الوردية ===","${MY_ORDERS.length} فاتورة","-","كاش: ${totalCash.toFixed(2)} ج.م | فيزا: ${totalCard.toFixed(2)} ج.م","${totalPcs}","${totalSales.toFixed(2)}","-","خزينة مطابقة ومغلقة"\r\n`;
+      // Shift Totals row (order & piece count only — blind close)
+      csvContent += `"===","=== إجمالي الوردية ===","${MY_ORDERS.length} فاتورة","-","مغلق للوردية","${totalPcs}","-","-","خزينة مطابقة ومغلقة"\r\n`;
 
       // 1. Direct Save to Wazeer-Cashier-Shift-Invoices on Desktop via local server
       let savedToDesktop = false;
@@ -7915,7 +7984,7 @@
         ? "\n📁 تم حفظ نسخة الشيت تلقائياً داخل مجلد [Wazeer-Cashier-Shift-Invoices] على سطح المكتب!"
         : "\n📁 تم تنزيل الملف وحفظه محلياً.";
 
-      alert(`✅ تم تصدير شيت إكسيل الوردية بنجاح!${desktopNote}\nاسم الملف: ${filename}\nإجمالي الفواتير: ${MY_ORDERS.length}\nإجمالي المبيعات: ${totalSales.toLocaleString()} ج.م`);
+      alert(`✅ تم تصدير شيت إكسيل الوردية بنجاح!${desktopNote}\nاسم الملف: ${filename}\nإجمالي الفواتير: ${MY_ORDERS.length}`);
     }
 
 
@@ -7923,6 +7992,7 @@
       if (tab === "screen-orders") {
         openMyOrdersModal();
       } else if (tab === "screen-sync") {
+        if (typeof populateSyncTable === "function") populateSyncTable();
         document.getElementById("sync-queue-modal").classList.remove("hidden");
       }
     }
@@ -7934,13 +8004,20 @@
     function populateSyncTable() {
       const tbody = document.getElementById("sync-table-body");
       if (!tbody) return;
+      const isAr = currentLanguage === "ar";
 
       const list = (typeof MY_ORDERS !== "undefined" && Array.isArray(MY_ORDERS))
         ? [...MY_ORDERS].sort((a, b) => Number(Boolean(a.isSynced)) - Number(Boolean(b.isSynced))).slice(0, 20)
         : [];
 
+      const countEl = document.getElementById("sync-modal-order-count");
+      if (countEl) {
+        const pendingCount = (MY_ORDERS || []).filter(o => !o.isSynced).length;
+        countEl.textContent = isAr ? `${pendingCount} معلق / ${MY_ORDERS.length} إجمالي` : `${pendingCount} pending / ${MY_ORDERS.length} total`;
+      }
+
       if (list.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-slate-400 text-xs">لا توجد فواتير مسجلة حتى الآن</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-slate-400 text-xs">${isAr ? "لا توجد فواتير مسجلة حتى الآن" : "No orders recorded yet"}</td></tr>`;
         return;
       }
 
@@ -7949,10 +8026,9 @@
           <td class="p-2 font-bold text-slate-900">${o.id}</td>
           <td class="p-2 text-slate-500">${o.time || "-"}</td>
           <td class="p-2 text-slate-700 font-sans">${o.itemsSummary || "-"}</td>
-          <td class="p-2 font-bold text-emerald-700">${(Number(o.total) || 0).toFixed(2)} ج.م</td>
           <td class="p-2">
             <span class="px-2 py-0.5 rounded-full ${o.isSynced ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'} text-[10px] font-bold">
-              ${o.isSynced ? "متزامنة سحابياً" : "معلق محلياً"}
+              ${o.isSynced ? (isAr ? "متزامنة سحابياً" : "Cloud Synced") : (isAr ? "معلق محلياً" : "Pending Local")}
             </span>
           </td>
         </tr>
