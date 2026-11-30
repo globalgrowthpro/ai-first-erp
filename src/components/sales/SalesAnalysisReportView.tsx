@@ -38,6 +38,8 @@ import { Btn, StatusPill, TablePagination, usePagination } from "@/components/ki
 import { usePosOrdersStore, BRANCH_NAMES_MAP, type AdminPosOrder } from "@/lib/pos-orders-store";
 import { useInventoryStore } from "@/lib/inventory-store";
 import { useSalesStore, type BizDocument } from "@/lib/documents-store";
+import { useReturnsStore } from "@/lib/returns-store";
+import { useTreasuryStore } from "@/lib/treasury-store";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -54,6 +56,8 @@ export function SalesAnalysisReportView({
   const { orders: livePosOrders, refresh: refreshOrders, loading: posLoading } = usePosOrdersStore();
   const { branches: dbBranches = [] } = useInventoryStore();
   const { documents: salesDocuments } = useSalesStore();
+  const { returnNotes } = useReturnsStore();
+  const { safes, transactions: treasuryTransactions } = useTreasuryStore();
 
   const availableBranches = useMemo(() => {
     return dbBranches.map((b) => ({
@@ -146,17 +150,59 @@ export function SalesAnalysisReportView({
     const averageTicket = orderCount > 0 ? netSales / orderCount : 0;
     const discount = matchingOrders.reduce((sum, o) => sum + (Number(o.discountAmount) || 0), 0);
     const tax = matchingOrders.reduce((sum, o) => sum + (Number(o.vatAmount) || 0), 0);
-    const service = 0;
+    const service = matchingOrders.reduce((sum, o) => sum + (Number(o.deliveryFee) || 0), 0);
     const rounding = 0;
     const tips = 0;
-    const expenses = 0;
+
+    // Real branch/treasury payment expenses within date range
+    const selectedBranchObj = availableBranches.find(
+      (b) => b.id === selectedBranch || b.uuid === selectedBranch || b.code === selectedBranch
+    );
+    const matchingExpenses = (treasuryTransactions || []).filter((tx) => {
+      if (tx.txType !== "payment") return false;
+      const dStr = (tx.txDate || tx.createdAt || "").slice(0, 10);
+      if (dateFrom && dStr < dateFrom) return false;
+      if (dateTo && dStr > dateTo) return false;
+      if (selectedBranch !== "all") {
+        const safe = (safes || []).find((s) => s.id === tx.safeId);
+        if (!safe?.branchId) return false;
+        const matchesBr =
+          safe.branchId === selectedBranch ||
+          (selectedBranchObj &&
+            (safe.branchId === selectedBranchObj.id ||
+              safe.branchId === selectedBranchObj.uuid ||
+              safe.branchId === selectedBranchObj.code));
+        if (!matchesBr) return false;
+      }
+      return true;
+    });
+    const expenses = matchingExpenses.reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0);
+
     const received = 0;
     const advance = 0;
     const closedAdvance = 0;
-    const returnsCount = matchingOrders.filter((o) => o.status === "cancelled" || o.status === "refunded").length;
-    const returnsAmount = matchingOrders
-      .filter((o) => o.status === "cancelled" || o.status === "refunded")
-      .reduce((s, o) => s + (Number(o.total) || 0), 0);
+
+    const cancelledOrders = matchingOrders.filter((o) => o.status === "cancelled" || o.status === "refunded");
+    const matchingReturnNotes = (returnNotes || []).filter((rn) => {
+      if (rn.noteType !== "credit_note") return false;
+      const dStr = (rn.returnDate || rn.createdAt || "").slice(0, 10);
+      if (dateFrom && dStr < dateFrom) return false;
+      if (dateTo && dStr > dateTo) return false;
+      if (selectedBranch !== "all" && rn.warehouseId) {
+        const matchesBr =
+          rn.warehouseId === selectedBranch ||
+          (selectedBranchObj &&
+            (rn.warehouseId === selectedBranchObj.id ||
+              rn.warehouseId === selectedBranchObj.uuid ||
+              rn.warehouseId === selectedBranchObj.code));
+        if (!matchesBr) return false;
+      }
+      return true;
+    });
+    const returnsCount = cancelledOrders.length + matchingReturnNotes.length;
+    const returnsAmount =
+      cancelledOrders.reduce((s, o) => s + (Number(o.total) || 0), 0) +
+      matchingReturnNotes.reduce((s, rn) => s + (Number(rn.totalAmount) || 0), 0);
 
     // Channels breakdown strictly calculated from actual orders
     const channels = {
