@@ -5110,49 +5110,6 @@ export function PosPage() {
                   />
                 </div>
               </div>
-
-              {/* Summary KPIs for Current Selection */}
-              {(() => {
-                const currentList = isCashierRole ? myOrders : (ordersViewMode === "my_orders" ? myOrders : branchOrders);
-                const totalSales = currentList.reduce((acc, o) => acc + o.total, 0);
-                const cashSales = currentList
-                  .filter((o) => o.paymentMethod === "cash")
-                  .reduce((acc, o) => acc + o.total, 0);
-                const cardSales = currentList
-                  .filter((o) => o.paymentMethod === "card" || o.paymentMethod === "valu")
-                  .reduce((acc, o) => acc + o.total, 0);
-
-                return (
-                  <div className="grid grid-cols-3 gap-2.5 text-xs">
-                    <div className="p-2.5 rounded-xl bg-card border border-border/70 text-center">
-                      <span className="text-[10px] text-muted-foreground block">
-                        {isCashierRole || ordersViewMode === "my_orders" ? (lang === "ar" ? "إجمالي مبيعاتي" : "My Total Sales") : (lang === "ar" ? "إجمالي مبيعات الفرع" : "Branch Total Sales")}
-                      </span>
-                      <span className="font-black text-emerald-600 font-mono text-sm block">
-                        {money(totalSales)}
-                      </span>
-                    </div>
-
-                    <div className="p-2.5 rounded-xl bg-card border border-border/70 text-center">
-                      <span className="text-[10px] text-muted-foreground block">
-                        {lang === "ar" ? "نقدية بالكاش" : "Cash Sales"}
-                      </span>
-                      <span className="font-bold text-foreground font-mono text-sm block">
-                        {money(cashSales)}
-                      </span>
-                    </div>
-
-                    <div className="p-2.5 rounded-xl bg-card border border-border/70 text-center">
-                      <span className="text-[10px] text-muted-foreground block">
-                        {lang === "ar" ? "شبكة وفيزا" : "Card / POS"}
-                      </span>
-                      <span className="font-bold text-blue-600 font-mono text-sm block">
-                        {money(cardSales)}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })()}
             </div>
 
             {/* Orders List */}
