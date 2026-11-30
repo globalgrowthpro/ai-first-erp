@@ -944,17 +944,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="relative flex items-center justify-center rounded-xl p-1 transition-all group-data-[status=active]:bg-primary/10">
               <LayoutDashboard className="size-5 transition-transform group-data-[status=active]:scale-110" />
             </div>
-            <span className="leading-none">{t("nav_dashboard")}</span>
-          </Link>
-
-          <Link
-            to="/pos"
-            className="group flex flex-1 flex-col items-center justify-center gap-1 py-1 text-[10px] font-bold text-muted-foreground transition-all duration-150 data-[status=active]:text-primary active:scale-95"
-          >
-            <div className="relative flex items-center justify-center rounded-xl p-1 transition-all group-data-[status=active]:bg-primary/10">
-              <Store className="size-5 transition-transform group-data-[status=active]:scale-110" />
-            </div>
-            <span className="leading-none">{pick("الكاشير", "POS")}</span>
+            <span className="leading-none">{pick("لوحة تحكم", "Dashboard")}</span>
           </Link>
 
           <Link
@@ -964,17 +954,27 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="relative flex items-center justify-center rounded-xl p-1 transition-all group-data-[status=active]:bg-primary/10">
               <ReceiptText className="size-5 transition-transform group-data-[status=active]:scale-110" />
             </div>
-            <span className="leading-none">{t("nav_sales")}</span>
+            <span className="leading-none">{pick("مبيعات", "Sales")}</span>
           </Link>
 
           <Link
-            to="/ai"
+            to="/purchases"
             className="group flex flex-1 flex-col items-center justify-center gap-1 py-1 text-[10px] font-bold text-muted-foreground transition-all duration-150 data-[status=active]:text-primary active:scale-95"
           >
             <div className="relative flex items-center justify-center rounded-xl p-1 transition-all group-data-[status=active]:bg-primary/10">
-              <Sparkles className="size-5 text-amber-500 transition-transform group-data-[status=active]:scale-110 group-data-[status=active]:text-primary" />
+              <ShoppingCart className="size-5 transition-transform group-data-[status=active]:scale-110" />
             </div>
-            <span className="leading-none">{pick("الذكاء", "AI")}</span>
+            <span className="leading-none">{pick("مشتريات", "Purchases")}</span>
+          </Link>
+
+          <Link
+            to="/inventory"
+            className="group flex flex-1 flex-col items-center justify-center gap-1 py-1 text-[10px] font-bold text-muted-foreground transition-all duration-150 data-[status=active]:text-primary active:scale-95"
+          >
+            <div className="relative flex items-center justify-center rounded-xl p-1 transition-all group-data-[status=active]:bg-primary/10">
+              <Boxes className="size-5 transition-transform group-data-[status=active]:scale-110" />
+            </div>
+            <span className="leading-none">{pick("مخزون", "Inventory")}</span>
           </Link>
 
           <button
@@ -984,7 +984,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               "group flex flex-1 flex-col items-center justify-center gap-1 py-1 text-[10px] font-bold transition-all duration-150 active:scale-95 cursor-pointer",
               isMobileDrawerOpen ? "text-primary" : "text-muted-foreground hover:text-foreground"
             )}
-            title={pick("القائمة", "Menu")}
+            title={pick("قائمة", "Menu")}
           >
             <div
               className={cn(
@@ -997,7 +997,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <span className="absolute -top-0.5 -end-0.5 size-2 rounded-full bg-rose-500 ring-2 ring-card" />
               )}
             </div>
-            <span className="leading-none">{pick("القائمة", "Menu")}</span>
+            <span className="leading-none">{pick("قائمة", "Menu")}</span>
           </button>
         </nav>
       )}
