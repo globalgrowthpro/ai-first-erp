@@ -748,7 +748,7 @@ function Purchases() {
         title={t("nav_purchases")}
         subtitle={pick("أوامر الشراء والتوريد", "Purchase orders and procurement")}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center sm:justify-end gap-1.5 sm:gap-2">
             <input
               type="file"
               accept=".xlsx, .xls"
@@ -756,20 +756,20 @@ function Purchases() {
               className="hidden"
               onChange={handleImportExcel}
             />
-            <Btn variant="outline" onClick={handleExportPurchasesExcel} title={pick("تصدير المشتريات إلى Excel", "Export Purchases to Excel")} className="text-emerald-700 border-emerald-600/30 hover:bg-emerald-500/10">
+            <Btn variant="outline" onClick={handleExportPurchasesExcel} title={pick("تصدير المشتريات إلى Excel", "Export Purchases to Excel")} className="hidden sm:inline-flex text-emerald-700 border-emerald-600/30 hover:bg-emerald-500/10">
               <FileSpreadsheet className="size-4" />
-              <span className="hidden sm:inline">{pick("تصدير Excel", "Export Excel")}</span>
+              <span>{pick("تصدير Excel", "Export Excel")}</span>
             </Btn>
-            <Btn variant="outline" onClick={handleDownloadTemplate} title={pick("تحميل نموذج استيراد المشتريات", "Download Purchases Template")}>
+            <Btn variant="outline" className="hidden sm:inline-flex" onClick={handleDownloadTemplate} title={pick("تحميل نموذج استيراد المشتريات", "Download Purchases Template")}>
               <Download className="size-4" />
             </Btn>
-            <Btn variant="outline" className="text-emerald-600 border-emerald-600/30 hover:bg-emerald-500/10" onClick={() => fileInputRef.current?.click()} title={pick("استيراد مشتريات من إكسيل", "Import Purchases from Excel")}>
+            <Btn variant="outline" className="hidden sm:inline-flex text-emerald-600 border-emerald-600/30 hover:bg-emerald-500/10" onClick={() => fileInputRef.current?.click()} title={pick("استيراد مشتريات من إكسيل", "Import Purchases from Excel")}>
               <Upload className="size-4" />
-              <span className="hidden sm:inline">{pick("استيراد إكسيل", "Import Excel")}</span>
+              <span>{pick("استيراد إكسيل", "Import Excel")}</span>
             </Btn>
-            <Btn onClick={openNew}>
+            <Btn onClick={openNew} className="gap-1.5 text-xs px-3 sm:px-4">
               <Plus className="size-4" />
-              {t("newPurchaseOrder")}
+              <span>{pick("أمر شراء جديد", "New Purchase Order")}</span>
             </Btn>
           </div>
         }
@@ -783,17 +783,17 @@ function Purchases() {
       )}
 
       {/* Navigation Tabs */}
-      <div className="flex flex-wrap items-center gap-2 mb-4">
+      <div className="flex items-center gap-2 mb-4 overflow-x-auto no-scrollbar pb-1">
         <button
           type="button"
           onClick={() => setActiveTab("orders")}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+          className={`inline-flex items-center gap-2 px-3.5 py-2 sm:px-4 rounded-xl text-xs font-bold transition-all cursor-pointer border whitespace-nowrap shrink-0 ${
             activeTab === "orders"
               ? "bg-primary text-primary-foreground border-primary shadow-sm"
               : "bg-card text-muted-foreground border-border hover:bg-muted"
           }`}
         >
-          <ShoppingCart className="size-4" />
+          <ShoppingCart className="size-4 shrink-0" />
           <span>{pick("أوامر الشراء", "Purchase Orders")}</span>
           <span className="px-1.5 py-0.5 rounded-md bg-black/10 dark:bg-white/15 text-[10px] font-mono">{filteredDocuments.length}</span>
         </button>
@@ -801,13 +801,13 @@ function Purchases() {
         <button
           type="button"
           onClick={() => setActiveTab("bills")}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+          className={`inline-flex items-center gap-2 px-3.5 py-2 sm:px-4 rounded-xl text-xs font-bold transition-all cursor-pointer border whitespace-nowrap shrink-0 ${
             activeTab === "bills"
               ? "bg-primary text-primary-foreground border-primary shadow-sm"
               : "bg-card text-muted-foreground border-border hover:bg-muted"
           }`}
         >
-          <Users className="size-4" />
+          <Users className="size-4 shrink-0" />
           <span>{pick("فواتير وحالات الموردين", "Supplier Bills & Status")}</span>
           <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[10px] font-mono">
             {filteredDocuments.filter((d) => d.balance > 0).length}
@@ -817,26 +817,26 @@ function Purchases() {
         <button
           type="button"
           onClick={() => setActiveTab("analytics")}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+          className={`inline-flex items-center gap-2 px-3.5 py-2 sm:px-4 rounded-xl text-xs font-bold transition-all cursor-pointer border whitespace-nowrap shrink-0 ${
             activeTab === "analytics"
               ? "bg-primary text-primary-foreground border-primary shadow-sm"
               : "bg-card text-muted-foreground border-border hover:bg-muted"
           }`}
         >
-          <BarChart3 className="size-4" />
+          <BarChart3 className="size-4 shrink-0" />
           <span>{pick("تحليل المشتريات والموردين", "Procurement Analytics")}</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab("reorder")}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+          className={`inline-flex items-center gap-2 px-3.5 py-2 sm:px-4 rounded-xl text-xs font-bold transition-all cursor-pointer border whitespace-nowrap shrink-0 ${
             activeTab === "reorder"
               ? "bg-primary text-primary-foreground border-primary shadow-sm"
               : "bg-card text-muted-foreground border-border hover:bg-muted"
           }`}
         >
-          <Package className="size-4" />
+          <Package className="size-4 shrink-0" />
           <span>{pick("نواقص المخزون وإعادة الطلب", "Low-Stock Auto-PO")}</span>
           {lowStockItems.length > 0 && (
             <span className="px-1.5 py-0.5 rounded-md bg-rose-500 text-white text-[10px] font-mono">{lowStockItems.length}</span>
@@ -846,13 +846,13 @@ function Purchases() {
         <button
           type="button"
           onClick={() => setActiveTab("debit_notes")}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+          className={`inline-flex items-center gap-2 px-3.5 py-2 sm:px-4 rounded-xl text-xs font-bold transition-all cursor-pointer border whitespace-nowrap shrink-0 ${
             activeTab === "debit_notes"
               ? "bg-primary text-primary-foreground border-primary shadow-sm"
               : "bg-card text-muted-foreground border-border hover:bg-muted"
           }`}
         >
-          <RotateCcw className="size-4" />
+          <RotateCcw className="size-4 shrink-0" />
           <span>{pick("مرتجعات المشتريات (إشعار مدين)", "Debit Notes (Returns)")}</span>
           {debitNotes.length > 0 && (
             <span className="px-1.5 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-mono">{debitNotes.length}</span>
@@ -861,7 +861,7 @@ function Purchases() {
       </div>
 
       {/* KPI Row */}
-      <div className="grid gap-2.5 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 mb-4">
+      <div className="grid gap-2.5 sm:gap-4 grid-cols-2 lg:grid-cols-4 mb-4">
         <KpiCard label={t("kpi_purchases")} value={money(total)} accent="brand" />
         <KpiCard label={t("kpi_payables")} value={money(totalPayables)} accent="ink" />
         <KpiCard label={pick("المسدد للموردين", "Paid to Suppliers")} value={money(totalPaid)} accent="gold" />
