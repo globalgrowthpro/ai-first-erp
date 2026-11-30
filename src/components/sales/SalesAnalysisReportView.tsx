@@ -30,6 +30,12 @@ import {
   Award,
   BarChart3,
   Flame,
+  Tag,
+  Percent,
+  Wallet,
+  Scale,
+  Coins,
+  Bell,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { safeDownloadWorkbook } from "@/lib/excel-utils";
@@ -42,6 +48,89 @@ import { useReturnsStore } from "@/lib/returns-store";
 import { useTreasuryStore } from "@/lib/treasury-store";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+
+interface DonutSegment {
+  label: string;
+  percent: number;
+  color: string;
+  dotClass: string;
+}
+
+function AnalyticsDonutCard({
+  title,
+  centerLabel,
+  centerValue,
+  segments,
+}: {
+  title: string;
+  centerLabel: string;
+  centerValue: string;
+  segments: DonutSegment[];
+}) {
+  const radius = 42;
+  const circumference = 2 * Math.PI * radius;
+  const totalPct = segments.reduce((s, seg) => s + Math.max(0, seg.percent), 0);
+  let cumulative = 0;
+
+  return (
+    <div className="bg-secondary/35 rounded-2xl p-4 border border-border/70 flex flex-col justify-between h-full">
+      <div className="text-xs font-black text-foreground text-center mb-2">{title}</div>
+      <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-center justify-center gap-4 my-auto">
+        <div className="relative w-32 h-32 shrink-0 flex items-center justify-center">
+          <svg viewBox="0 0 110 110" className="w-full h-full -rotate-90">
+            <circle
+              cx="55"
+              cy="55"
+              r={radius}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="14"
+              className="text-border/60"
+            />
+            {totalPct > 0 &&
+              segments.map((seg) => {
+                const pct = Math.max(0, seg.percent);
+                if (pct <= 0) return null;
+                const segLen = (pct / 100) * circumference;
+                const offset = -(cumulative / 100) * circumference;
+                cumulative += pct;
+                return (
+                  <circle
+                    key={seg.label}
+                    cx="55"
+                    cy="55"
+                    r={radius}
+                    fill="none"
+                    stroke={seg.color}
+                    strokeWidth="14"
+                    strokeDasharray={`${segLen} ${circumference}`}
+                    strokeDashoffset={offset}
+                    strokeLinecap="butt"
+                  />
+                );
+              })}
+          </svg>
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-2">
+            <span className="text-[9px] font-bold text-muted-foreground leading-tight">{centerLabel}</span>
+            <span className="text-xs font-black text-foreground font-mono mt-0.5">{centerValue}</span>
+          </div>
+        </div>
+
+        <div className="w-full space-y-1.5 text-[11px]">
+          {segments.map((seg) => (
+            <div key={seg.label} className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className={`w-2 h-2 rounded-full shrink-0 ${seg.dotClass}`} />
+                <span className="text-muted-foreground font-semibold truncate">{seg.label}</span>
+              </div>
+              <span className="font-mono font-bold text-foreground shrink-0">{seg.percent}%</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 interface SalesAnalysisReportViewProps {
   initialBranch?: string;
@@ -890,7 +979,7 @@ export function SalesAnalysisReportView({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
               {/* Card 1: Gross Sales */}
-              <div className="bg-card p-5 rounded-2xl border border-border/80 shadow-xs relative overflow-hidden group hover:border-amber-500/40 transition">
+              <div className="bg-card p-5 rounded-2xl border border-border/80 shadow-xs relative overflow-hidden group hover:border-amber-500/40 transition flex flex-col justify-between">
                 <div className="flex items-center justify-between text-muted-foreground mb-2">
                   <span className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
                     {selectedBranch === "all"
@@ -901,67 +990,84 @@ export function SalesAnalysisReportView({
                         ? "مبيعات الأصناف (Gross)"
                         : "Gross Item Sales"}
                   </span>
-                  <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                  <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                     <ShoppingBag className="size-4" />
                   </div>
                 </div>
-                <div className="text-2xl sm:text-3xl font-black text-foreground tracking-tight">
-                  {reportData.grossSales.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{" "}
-                  <span className="text-xs font-bold text-muted-foreground">ج.م</span>
+                <div className="flex items-end justify-between gap-2 my-1">
+                  <div className="text-2xl sm:text-3xl font-black text-foreground tracking-tight">
+                    {reportData.grossSales.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{" "}
+                    <span className="text-xs font-bold text-muted-foreground">ج.م</span>
+                  </div>
+                  <svg viewBox="0 0 80 28" className="w-20 h-7 shrink-0 text-amber-500/80">
+                    <path d="M2 24 C14 20, 22 10, 34 15 C46 20, 56 6, 78 4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                  </svg>
                 </div>
-                <div className="mt-2 text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
-                  <span className="text-emerald-600 dark:text-emerald-400 font-bold">100%</span>
+                <div className="mt-2 pt-2 border-t border-border/50 text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
+                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-[10px]">100%</span>
                   <span>{selectedBranch === "all" ? (lang === "ar" ? `مبيعات الـ ${availableBranches.length} فرع مجمعة` : `${availableBranches.length} branches total`) : (lang === "ar" ? "إجمالي حجم المبيعات المسجلة" : "Total gross volume")}</span>
                 </div>
               </div>
 
               {/* Card 2: Net Sales */}
-              <div className="bg-card p-5 rounded-2xl border-2 border-emerald-500/40 shadow-xs bg-gradient-to-br from-emerald-500/5 via-transparent to-transparent relative overflow-hidden group">
+              <div className="bg-card p-5 rounded-2xl border-2 border-emerald-500/40 shadow-xs bg-gradient-to-br from-emerald-500/5 via-transparent to-transparent relative overflow-hidden group flex flex-col justify-between">
                 <div className="flex items-center justify-between text-muted-foreground mb-2">
                   <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wide">
                     {selectedBranch === "all"
                       ? lang === "ar"
-                        ? "صافي المتحصلات المجمعة"
+                        ? "صافي التحصيلات المجمعة"
                         : "Consolidated Net Sales"
                       : lang === "ar"
                         ? "صافي المبيعات (Net Sales)"
                         : "Net Sales"}
                   </span>
-                  <div className="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                     <DollarSign className="size-4" />
                   </div>
                 </div>
-                <div className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight">
-                  {reportData.netSales.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{" "}
-                  <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">ج.م</span>
+                <div className="flex items-end justify-between gap-2 my-1">
+                  <div className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight">
+                    {reportData.netSales.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{" "}
+                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">ج.م</span>
+                  </div>
+                  <svg viewBox="0 0 80 28" className="w-20 h-7 shrink-0 text-emerald-500">
+                    <path d="M2 23 C16 18, 24 22, 38 12 C52 4, 64 9, 78 3" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                  </svg>
                 </div>
-                <div className="mt-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                <div className="mt-2 pt-2 border-t border-emerald-500/20 text-xs font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
                   <CheckCircle2 className="size-3.5" />
                   <span>{lang === "ar" ? "صافي مستحق بعد التسويات" : "Audited net total"}</span>
                 </div>
               </div>
 
               {/* Card 3: Orders Count */}
-              <div className="bg-card p-5 rounded-2xl border border-border/80 shadow-xs relative overflow-hidden hover:border-blue-500/40 transition">
+              <div className="bg-card p-5 rounded-2xl border border-border/80 shadow-xs relative overflow-hidden hover:border-blue-500/40 transition flex flex-col justify-between">
                 <div className="flex items-center justify-between text-muted-foreground mb-2">
                   <span className="text-xs font-bold text-muted-foreground uppercase tracking-wide">
                     {selectedBranch === "all"
                       ? lang === "ar"
-                        ? "إجمالي الفواتير (Network Orders)"
+                        ? "إجمالي الطلبات / الفواتير"
                         : "Network Invoices Count"
                       : lang === "ar"
                         ? "عدد الفواتير (Orders)"
                         : "Invoices Count"}
                   </span>
-                  <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                  <div className="w-9 h-9 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
                     <Receipt className="size-4" />
                   </div>
                 </div>
-                <div className="text-2xl sm:text-3xl font-black text-foreground tracking-tight">
-                  {reportData.orderCount.toLocaleString("en-US")}{" "}
-                  <span className="text-xs font-bold text-muted-foreground">{lang === "ar" ? "طلب" : "orders"}</span>
+                <div className="flex items-end justify-between gap-2 my-1">
+                  <div className="text-2xl sm:text-3xl font-black text-foreground tracking-tight">
+                    {reportData.orderCount.toLocaleString("en-US")}{" "}
+                    <span className="text-xs font-bold text-muted-foreground">{lang === "ar" ? "طلب" : "orders"}</span>
+                  </div>
+                  <div className="flex items-end gap-1 h-7 shrink-0">
+                    {[35, 55, 45, 70, 60, 85, 100].map((h, i) => (
+                      <span key={i} className="w-1.5 rounded-t bg-blue-500/70" style={{ height: `${h}%` }} />
+                    ))}
+                  </div>
                 </div>
-                <div className="mt-2 text-xs font-semibold text-muted-foreground">
+                <div className="mt-2 pt-2 border-t border-border/50 text-xs font-semibold text-muted-foreground">
                   {lang === "ar" ? "المعدل: " : "Pace: "}
                   <strong className="text-foreground">
                     ~{dailyLedger.length > 0 ? Math.round(reportData.orderCount / dailyLedger.length) : 0}{" "}
@@ -971,7 +1077,7 @@ export function SalesAnalysisReportView({
               </div>
 
               {/* Card 4: Average Ticket & Top Branch */}
-              <div className="bg-card p-5 rounded-2xl border border-purple-500/30 shadow-xs bg-gradient-to-br from-purple-500/5 via-transparent to-transparent relative overflow-hidden">
+              <div className="bg-card p-5 rounded-2xl border border-purple-500/30 shadow-xs bg-gradient-to-br from-purple-500/5 via-transparent to-transparent relative overflow-hidden flex flex-col justify-between">
                 <div className="flex items-center justify-between text-muted-foreground mb-2">
                   <span className="text-xs font-bold text-purple-700 dark:text-purple-400 uppercase tracking-wide">
                     {selectedBranch === "all"
@@ -982,18 +1088,23 @@ export function SalesAnalysisReportView({
                         ? "متوسط الفاتورة (Ticket)"
                         : "Average Ticket"}
                   </span>
-                  <div className="w-8 h-8 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+                  <div className="w-9 h-9 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
                     {selectedBranch === "all" ? <Award className="size-4" /> : <TrendingUp className="size-4" />}
                   </div>
                 </div>
-                <div className="text-2xl sm:text-3xl font-black text-purple-600 dark:text-purple-400 tracking-tight">
-                  {reportData.averageTicket.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{" "}
-                  <span className="text-xs font-bold text-muted-foreground">ج.م</span>
+                <div className="flex items-end justify-between gap-2 my-1">
+                  <div className="text-2xl sm:text-3xl font-black text-purple-600 dark:text-purple-400 tracking-tight">
+                    {reportData.averageTicket.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{" "}
+                    <span className="text-xs font-bold text-muted-foreground">ج.م</span>
+                  </div>
+                  <svg viewBox="0 0 80 28" className="w-20 h-7 shrink-0 text-purple-500/80">
+                    <path d="M2 22 C18 24, 28 14, 42 16 C56 18, 66 7, 78 5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                  </svg>
                 </div>
-                <div className="mt-2 text-xs font-semibold text-purple-700 dark:text-purple-300">
+                <div className="mt-2 pt-2 border-t border-purple-500/20 text-xs font-semibold text-purple-700 dark:text-purple-300">
                   {selectedBranch === "all" && topBranch ? (
-                    <span className="flex items-center gap-1 font-bold">
-                      الأول: 👑 {topBranch.branchNameAr} ({Math.round(topBranch.totalSales / 1000)}K ج.م)
+                    <span className="flex items-center gap-1 font-bold truncate">
+                      👑 {lang === "ar" ? "الأول:" : "Top:"} {topBranch.branchNameAr} ({Math.round(topBranch.totalSales / 1000)}K ج.م)
                     </span>
                   ) : (
                     <span>{lang === "ar" ? "معدل قيمة السلة للعملية الواحدة" : "Average customer spending per order"}</span>
@@ -1004,226 +1115,177 @@ export function SalesAnalysisReportView({
 
             {/* Deductions, Tips & Operational Strip */}
             <div className="bg-card rounded-2xl p-4 border border-border/80 shadow-xs">
-              <div className="flex items-center justify-between mb-2.5">
-                <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                  {lang === "ar" ? "التسويات والخصومات والمرتجعات التشغيلية" : "Operational Deductions & Adjustments"}
-                </span>
-                <span className="text-[11px] text-muted-foreground font-mono">
-                  المرتجع: {reportData.returnsCount} عمليات
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <Layers className="size-4 text-primary" />
+                  <span className="text-xs font-black text-foreground">
+                    {lang === "ar" ? "التسويات والخصومات والمرتجعات التشغيلية" : "Operational Deductions & Adjustments"}
+                  </span>
+                </div>
+                <span className="text-[11px] text-muted-foreground font-mono bg-secondary px-2 py-0.5 rounded-md">
+                  {lang === "ar" ? `المرتجع: ${reportData.returnsCount} عمليات` : `Returns: ${reportData.returnsCount}`}
                 </span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 text-center">
-                <div className="bg-secondary/60 p-2.5 rounded-xl border border-border/60">
-                  <div className="text-[11px] text-muted-foreground font-bold">{lang === "ar" ? "الخصم" : "Discount"}</div>
-                  <div className="text-sm font-black text-foreground mt-0.5">
-                    {reportData.discount.toFixed(2)} ج.م
+                {[
+                  { label: lang === "ar" ? "الخصم" : "Discount", val: reportData.discount, icon: Tag },
+                  { label: lang === "ar" ? "الخدمة" : "Service", val: reportData.service, icon: Bell },
+                  { label: lang === "ar" ? "الضريبة" : "VAT / Tax", val: reportData.tax, icon: Percent },
+                  { label: lang === "ar" ? "التقريب" : "Rounding", val: reportData.rounding, icon: Scale },
+                  { label: lang === "ar" ? "الإكرامية" : "Tips", val: reportData.tips, icon: Coins },
+                  { label: lang === "ar" ? "المصروفات" : "Expenses", val: reportData.expenses, icon: Wallet },
+                ].map((item) => (
+                  <div key={item.label} className="bg-secondary/50 p-2.5 rounded-xl border border-border/60 flex flex-col items-center justify-center">
+                    <div className="flex items-center gap-1 text-[11px] text-muted-foreground font-bold">
+                      <item.icon className="size-3 text-muted-foreground/80" />
+                      <span>{item.label}</span>
+                    </div>
+                    <div className="text-sm font-black text-foreground mt-1 font-mono">
+                      {item.val.toFixed(2)} <span className="text-[10px] font-bold text-muted-foreground">ج.م</span>
+                    </div>
                   </div>
-                </div>
-                <div className="bg-secondary/60 p-2.5 rounded-xl border border-border/60">
-                  <div className="text-[11px] text-muted-foreground font-bold">{lang === "ar" ? "الخدمة" : "Service"}</div>
-                  <div className="text-sm font-black text-foreground mt-0.5">
-                    {reportData.service.toFixed(2)} ج.م
+                ))}
+                <div className="bg-rose-500/10 p-2.5 rounded-xl border border-rose-500/25 flex flex-col items-center justify-center">
+                  <div className="flex items-center gap-1 text-[11px] text-rose-600 dark:text-rose-400 font-bold">
+                    <RotateCcw className="size-3" />
+                    <span>{lang === "ar" ? `المرتجع (${reportData.returnsCount})` : `Returns (${reportData.returnsCount})`}</span>
                   </div>
-                </div>
-                <div className="bg-secondary/60 p-2.5 rounded-xl border border-border/60">
-                  <div className="text-[11px] text-muted-foreground font-bold">{lang === "ar" ? "الضريبة" : "VAT / Tax"}</div>
-                  <div className="text-sm font-black text-foreground mt-0.5">
-                    {reportData.tax.toFixed(2)} ج.م
-                  </div>
-                </div>
-                <div className="bg-secondary/60 p-2.5 rounded-xl border border-border/60">
-                  <div className="text-[11px] text-muted-foreground font-bold">{lang === "ar" ? "التقريب" : "Rounding"}</div>
-                  <div className="text-sm font-black text-foreground mt-0.5">
-                    {reportData.rounding.toFixed(2)} ج.م
-                  </div>
-                </div>
-                <div className="bg-secondary/60 p-2.5 rounded-xl border border-border/60">
-                  <div className="text-[11px] text-muted-foreground font-bold">{lang === "ar" ? "الإكرامية" : "Tips"}</div>
-                  <div className="text-sm font-black text-foreground mt-0.5">
-                    {reportData.tips.toFixed(2)} ج.م
-                  </div>
-                </div>
-                <div className="bg-secondary/60 p-2.5 rounded-xl border border-border/60">
-                  <div className="text-[11px] text-muted-foreground font-bold">{lang === "ar" ? "المصروفات" : "Expenses"}</div>
-                  <div className="text-sm font-black text-foreground mt-0.5">
-                    {reportData.expenses.toFixed(2)} ج.م
-                  </div>
-                </div>
-                <div className="bg-rose-500/10 p-2.5 rounded-xl border border-rose-500/20">
-                  <div className="text-[11px] text-rose-600 dark:text-rose-400 font-bold">
-                    {lang === "ar" ? `المرتجع (${reportData.returnsCount})` : `Returns (${reportData.returnsCount})`}
-                  </div>
-                  <div className="text-sm font-black text-rose-700 dark:text-rose-400 mt-0.5">
-                    {reportData.returnsAmount.toFixed(2)} ج.م
+                  <div className="text-sm font-black text-rose-700 dark:text-rose-400 mt-1 font-mono">
+                    {reportData.returnsAmount.toFixed(2)} <span className="text-[10px] font-bold">ج.م</span>
                   </div>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* SECTION 2: أنواع الطلب (ORDER CHANNELS) */}
+          {/* SECTION 2: أنواع الطلب (ORDER CHANNELS + DONUT CHART) */}
           <div className="bg-card rounded-2xl p-5 sm:p-6 border border-border/80 shadow-xs space-y-4">
             <div className="flex items-center justify-between flex-wrap gap-2">
-              <div>
-                <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                  <Store className="size-4" />
+                </div>
+                <div>
                   <h2 className="text-base sm:text-lg font-black text-foreground">
                     {lang === "ar" ? "أنواع الطلب وقنوات البيع" : "Order Types & Sales Channels"}
                   </h2>
-                  <span className="text-[11px] font-bold text-muted-foreground bg-secondary px-2 py-0.5 rounded-md">
-                    {selectedBranch === "all" ? "مجمع السلسلة" : "القسم الثاني"}
-                  </span>
+                  <p className="text-xs text-muted-foreground">
+                    {lang === "ar"
+                      ? "توزيع مبيعات التيك أواي والصالة والتوصيل والتطبيقات الخارجية"
+                      : "Distribution of Takeaway, Dine-in, Delivery and Aggregator platforms"}
+                  </p>
                 </div>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {lang === "ar"
-                    ? "توزيع مبيعات التيك أواي والصالة والتوصيل والتطبيقات الخارجية"
-                    : "Distribution of Takeaway, Dine-in, Delivery and Aggregator platforms"}
-                </p>
               </div>
-              <span className="text-xs font-bold text-muted-foreground bg-secondary px-3 py-1 rounded-full">
-                4 {lang === "ar" ? "قنوات بيعية" : "channels"}
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-3 py-1 rounded-full">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                {lang === "ar" ? "4 قنوات بيع نشطة" : "4 active channels"}
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {/* Channel 1: Takeaway */}
-              <div className="relative bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-transparent rounded-2xl p-5 border-2 border-amber-500/50 shadow-xs">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="px-2.5 py-1 text-xs font-black rounded-lg bg-amber-500 text-slate-950 shadow-xs">
-                    {lang === "ar" ? "تيك أواي (Takeaway)" : "Takeaway"}
-                  </span>
-                  <span className="text-xs font-black text-amber-600 dark:text-amber-400 bg-amber-500/15 px-2 py-0.5 rounded-md">
-                    {reportData.channels.takeaway.percent}%
-                  </span>
-                </div>
-                <div className="space-y-1 mt-2">
-                  <div className="text-xs text-muted-foreground">{lang === "ar" ? "المبيعات" : "Total Sales"}</div>
-                  <div className="text-xl sm:text-2xl font-black text-foreground">
-                    {reportData.channels.takeaway.sales.toLocaleString("en-US", { minimumFractionDigits: 2 })}{" "}
-                    <span className="text-xs font-bold text-muted-foreground">ج.م</span>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+              <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                {[
+                  {
+                    key: "takeaway",
+                    title: lang === "ar" ? "تيك أواي (Takeaway)" : "Takeaway",
+                    data: reportData.channels.takeaway,
+                    border: "border-amber-500/45 bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-transparent",
+                    pill: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+                    bar: "bg-amber-500",
+                  },
+                  {
+                    key: "delivery",
+                    title: lang === "ar" ? "التوصيل (Delivery)" : "Delivery",
+                    data: reportData.channels.delivery,
+                    border: "border-blue-500/30 bg-blue-500/5",
+                    pill: "bg-blue-500/15 text-blue-700 dark:text-blue-300",
+                    bar: "bg-blue-500",
+                  },
+                  {
+                    key: "dineIn",
+                    title: lang === "ar" ? "الصالة (Dine-in)" : "Dine-in",
+                    data: reportData.channels.dineIn,
+                    border: "border-emerald-500/30 bg-emerald-500/5",
+                    pill: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+                    bar: "bg-emerald-500",
+                  },
+                  {
+                    key: "aggregators",
+                    title: lang === "ar" ? "المصادر (Aggregators)" : "Aggregators",
+                    data: reportData.channels.aggregators,
+                    border: "border-border/70 bg-secondary/40",
+                    pill: "bg-secondary text-muted-foreground",
+                    bar: "bg-purple-500",
+                  },
+                ].map((ch) => (
+                  <div key={ch.key} className={`rounded-2xl p-4 border shadow-xs flex flex-col justify-between ${ch.border}`}>
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <span className="text-xs font-black text-foreground truncate">{ch.title}</span>
+                      <span className={`text-[11px] font-black px-2 py-0.5 rounded-full shrink-0 ${ch.pill}`}>
+                        {ch.data.percent}%
+                      </span>
+                    </div>
+                    <div className="space-y-2">
+                      <div className="text-[11px] text-muted-foreground">{lang === "ar" ? "المبيعات" : "Total Sales"}</div>
+                      <div className="text-lg sm:text-xl font-black text-foreground font-mono">
+                        {ch.data.sales.toLocaleString("en-US", { minimumFractionDigits: 2 })}{" "}
+                        <span className="text-[10px] font-bold text-muted-foreground">ج.م</span>
+                      </div>
+                      <div className="w-full h-1.5 rounded-full bg-border/60 overflow-hidden">
+                        <div className={`h-full rounded-full ${ch.bar}`} style={{ width: `${Math.min(100, ch.data.percent)}%` }} />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 mt-3 pt-2.5 border-t border-border/50 text-xs">
+                      <div>
+                        <span className="text-muted-foreground block text-[10px]">{lang === "ar" ? "العدد" : "Count"}</span>
+                        <span className="font-bold text-foreground">
+                          {ch.data.count.toLocaleString("en-US")} {lang === "ar" ? "طلب" : "orders"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground block text-[10px]">{lang === "ar" ? "المتوسط" : "Average"}</span>
+                        <span className="font-bold text-foreground font-mono">
+                          {ch.data.avg.toFixed(2)} ج.م
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2 mt-4 pt-3 border-t border-amber-500/20 text-xs">
-                  <div>
-                    <span className="text-muted-foreground block text-[11px]">{lang === "ar" ? "العدد" : "Count"}</span>
-                    <span className="font-bold text-foreground text-sm">
-                      {reportData.channels.takeaway.count.toLocaleString("en-US")} {lang === "ar" ? "طلب" : "orders"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block text-[11px]">{lang === "ar" ? "المتوسط" : "Average"}</span>
-                    <span className="font-bold text-foreground text-sm">
-                      {reportData.channels.takeaway.avg.toFixed(2)} ج.م
-                    </span>
-                  </div>
-                </div>
+                ))}
               </div>
 
-              {/* Channel 2: Delivery */}
-              <div className="bg-secondary/40 rounded-2xl p-5 border border-border/70 opacity-80 hover:opacity-100 transition">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="px-2.5 py-1 text-xs font-bold rounded-lg bg-secondary text-foreground">
-                    {lang === "ar" ? "التوصيل (Delivery)" : "Delivery"}
-                  </span>
-                  <span className="text-xs font-bold text-muted-foreground">{reportData.channels.delivery.percent}%</span>
-                </div>
-                <div className="space-y-1 mt-2">
-                  <div className="text-xs text-muted-foreground">{lang === "ar" ? "المبيعات" : "Total Sales"}</div>
-                  <div className="text-xl sm:text-2xl font-black text-foreground">
-                    {reportData.channels.delivery.sales.toLocaleString("en-US", { minimumFractionDigits: 2 })}{" "}
-                    <span className="text-xs font-bold text-muted-foreground">ج.م</span>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2 mt-4 pt-3 border-t border-border/70 text-xs">
-                  <div>
-                    <span className="text-muted-foreground block text-[11px]">{lang === "ar" ? "العدد" : "Count"}</span>
-                    <span className="font-bold text-foreground text-sm">
-                      {reportData.channels.delivery.count.toLocaleString("en-US")} {lang === "ar" ? "طلب" : "orders"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block text-[11px]">{lang === "ar" ? "المتوسط" : "Average"}</span>
-                    <span className="font-bold text-foreground text-sm">{reportData.channels.delivery.avg.toFixed(2)} ج.م</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Channel 3: Dine-in */}
-              <div className="bg-secondary/40 rounded-2xl p-5 border border-border/70 opacity-80 hover:opacity-100 transition">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="px-2.5 py-1 text-xs font-bold rounded-lg bg-secondary text-foreground">
-                    {lang === "ar" ? "الصالة (Dine-in)" : "Dine-in"}
-                  </span>
-                  <span className="text-xs font-bold text-muted-foreground">{reportData.channels.dineIn.percent}%</span>
-                </div>
-                <div className="space-y-1 mt-2">
-                  <div className="text-xs text-muted-foreground">{lang === "ar" ? "المبيعات" : "Total Sales"}</div>
-                  <div className="text-xl sm:text-2xl font-black text-foreground">
-                    {reportData.channels.dineIn.sales.toLocaleString("en-US", { minimumFractionDigits: 2 })}{" "}
-                    <span className="text-xs font-bold text-muted-foreground">ج.م</span>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2 mt-4 pt-3 border-t border-border/70 text-xs">
-                  <div>
-                    <span className="text-muted-foreground block text-[11px]">{lang === "ar" ? "العدد" : "Count"}</span>
-                    <span className="font-bold text-foreground text-sm">
-                      {reportData.channels.dineIn.count.toLocaleString("en-US")} {lang === "ar" ? "طلب" : "orders"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block text-[11px]">{lang === "ar" ? "المتوسط" : "Average"}</span>
-                    <span className="font-bold text-foreground text-sm">{reportData.channels.dineIn.avg.toFixed(2)} ج.م</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Channel 4: Aggregators */}
-              <div className="bg-secondary/40 rounded-2xl p-5 border border-border/70 opacity-80 hover:opacity-100 transition">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="px-2.5 py-1 text-xs font-bold rounded-lg bg-secondary text-foreground">
-                    {lang === "ar" ? "المصادر (Aggregators)" : "Aggregators"}
-                  </span>
-                  <span className="text-xs font-bold text-muted-foreground">{reportData.channels.aggregators.percent}%</span>
-                </div>
-                <div className="space-y-1 mt-2">
-                  <div className="text-xs text-muted-foreground">{lang === "ar" ? "المبيعات" : "Total Sales"}</div>
-                  <div className="text-xl sm:text-2xl font-black text-foreground">
-                    {reportData.channels.aggregators.sales.toLocaleString("en-US", { minimumFractionDigits: 2 })}{" "}
-                    <span className="text-xs font-bold text-muted-foreground">ج.م</span>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2 mt-4 pt-3 border-t border-border/70 text-xs">
-                  <div>
-                    <span className="text-muted-foreground block text-[11px]">{lang === "ar" ? "العدد" : "Count"}</span>
-                    <span className="font-bold text-foreground text-sm">
-                      {reportData.channels.aggregators.count.toLocaleString("en-US")} {lang === "ar" ? "طلب" : "orders"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground block text-[11px]">{lang === "ar" ? "المتوسط" : "Average"}</span>
-                    <span className="font-bold text-foreground text-sm">{reportData.channels.aggregators.avg.toFixed(2)} ج.م</span>
-                  </div>
-                </div>
+              <div className="lg:col-span-4">
+                <AnalyticsDonutCard
+                  title={lang === "ar" ? "توزيع المبيعات حسب القنوات" : "Sales by Channel"}
+                  centerLabel={lang === "ar" ? "إجمالي المبيعات" : "Total Sales"}
+                  centerValue={reportData.netSales.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                  segments={[
+                    { label: lang === "ar" ? "تيك أواي" : "Takeaway", percent: reportData.channels.takeaway.percent, color: "#f59e0b", dotClass: "bg-amber-500" },
+                    { label: lang === "ar" ? "التوصيل" : "Delivery", percent: reportData.channels.delivery.percent, color: "#3b82f6", dotClass: "bg-blue-500" },
+                    { label: lang === "ar" ? "الصالة" : "Dine-in", percent: reportData.channels.dineIn.percent, color: "#10b981", dotClass: "bg-emerald-500" },
+                    { label: lang === "ar" ? "المصادر" : "Aggregators", percent: reportData.channels.aggregators.percent, color: "#8b5cf6", dotClass: "bg-purple-500" },
+                  ]}
+                />
               </div>
             </div>
           </div>
 
-          {/* SECTION 3: طرق الدفع والتحصيل (PAYMENT METHODS) */}
+          {/* SECTION 3: طرق الدفع والتحصيل (PAYMENT METHODS + DONUT CHART) */}
           <div className="bg-card rounded-2xl p-5 sm:p-6 border border-border/80 shadow-xs space-y-4">
             <div className="flex items-center justify-between flex-wrap gap-2">
-              <div>
-                <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                  <CreditCard className="size-4" />
+                </div>
+                <div>
                   <h2 className="text-base sm:text-lg font-black text-foreground">
                     {lang === "ar" ? "أنواع الدفع والتحصيل المالي" : "Payment Methods & Tender Breakdown"}
                   </h2>
-                  <span className="text-[11px] font-bold text-muted-foreground bg-secondary px-2 py-0.5 rounded-md">
-                    {selectedBranch === "all" ? "مجمع السلسلة" : "القسم الثالث"}
-                  </span>
+                  <p className="text-xs text-muted-foreground">
+                    {lang === "ar"
+                      ? "تفصيل النقدية والبطاقات ومتحصلات التطبيقات الإلكترونية"
+                      : "Cash, Card POS, and platform collections audit"}
+                  </p>
                 </div>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {lang === "ar"
-                    ? "تفصيل النقدية والبطاقات ومتحصلات التطبيقات الإلكترونية"
-                    : "Cash, Card POS, and platform collections audit"}
-                </p>
               </div>
               <div className="text-xs font-black text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">
                 {lang === "ar" ? "إجمالي المحصل: " : "Collected: "}
@@ -1231,120 +1293,112 @@ export function SalesAnalysisReportView({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-              {/* 1. Cash */}
-              <div className="bg-emerald-500/5 rounded-2xl p-4 border border-emerald-500/30">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold text-xs">
-                    <Banknote className="size-4" />
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+              <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2.5">
+                {[
+                  {
+                    key: "cash",
+                    title: lang === "ar" ? "نقدي (Cash)" : "Cash",
+                    data: reportData.payments.cash,
+                    unit: lang === "ar" ? "فاتورة" : "bills",
+                    cardCls: "bg-emerald-500/5 border-emerald-500/30",
+                    iconBg: "bg-emerald-600 text-white",
+                    pillCls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+                    valCls: "text-emerald-700 dark:text-emerald-300",
+                    barCls: "bg-emerald-500/70",
+                    icon: <Banknote className="size-4" />,
+                  },
+                  {
+                    key: "visa",
+                    title: lang === "ar" ? "بطاقات (Visa)" : "Visa / Card",
+                    data: reportData.payments.visa,
+                    unit: lang === "ar" ? "عملية" : "tx",
+                    cardCls: "bg-blue-500/5 border-blue-500/30",
+                    iconBg: "bg-blue-600 text-white",
+                    pillCls: "bg-blue-500/15 text-blue-700 dark:text-blue-300",
+                    valCls: "text-blue-700 dark:text-blue-300",
+                    barCls: "bg-blue-500/70",
+                    icon: <CreditCard className="size-4" />,
+                  },
+                  {
+                    key: "cod",
+                    title: lang === "ar" ? "عند الاستلام (COD)" : "COD",
+                    data: reportData.payments.aggregatorCash,
+                    unit: lang === "ar" ? "فواتير" : "bills",
+                    cardCls: "bg-amber-500/5 border-amber-500/30",
+                    iconBg: "bg-amber-600 text-white",
+                    pillCls: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+                    valCls: "text-amber-700 dark:text-amber-300",
+                    barCls: "bg-amber-500/70",
+                    icon: <span>🛵</span>,
+                  },
+                  {
+                    key: "online",
+                    title: lang === "ar" ? "أونلاين (Online)" : "Online",
+                    data: reportData.payments.aggregatorVisa,
+                    unit: lang === "ar" ? "فواتير" : "bills",
+                    cardCls: "bg-purple-500/5 border-purple-500/30",
+                    iconBg: "bg-purple-600 text-white",
+                    pillCls: "bg-purple-500/15 text-purple-700 dark:text-purple-300",
+                    valCls: "text-purple-700 dark:text-purple-300",
+                    barCls: "bg-purple-500/70",
+                    icon: <span>🌐</span>,
+                  },
+                  {
+                    key: "other",
+                    title: lang === "ar" ? "أخرى (Other)" : "Other",
+                    data: reportData.payments.other,
+                    unit: lang === "ar" ? "حركة" : "tx",
+                    cardCls: "bg-secondary/40 border-border/70",
+                    iconBg: "bg-slate-600 text-white",
+                    pillCls: "bg-secondary text-muted-foreground",
+                    valCls: "text-foreground",
+                    barCls: "bg-slate-400/70",
+                    icon: <span>⋯</span>,
+                  },
+                ].map((pm) => (
+                  <div key={pm.key} className={`rounded-2xl p-3.5 border flex flex-col justify-between ${pm.cardCls}`}>
+                    <div className="flex items-center justify-between mb-2">
+                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs ${pm.iconBg}`}>
+                        {pm.icon}
+                      </div>
+                      <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${pm.pillCls}`}>
+                        {pm.data.percent}%
+                      </span>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-bold text-muted-foreground truncate">{pm.title}</div>
+                      <div className={`text-base font-black mt-1 font-mono ${pm.valCls}`}>
+                        {pm.data.total.toLocaleString("en-US", { minimumFractionDigits: 2 })}{" "}
+                        <span className="text-[10px] font-bold">ج.م</span>
+                      </div>
+                    </div>
+                    <div className="flex items-end gap-1 h-4 my-2 opacity-60">
+                      {[30, 60, 45, 80, 50, 90].map((h, idx) => (
+                        <span key={idx} className={`flex-1 rounded-t ${pm.barCls}`} style={{ height: pm.data.total > 0 ? `${h}%` : "15%" }} />
+                      ))}
+                    </div>
+                    <div className="text-[11px] text-muted-foreground font-semibold pt-2 border-t border-border/50">
+                      {lang === "ar" ? "العدد: " : "Count: "}
+                      <strong className="text-foreground">{pm.data.count.toLocaleString("en-US")}</strong> {pm.unit}
+                    </div>
                   </div>
-                  <span className="text-xs font-black text-emerald-700 dark:text-emerald-400 bg-emerald-500/15 px-2 py-0.5 rounded-full">
-                    {reportData.payments.cash.percent}%
-                  </span>
-                </div>
-                <div className="text-xs font-bold text-muted-foreground">
-                  {lang === "ar" ? "كاش نقدي (Cash)" : "Cash In Hand"}
-                </div>
-                <div className="text-lg font-black text-emerald-700 dark:text-emerald-300 mt-1">
-                  {reportData.payments.cash.total.toLocaleString("en-US", { minimumFractionDigits: 2 })}{" "}
-                  <span className="text-[10px] font-bold">ج.م</span>
-                </div>
-                <div className="text-xs text-muted-foreground font-semibold mt-2 pt-2 border-t border-emerald-500/20">
-                  {lang === "ar" ? "العدد: " : "Count: "}
-                  <strong className="text-foreground">{reportData.payments.cash.count.toLocaleString("en-US")}</strong> {lang === "ar" ? "فاتورة" : "bills"}
-                </div>
+                ))}
               </div>
 
-              {/* 2. Visa */}
-              <div className="bg-blue-500/5 rounded-2xl p-4 border border-blue-500/30">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs">
-                    <CreditCard className="size-4" />
-                  </div>
-                  <span className="text-xs font-black text-blue-700 dark:text-blue-400 bg-blue-500/15 px-2 py-0.5 rounded-full">
-                    {reportData.payments.visa.percent}%
-                  </span>
-                </div>
-                <div className="text-xs font-bold text-muted-foreground">
-                  {lang === "ar" ? "فيزا وبطاقات (Visa)" : "Credit Cards (Visa)"}
-                </div>
-                <div className="text-lg font-black text-blue-700 dark:text-blue-300 mt-1">
-                  {reportData.payments.visa.total.toLocaleString("en-US", { minimumFractionDigits: 2 })}{" "}
-                  <span className="text-[10px] font-bold">ج.م</span>
-                </div>
-                <div className="text-xs text-muted-foreground font-semibold mt-2 pt-2 border-t border-blue-500/20">
-                  {lang === "ar" ? "العدد: " : "Count: "}
-                  <strong className="text-foreground">{reportData.payments.visa.count.toLocaleString("en-US")}</strong> {lang === "ar" ? "عملية" : "tx"}
-                </div>
-              </div>
-
-              {/* 3. Aggregator Cash */}
-              <div className="bg-amber-500/5 rounded-2xl p-4 border border-amber-500/30">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="w-8 h-8 rounded-lg bg-amber-600 text-white flex items-center justify-center font-bold text-xs">
-                    🛵
-                  </div>
-                  <span className="text-xs font-black text-amber-700 dark:text-amber-400 bg-amber-500/15 px-2 py-0.5 rounded-full">
-                    {reportData.payments.aggregatorCash.percent}%
-                  </span>
-                </div>
-                <div className="text-xs font-bold text-muted-foreground">
-                  {lang === "ar" ? "كاش المصادر (COD)" : "Aggregator COD"}
-                </div>
-                <div className="text-lg font-black text-amber-700 dark:text-amber-300 mt-1">
-                  {reportData.payments.aggregatorCash.total.toLocaleString("en-US", { minimumFractionDigits: 2 })}{" "}
-                  <span className="text-[10px] font-bold">ج.م</span>
-                </div>
-                <div className="text-xs text-muted-foreground font-semibold mt-2 pt-2 border-t border-amber-500/20">
-                  {lang === "ar" ? "العدد: " : "Count: "}
-                  <strong className="text-foreground">{reportData.payments.aggregatorCash.count}</strong> {lang === "ar" ? "فواتير" : "bills"}
-                </div>
-              </div>
-
-              {/* 4. Aggregator Visa */}
-              <div className="bg-indigo-500/5 rounded-2xl p-4 border border-indigo-500/30">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-xs">
-                    🌐
-                  </div>
-                  <span className="text-xs font-black text-indigo-700 dark:text-indigo-400 bg-indigo-500/15 px-2 py-0.5 rounded-full">
-                    {reportData.payments.aggregatorVisa.percent}%
-                  </span>
-                </div>
-                <div className="text-xs font-bold text-muted-foreground">
-                  {lang === "ar" ? "فيزا المصادر (Online)" : "Aggregator Online"}
-                </div>
-                <div className="text-lg font-black text-indigo-700 dark:text-indigo-300 mt-1">
-                  {reportData.payments.aggregatorVisa.total.toLocaleString("en-US", { minimumFractionDigits: 2 })}{" "}
-                  <span className="text-[10px] font-bold">ج.م</span>
-                </div>
-                <div className="text-xs text-muted-foreground font-semibold mt-2 pt-2 border-t border-indigo-500/20">
-                  {lang === "ar" ? "العدد: " : "Count: "}
-                  <strong className="text-foreground">{reportData.payments.aggregatorVisa.count}</strong> {lang === "ar" ? "فواتير" : "bills"}
-                </div>
-              </div>
-
-              {/* 5. Other */}
-              <div className="bg-secondary/40 rounded-2xl p-4 border border-border/70 opacity-70">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="w-8 h-8 rounded-lg bg-secondary text-muted-foreground flex items-center justify-center font-bold text-xs">
-                    ⚡
-                  </div>
-                  <span className="text-xs font-bold text-muted-foreground">
-                    {reportData.payments.other.percent}%
-                  </span>
-                </div>
-                <div className="text-xs font-bold text-muted-foreground">
-                  {lang === "ar" ? "أخرى (Other)" : "Other"}
-                </div>
-                <div className="text-lg font-black text-muted-foreground mt-1">
-                  {reportData.payments.other.total.toFixed(2)}{" "}
-                  <span className="text-[10px] font-bold">ج.م</span>
-                </div>
-                <div className="text-xs text-muted-foreground font-semibold mt-2 pt-2 border-t border-border/70">
-                  {lang === "ar" ? "العدد: " : "Count: "}
-                  <strong className="text-muted-foreground">{reportData.payments.other.count}</strong>
-                </div>
+              <div className="lg:col-span-4">
+                <AnalyticsDonutCard
+                  title={lang === "ar" ? "توزيع التحصيل المالي" : "Tender Distribution"}
+                  centerLabel={lang === "ar" ? "إجمالي التحصيل" : "Collected"}
+                  centerValue={reportData.netSales.toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                  segments={[
+                    { label: lang === "ar" ? "نقدي" : "Cash", percent: reportData.payments.cash.percent, color: "#10b981", dotClass: "bg-emerald-500" },
+                    { label: lang === "ar" ? "بطاقات" : "Cards", percent: reportData.payments.visa.percent, color: "#3b82f6", dotClass: "bg-blue-500" },
+                    { label: "COD", percent: reportData.payments.aggregatorCash.percent, color: "#f59e0b", dotClass: "bg-amber-500" },
+                    { label: "Online", percent: reportData.payments.aggregatorVisa.percent, color: "#8b5cf6", dotClass: "bg-purple-500" },
+                    { label: lang === "ar" ? "أخرى" : "Other", percent: reportData.payments.other.percent, color: "#64748b", dotClass: "bg-slate-500" },
+                  ]}
+                />
               </div>
             </div>
           </div>
@@ -1361,7 +1415,7 @@ export function SalesAnalysisReportView({
                   {lang === "ar" ? "جدول مقارنة وترتيب مبيعات كافة الفروع" : "All Branches Performance & Ranking Matrix"}
                 </h2>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                  10 {lang === "ar" ? "فروع تشغيلية" : "branches"}
+                  {availableBranches.length} {lang === "ar" ? "فروع تشغيلية" : "branches"}
                 </span>
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
