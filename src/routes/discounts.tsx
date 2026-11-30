@@ -395,17 +395,17 @@ function DiscountsPage() {
     if (d.scope === "categories") {
       const names = d.categoryNames?.map((c) => pick(c.ar, c.en)).join("، ") || pick("فئات مختارة", "Selected Categories");
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/30" title={names}>
-          <Layers className="size-3 shrink-0" />
-          <span className="truncate max-w-[200px]">{names}</span>
+        <span className="inline-flex items-start gap-1 px-2 py-1 rounded-md text-[11px] font-bold bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/30" title={names}>
+          <Layers className="size-3 shrink-0 mt-0.5" />
+          <span className="whitespace-pre-line leading-relaxed">{formatWordsPerLine(names, 4)}</span>
         </span>
       );
     }
     const prodNames = d.productNames?.map((p) => pick(p.ar, p.en)).join("، ") || pick("أصناف محددة", "Specific Products");
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30" title={prodNames}>
-        <ShoppingBag className="size-3 shrink-0" />
-        <span className="truncate max-w-[200px]">{prodNames}</span>
+      <span className="inline-flex items-start gap-1 px-2 py-1 rounded-md text-[11px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30" title={prodNames}>
+        <ShoppingBag className="size-3 shrink-0 mt-0.5" />
+        <span className="whitespace-pre-line leading-relaxed">{formatWordsPerLine(prodNames, 4)}</span>
       </span>
     );
   };
