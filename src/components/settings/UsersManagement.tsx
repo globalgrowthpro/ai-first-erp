@@ -237,7 +237,10 @@ export function UsersManagement() {
         u.name.en.toLowerCase().includes(searchQuery.toLowerCase()) ||
         u.email.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesDept = deptFilter === "all" || u.departmentId === deptFilter;
-      const matchesRole = roleFilter === "all" || (u.roles || []).includes(roleFilter);
+      const matchesRole =
+        roleFilter === "all" ||
+        u.role === roleFilter ||
+        (u.roles || []).includes(roleFilter);
       return matchesSearch && matchesDept && matchesRole;
     });
   }, [usersList, searchQuery, deptFilter, roleFilter]);
@@ -1041,16 +1044,16 @@ export function UsersManagement() {
                       </td>
 
                       {/* Position */}
-                      <td className="p-3">
-                        <span className="inline-block px-2 py-0.5 rounded-md border border-border bg-muted text-[11px] font-bold">
+                      <td className="p-3 whitespace-nowrap">
+                        <span className="inline-block px-2 py-0.5 rounded-md border border-border bg-muted text-[11px] font-bold whitespace-nowrap">
                           {pos ? pick(pos.title.ar, pos.title.en) : user.positionId || "—"}
                         </span>
                       </td>
 
                       {/* Role */}
-                      <td className="p-3">
+                      <td className="p-3 whitespace-nowrap">
                         <span
-                          className={`inline-block px-2.5 py-0.5 rounded-md border font-bold text-[10px] uppercase ${getRoleBadgeClass(
+                          className={`inline-block px-2.5 py-0.5 rounded-md border font-bold text-[10px] uppercase whitespace-nowrap ${getRoleBadgeClass(
                             user.role
                           )}`}
                         >
@@ -1059,24 +1062,24 @@ export function UsersManagement() {
                       </td>
 
                       {/* Allowed Pages Badge Count */}
-                      <td className="p-3">
-                        <div className="flex items-center gap-1.5">
-                          <span className="px-2 py-0.5 rounded-md bg-background border border-border font-mono font-bold text-xs">
+                      <td className="p-3 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded-md bg-background border border-border font-mono font-bold text-xs whitespace-nowrap">
                             {user.allowedPages.length} / {systemPages.length}
                           </span>
-                          <span className="text-[10px] text-muted-foreground font-medium">
+                          <span className="text-[10px] text-muted-foreground font-medium whitespace-nowrap">
                             {lang === "ar" ? "صفحة" : "pages"}
                           </span>
                         </div>
                       </td>
 
                       {/* Allowed Actions Count */}
-                      <td className="p-3">
-                        <div className="flex items-center gap-1.5">
-                          <span className="px-2 py-0.5 rounded-md bg-accent/15 text-accent-foreground border border-border font-mono font-bold text-xs">
+                      <td className="p-3 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded-md bg-accent/15 text-accent-foreground border border-border font-mono font-bold text-xs whitespace-nowrap">
                             {user.allowedActions.length} / {systemActions.length}
                           </span>
-                          <span className="text-[10px] text-muted-foreground font-medium">
+                          <span className="text-[10px] text-muted-foreground font-medium whitespace-nowrap">
                             {lang === "ar" ? "إجراء" : "actions"}
                           </span>
                         </div>
