@@ -6917,9 +6917,13 @@
 
       const currentBranchId = typeof resolveBranchId === "function" ? resolveBranchId() : "";
       const currentBranchSlug = typeof currentBranch === "string" ? currentBranch : "";
+      const now = new Date();
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
       for (const rule of rules) {
         if (!rule.isActive) continue;
+        if (rule.startDate && todayStr < rule.startDate) continue;
+        if (rule.endDate && todayStr > rule.endDate) continue;
 
         if (Array.isArray(rule.branchIds) && rule.branchIds.length > 0 && !rule.branchIds.includes("all")) {
           const matchesBranch =
@@ -6933,10 +6937,14 @@
           applies = true;
         } else if (rule.scope === "categories") {
           applies = (rule.categories || []).some(c =>
-            c === prod.category || prod.category.includes(c) || c.includes(prod.category)
+            c === prod.category ||
+            (prod.categoryId && c === prod.categoryId) ||
+            (prod.category && (prod.category.includes(c) || c.includes(prod.category)))
           );
         } else if (rule.scope === "products") {
-          applies = (rule.skus || []).includes(prod.sku);
+          applies =
+            (rule.skus || []).includes(prod.sku) ||
+            (prod.id && (rule.skus || []).includes(prod.id));
         }
 
         if (applies) {
