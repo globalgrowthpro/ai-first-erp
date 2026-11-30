@@ -76,6 +76,15 @@ export const Route = createFileRoute("/discounts")({
   component: DiscountsPage,
 });
 
+function formatWordsPerLine(text: string, wordsPerLine = 4): string {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  for (let i = 0; i < words.length; i += wordsPerLine) {
+    lines.push(words.slice(i, i + wordsPerLine).join(" "));
+  }
+  return lines.join("\n");
+}
+
 function DiscountsPage() {
   const { t, pick, money, n, dir } = useI18n();
   const {
@@ -761,13 +770,13 @@ function DiscountsPage() {
                     </Td>
 
                     {/* Name & Desc */}
-                    <Td className="max-w-xs">
-                      <div className="font-bold text-xs text-foreground">
-                        {pick(d.name.ar, d.name.en)}
+                    <Td className="align-top">
+                      <div className="font-bold text-xs text-foreground whitespace-pre-line leading-relaxed">
+                        {formatWordsPerLine(pick(d.name.ar, d.name.en), 4)}
                       </div>
                       {d.description && (
-                        <div className="text-[10px] text-muted-foreground truncate max-w-[280px]">
-                          {pick(d.description.ar, d.description.en)}
+                        <div className="text-[10px] text-muted-foreground whitespace-pre-line leading-relaxed mt-0.5">
+                          {formatWordsPerLine(pick(d.description.ar, d.description.en), 4)}
                         </div>
                       )}
                     </Td>
