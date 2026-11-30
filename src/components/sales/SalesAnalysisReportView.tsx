@@ -38,7 +38,6 @@ import { Btn, StatusPill, TablePagination, usePagination } from "@/components/ki
 import { usePosOrdersStore, BRANCH_NAMES_MAP, type AdminPosOrder } from "@/lib/pos-orders-store";
 import { useInventoryStore } from "@/lib/inventory-store";
 import { useSalesStore, type BizDocument } from "@/lib/documents-store";
-import { NETWORK_BRANCHES_CONFIG } from "@/lib/branches-sales-seed";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -57,21 +56,12 @@ export function SalesAnalysisReportView({
   const { documents: salesDocuments } = useSalesStore();
 
   const availableBranches = useMemo(() => {
-    if (dbBranches.length > 0) {
-      return dbBranches.map((b) => ({
-        id: b.code || b.id,
-        uuid: b.id,
-        code: b.code,
-        name: b.name,
-        city: b.city || b.district || "منطقة تشغيل",
-      }));
-    }
-    return NETWORK_BRANCHES_CONFIG.map((b) => ({
-      id: b.id,
+    return dbBranches.map((b) => ({
+      id: b.code || b.id,
       uuid: b.id,
-      code: b.id,
+      code: b.code,
       name: b.name,
-      city: b.city,
+      city: b.city || b.district || "منطقة تشغيل",
     }));
   }, [dbBranches]);
 
@@ -86,7 +76,7 @@ export function SalesAnalysisReportView({
   // Filters State
   const [selectedChain, setSelectedChain] = useState<string>("wazeer_el_helw");
   const [selectedBranch, setSelectedBranch] = useState<string>(initialBranch);
-  const [dateRangePreset, setDateRangePreset] = useState<"all" | "oct_2026" | "this_month" | "last_month" | "today" | "all_time" | "custom">("all");
+  const [dateRangePreset, setDateRangePreset] = useState<"all" | "this_month" | "last_month" | "today" | "all_time" | "custom">("all");
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
   const [selectedShift, setSelectedShift] = useState<string>("all");
@@ -99,15 +89,12 @@ export function SalesAnalysisReportView({
   const reportPrintRef = useRef<HTMLDivElement>(null);
 
   // Handle Preset Changes
-  const handlePresetChange = (preset: "all" | "oct_2026" | "this_month" | "last_month" | "today" | "all_time" | "custom") => {
+  const handlePresetChange = (preset: "all" | "this_month" | "last_month" | "today" | "all_time" | "custom") => {
     setDateRangePreset(preset);
     const now = new Date();
     if (preset === "all") {
       setDateFrom("");
       setDateTo("");
-    } else if (preset === "oct_2026") {
-      setDateFrom("2026-10-01");
-      setDateTo("2026-10-31");
     } else if (preset === "today") {
       const y = now.getFullYear();
       const m = String(now.getMonth() + 1).padStart(2, "0");
@@ -126,8 +113,9 @@ export function SalesAnalysisReportView({
       setDateFrom(`${y}-${m}-01`);
       setDateTo(`${y}-${m}-${new Date(y, prev.getMonth() + 1, 0).getDate()}`);
     } else if (preset === "all_time") {
-      setDateFrom("2026-01-01");
-      setDateTo("2026-12-31");
+      const y = now.getFullYear();
+      setDateFrom(`${y}-01-01`);
+      setDateTo(`${y}-12-31`);
     }
   };
 
@@ -696,12 +684,11 @@ export function SalesAnalysisReportView({
               className="bg-transparent text-foreground font-bold text-xs outline-none cursor-pointer"
             >
               <option value="all">{lang === "ar" ? "كافة الفترات (سجل POS الكامل)" : "All Periods (Full POS History)"}</option>
-              <option value="oct_2026">أكتوبر 2026 (تقرير السلسلة المعتمد)</option>
-              <option value="today">اليوم (Today)</option>
-              <option value="this_month">الشهر الحالي (This Month)</option>
-              <option value="last_month">الشهر السابق (Last Month)</option>
-              <option value="all_time">كامل السنة (Full Year)</option>
-              <option value="custom">تاريخ مخصص (Custom)</option>
+              <option value="today">{lang === "ar" ? "اليوم (Today)" : "Today"}</option>
+              <option value="this_month">{lang === "ar" ? "الشهر الحالي (This Month)" : "This Month"}</option>
+              <option value="last_month">{lang === "ar" ? "الشهر السابق (Last Month)" : "Last Month"}</option>
+              <option value="all_time">{lang === "ar" ? "كامل السنة (Full Year)" : "Full Year"}</option>
+              <option value="custom">{lang === "ar" ? "تاريخ مخصص (Custom)" : "Custom Range"}</option>
             </select>
           </div>
 
