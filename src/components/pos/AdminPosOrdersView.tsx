@@ -569,7 +569,7 @@ function AdminPosOrdersInner() {
   return (
     <div className="space-y-4">
       {/* 1. POS Retail Performance KPIs (Updates dynamically with active date range & filters) */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         <KpiCard
           label={
             isFiltered
