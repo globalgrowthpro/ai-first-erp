@@ -36,6 +36,7 @@ import { safeDownloadWorkbook } from "@/lib/excel-utils";
 import { useI18n } from "@/lib/i18n";
 import { Btn, StatusPill, TablePagination, usePagination } from "@/components/kit";
 import { usePosOrdersStore, BRANCH_NAMES_MAP, type AdminPosOrder } from "@/lib/pos-orders-store";
+import { useInventoryStore } from "@/lib/inventory-store";
 import { useSalesStore, type BizDocument } from "@/lib/documents-store";
 import { NETWORK_BRANCHES_CONFIG } from "@/lib/branches-sales-seed";
 import { toast } from "sonner";
@@ -52,7 +53,35 @@ export function SalesAnalysisReportView({
 }: SalesAnalysisReportViewProps) {
   const { lang, money, pick } = useI18n();
   const { orders: livePosOrders, refresh: refreshOrders, loading: posLoading } = usePosOrdersStore();
+  const { branches: dbBranches = [] } = useInventoryStore();
   const { documents: salesDocuments } = useSalesStore();
+
+  const availableBranches = useMemo(() => {
+    if (dbBranches.length > 0) {
+      return dbBranches.map((b) => ({
+        id: b.code || b.id,
+        uuid: b.id,
+        code: b.code,
+        name: b.name,
+        city: b.city || b.district || "منطقة تشغيل",
+      }));
+    }
+    return NETWORK_BRANCHES_CONFIG.map((b) => ({
+      id: b.id,
+      uuid: b.id,
+      code: b.id,
+      name: b.name,
+      city: b.city,
+    }));
+  }, [dbBranches]);
+
+  const getBranchDisplayName = (branchKey: string, locale: "ar" | "en" = "ar") => {
+    const found = availableBranches.find((b) => b.id === branchKey || b.uuid === branchKey || b.code === branchKey);
+    if (found) return locale === "ar" ? found.name.ar : found.name.en;
+    const mapped = BRANCH_NAMES_MAP[branchKey];
+    if (mapped) return locale === "ar" ? mapped.ar : mapped.en;
+    return branchKey;
+  };
 
   // Filters State
   const [selectedChain, setSelectedChain] = useState<string>("wazeer_el_helw");
@@ -104,8 +133,16 @@ export function SalesAnalysisReportView({
 
   // Filtered orders matching branch (or all branches) & date range strictly from the live store
   const matchingOrders = useMemo(() => {
+    const selectedObj = availableBranches.find(
+      (b) => b.id === selectedBranch || b.uuid === selectedBranch || b.code === selectedBranch
+    );
     return (livePosOrders || []).filter((ord) => {
-      if (selectedBranch !== "all" && ord.branchId !== selectedBranch) return false;
+      if (selectedBranch !== "all") {
+        const matchesBranch =
+          ord.branchId === selectedBranch ||
+          (selectedObj && (ord.branchId === selectedObj.id || ord.branchId === selectedObj.uuid || ord.branchId === selectedObj.code));
+        if (!matchesBranch) return false;
+      }
       const orderDate = (ord.createdAt || "").slice(0, 10);
       if (dateFrom && orderDate < dateFrom) return false;
       if (dateTo && orderDate > dateTo) return false;
@@ -255,8 +292,8 @@ export function SalesAnalysisReportView({
       }
     > = {};
 
-    // Initialize with known network branches
-    for (const b of NETWORK_BRANCHES_CONFIG) {
+    // Initialize with live network branches
+    for (const b of availableBranches) {
       branchMap[b.id] = {
         branchId: b.id,
         branchNameAr: b.name.ar,
@@ -281,7 +318,11 @@ export function SalesAnalysisReportView({
     });
 
     dateFilteredOrders.forEach((ord) => {
-      const brId = ord.branchId || "other";
+      const rawBrId = ord.branchId || "other";
+      const matchedBr = availableBranches.find(
+        (b) => b.id === rawBrId || b.uuid === rawBrId || b.code === rawBrId
+      );
+      const brId = matchedBr ? matchedBr.id : rawBrId;
       if (!branchMap[brId]) {
         branchMap[brId] = {
           branchId: brId,
@@ -327,7 +368,7 @@ export function SalesAnalysisReportView({
     // Sort descending by totalSales
     rows.sort((a, b) => b.totalSales - a.totalSales);
     return rows;
-  }, [livePosOrders, dateFrom, dateTo]);
+  }, [livePosOrders, dateFrom, dateTo, availableBranches]);
 
   const topBranch = branchComparisonRows[0] || null;
 
@@ -353,12 +394,13 @@ export function SalesAnalysisReportView({
       const dStr = (ord.createdAt || "").slice(0, 10);
       if (!dStr) return;
 
-      if (!groups[dStr]) {
+      let entry = groups[dStr];
+      if (!entry) {
         const dObj = new Date(dStr);
         const dayIdx = isNaN(dObj.getDay()) ? 0 : dObj.getDay();
-        groups[dStr] = {
+        entry = {
           date: dStr,
-          dayName: arabicDays[dayIdx],
+          dayName: arabicDays[dayIdx] || "",
           orderCount: 0,
           takeawaySales: 0,
           deliverySales: 0,
@@ -367,27 +409,28 @@ export function SalesAnalysisReportView({
           visaSales: 0,
           totalSales: 0,
         };
+        groups[dStr] = entry;
       }
 
       const amt = Number(ord.total) || 0;
       const type = (ord.orderType || "").toLowerCase();
       const m = (ord.paymentMethod || "").toLowerCase();
 
-      groups[dStr].orderCount += 1;
-      groups[dStr].totalSales += amt;
+      entry.orderCount += 1;
+      entry.totalSales += amt;
 
       if (type === "dine_in") {
-        groups[dStr].dineInSales += amt;
+        entry.dineInSales += amt;
       } else if (type === "delivery") {
-        groups[dStr].deliverySales += amt;
+        entry.deliverySales += amt;
       } else {
-        groups[dStr].takeawaySales += amt;
+        entry.takeawaySales += amt;
       }
 
       if (m.includes("card") || m.includes("visa")) {
-        groups[dStr].visaSales += amt;
+        entry.visaSales += amt;
       } else {
-        groups[dStr].cashSales += amt;
+        entry.cashSales += amt;
       }
     });
 
@@ -431,7 +474,7 @@ export function SalesAnalysisReportView({
       // Sheet 1: الملخص المالي التنفيذي
       const summaryRows = [
         ["تقرير تحليل المبيعات — سلسلة حلويات وزير الحلو", ""],
-        ["النطاق الجغرافي:", selectedBranch === "all" ? "كافة الفروع المجمعة (10 فروع)" : selectedBranch],
+        ["النطاق الجغرافي:", selectedBranch === "all" ? `كافة الفروع المجمعة (${availableBranches.length} فرع)` : getBranchDisplayName(selectedBranch, "ar")],
         ["الفترة الزمنية:", dateFrom && dateTo ? `من ${dateFrom} إلى ${dateTo}` : "كافة الفترات (سجل المبيعات التراكمي الكامل)"],
         ["إجمالي عدد الفواتير الفعلية:", reportData.orderCount],
         ["تاريخ استخراج التقرير:", new Date().toLocaleString("ar-EG")],
@@ -535,7 +578,7 @@ export function SalesAnalysisReportView({
               {selectedBranch === "all" ? "تقرير تحليل مبيعات كافة الفروع المجمعة" : `تقرير تحليل مبيعات فرع ${selectedBranch}`}
             </h2>
             <p className="text-sm text-slate-600 mt-0.5">
-              النطاق: {selectedBranch === "all" ? "كافة الفروع المعتمدة (10 فروع)" : selectedBranch} | الفترة: {dateFrom && dateTo ? `من ${dateFrom} إلى ${dateTo}` : "كافة الفترات المسجلة (مطابق لسجل نقاط البيع POS)"} | عدد الفواتير: {reportData.orderCount.toLocaleString("en-US")}
+              النطاق: {selectedBranch === "all" ? `كافة الفروع المعتمدة (${availableBranches.length} فرع)` : getBranchDisplayName(selectedBranch, "ar")} | الفترة: {dateFrom && dateTo ? `من ${dateFrom} إلى ${dateTo}` : "كافة الفترات المسجلة (مطابق لسجل نقاط البيع POS)"} | عدد الفواتير: {reportData.orderCount.toLocaleString("en-US")}
             </p>
           </div>
           <div className="text-left text-xs font-mono text-slate-500">
@@ -560,7 +603,7 @@ export function SalesAnalysisReportView({
             <div className="text-xs text-muted-foreground">
               {lang === "ar" ? "أنت تتصفح حالياً تقرير:" : "Currently viewing:"}{" "}
               <strong className="text-foreground text-sm font-black">
-                {BRANCH_NAMES_MAP[selectedBranch]?.ar || selectedBranch}
+                {getBranchDisplayName(selectedBranch, lang === "ar" ? "ar" : "en")}
               </strong>
             </div>
           </div>
@@ -587,18 +630,18 @@ export function SalesAnalysisReportView({
                     : "All Branches Sales Analysis Report"
                   : lang === "ar"
                     ? (() => {
-                        const bName = BRANCH_NAMES_MAP[selectedBranch]?.ar || selectedBranch;
+                        const bName = getBranchDisplayName(selectedBranch, "ar");
                         return bName.startsWith("فرع ")
                           ? `تقرير تحليل مبيعات ${bName}`
                           : `تقرير تحليل مبيعات فرع ${bName}`;
                       })()
-                    : `Branch Sales Report: ${BRANCH_NAMES_MAP[selectedBranch]?.en || selectedBranch}`}
+                    : `Branch Sales Report: ${getBranchDisplayName(selectedBranch, "en")}`}
               </h1>
               <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
                 {selectedBranch === "all"
                   ? lang === "ar"
-                    ? "مجمع مركزي — كافة الفروع"
-                    : "Consolidated — All Branches"
+                    ? `مجمع مركزي — ${availableBranches.length} فرع`
+                    : `Consolidated — ${availableBranches.length} Branches`
                   : lang === "ar"
                     ? "فرع منفرد"
                     : "Single Branch"}
@@ -615,7 +658,7 @@ export function SalesAnalysisReportView({
                   ? lang === "ar"
                     ? "كافة الفروع المعتمدة"
                     : "All Network Branches"
-                  : BRANCH_NAMES_MAP[selectedBranch]?.ar || selectedBranch}
+                  : getBranchDisplayName(selectedBranch, lang === "ar" ? "ar" : "en")}
               </strong>
             </p>
           </div>
@@ -631,17 +674,16 @@ export function SalesAnalysisReportView({
               onChange={(e) => setSelectedBranch(e.target.value)}
               className="bg-transparent text-foreground font-bold text-xs outline-none cursor-pointer"
             >
-              <option value="all">كافة الفروع (All Branches — 10 فروع)</option>
-              <option value="khosoos">وزير فرع الخصوص (El-Khosoos)</option>
-              <option value="korba">فرع الكوربة — مصر الجديدة</option>
-              <option value="tagamoa">فرع التجمع الخامس — التسعين</option>
-              <option value="sheikh_zayed">فرع الشيخ زايد — أمريكانا</option>
-              <option value="maadi">فرع المعادي — شارع النصر</option>
-              <option value="abbas">فرع عباس العقاد — مدينة نصر</option>
-              <option value="faisal">فرع فيصل الرئيسي</option>
-              <option value="wost_elbalad">فرع وسط البلد — طلعت حرب</option>
-              <option value="alex">فرع الإسكندرية — سموحة</option>
-              <option value="tenth_ramadan">فرع العاشر من رمضان والمصنع</option>
+              <option value="all">
+                {lang === "ar"
+                  ? `كافة الفروع (${availableBranches.length} فرع)`
+                  : `All Branches (${availableBranches.length})`}
+              </option>
+              {availableBranches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {lang === "ar" ? b.name.ar : b.name.en}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -805,7 +847,7 @@ export function SalesAnalysisReportView({
                       : "Branch Gross & Net Sales Overview"}
                 </h2>
                 <span className="text-[11px] font-bold text-muted-foreground bg-secondary px-2 py-0.5 rounded-md">
-                  {selectedBranch === "all" ? "10 فروع" : "القسم الأول"}
+                  {selectedBranch === "all" ? `${availableBranches.length} فرع` : "القسم الأول"}
                 </span>
               </div>
               <div className="text-xs font-mono text-muted-foreground">
@@ -836,7 +878,7 @@ export function SalesAnalysisReportView({
                 </div>
                 <div className="mt-2 text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
                   <span className="text-emerald-600 dark:text-emerald-400 font-bold">100%</span>
-                  <span>{selectedBranch === "all" ? (lang === "ar" ? "مبيعات الـ 10 فروع مجمعة" : "10 branches total") : (lang === "ar" ? "إجمالي حجم المبيعات المسجلة" : "Total gross volume")}</span>
+                  <span>{selectedBranch === "all" ? (lang === "ar" ? `مبيعات الـ ${availableBranches.length} فرع مجمعة` : `${availableBranches.length} branches total`) : (lang === "ar" ? "إجمالي حجم المبيعات المسجلة" : "Total gross volume")}</span>
                 </div>
               </div>
 
@@ -1396,7 +1438,7 @@ export function SalesAnalysisReportView({
               <tfoot>
                 <tr className="bg-secondary font-black text-foreground border-t-2 border-border">
                   <td className="p-3 text-center" colSpan={2}>
-                    {lang === "ar" ? "المجموع المجمع للسلسلة (10 فروع)" : "Consolidated Network Grand Total"}
+                    {lang === "ar" ? `المجموع المجمع للسلسلة (${availableBranches.length} فرع)` : "Consolidated Network Grand Total"}
                   </td>
                   <td className="p-3 text-center text-primary">
                     {branchComparisonRows.reduce((s, r) => s + r.orderCount, 0).toLocaleString("en-US")}
@@ -1433,7 +1475,7 @@ export function SalesAnalysisReportView({
                     ? "اليومية المجمعة لحركات مبيعات كافة الفروع"
                     : "Consolidated Network Daily Sales Ledger"
                   : lang === "ar"
-                    ? `سجل اليوميات والورديات الفعلية لفرع ${BRANCH_NAMES_MAP[selectedBranch]?.ar || selectedBranch}`
+                    ? `سجل اليوميات والورديات الفعلية — ${getBranchDisplayName(selectedBranch, "ar")}`
                     : `Actual Daily Sales Ledger: ${selectedBranch}`}
               </h3>
               <p className="text-xs text-muted-foreground">
@@ -1596,7 +1638,9 @@ export function SalesAnalysisReportView({
           {/* Pagination */}
           <TablePagination
             currentPage={ordersPage}
-            totalPages={totalOrdersPages}
+            pageCount={totalOrdersPages}
+            totalItems={filteredOrdersList.length}
+            pageSize={25}
             onPageChange={setOrdersPage}
           />
         </div>
