@@ -47,7 +47,6 @@ import {
   type DiscountStatus,
 } from "@/lib/discounts-store";
 import { useInventoryStore } from "@/lib/inventory-store";
-import { useOrgStore } from "@/lib/org-store";
 import {
   Dialog,
   DialogContent,
@@ -87,8 +86,7 @@ function DiscountsPage() {
     toggleDiscountStatus,
     resetToSeedDiscounts,
   } = useDiscountsStore();
-  const { categories, products } = useInventoryStore();
-  const { branches } = useOrgStore();
+  const { categories, products, branches = [] } = useInventoryStore();
 
   // Filter States
   const [searchQuery, setSearchQuery] = useState("");
