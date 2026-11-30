@@ -2704,8 +2704,23 @@ function UserFormModal({
     setTimeout(() => setCopiedPassword(false), 2000);
   };
 
-  // Apply default pages based on role
+  // Apply default pages & actions dynamically from rolesList (with legacy fallback)
   const applyRoleDefaults = (role: UserItem["role"]) => {
+    const matchedRole = (rolesList || []).find((r) => r.key === role);
+    if (matchedRole) {
+      setFormData((prev) => ({
+        ...prev,
+        allowedPages: [...(matchedRole.allowedPages || [])],
+        allowedActions: [...(matchedRole.allowedActions || [])],
+      }));
+      toast.success(
+        lang === "ar"
+          ? `تم تطبيق صلاحيات دور "${matchedRole.name.ar || matchedRole.key}"`
+          : `Applied permissions for "${matchedRole.name.en || matchedRole.key}"`
+      );
+      return;
+    }
+
     if (role === "admin") {
       setFormData((prev) => ({
         ...prev,
@@ -3061,7 +3076,7 @@ function UserFormModal({
                   <div>
                     <label className="block text-xs font-bold text-foreground mb-1.5 flex items-center gap-1.5">
                       <Shield className="w-3.5 h-3.5 text-primary" />
-                      <span>{t("systemRole")}</span>
+                      <span>{lang === "ar" ? "الدور الوظيفي في النظام" : "System Role"}</span>
                     </label>
                     <div className="flex gap-2">
                       <select
@@ -3072,11 +3087,24 @@ function UserFormModal({
                         }}
                         className="flex-1 text-xs rounded-xl border border-border/80 bg-background px-3.5 py-2.5 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all shadow-sm"
                       >
-                        {AVAILABLE_ROLES.map((r) => (
+                        {(rolesList && rolesList.length > 0
+                          ? rolesList.map((r) => ({
+                              value: r.key,
+                              ar: `${r.name.en} (${r.name.ar})`,
+                              en: `${r.name.en} (${r.name.ar})`,
+                            }))
+                          : AVAILABLE_ROLES
+                        ).map((r) => (
                           <option key={r.value} value={r.value}>
                             {lang === "ar" ? r.ar : r.en}
                           </option>
                         ))}
+                        {rolesList &&
+                          rolesList.length > 0 &&
+                          formData.role &&
+                          !rolesList.some((r) => r.key === formData.role) && (
+                            <option value={formData.role}>{formData.role}</option>
+                          )}
                       </select>
                       <button
                         type="button"
