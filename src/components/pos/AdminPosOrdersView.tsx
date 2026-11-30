@@ -603,9 +603,9 @@ function AdminPosOrdersInner() {
       {/* 2. Comprehensive Filter & Controls Bar */}
       <div className="p-3.5 bg-card rounded-2xl border border-border/80 shadow-xs space-y-3">
         {/* Row 1: Search & Categorical Dropdowns */}
-        <div className="flex items-center gap-2 w-full flex-wrap">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 w-full">
           {/* Search Input */}
-          <div className="relative flex-1 min-w-[220px]">
+          <div className="relative col-span-2 sm:flex-1 sm:min-w-[220px]">
             <Search className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input
               type="text"
@@ -629,11 +629,11 @@ function AdminPosOrdersInner() {
           </div>
 
           {/* Branch Filter */}
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <select
               value={selectedBranch}
               onChange={(e) => setSelectedBranch(e.target.value)}
-              className="text-xs font-bold py-2 px-3 pe-7 rounded-xl border border-border/70 bg-background text-foreground focus:outline-none cursor-pointer appearance-none shadow-xs"
+              className="w-full sm:w-auto text-[11px] sm:text-xs font-bold py-2 px-2.5 sm:px-3 pe-7 rounded-xl border border-border/70 bg-background text-foreground focus:outline-none cursor-pointer appearance-none shadow-xs truncate"
             >
               <option value="all">📍 {pick("كل الفروع", "All Branches")}</option>
               {Object.entries(BRANCH_NAMES_MAP)
@@ -648,11 +648,11 @@ function AdminPosOrdersInner() {
           </div>
 
           {/* Cashier Filter (Isolate Orders & Reports by Specific Cashier) */}
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <select
               value={selectedCashier}
               onChange={(e) => setSelectedCashier(e.target.value)}
-              className="text-xs font-bold py-2 px-3 pe-7 rounded-xl border border-border/70 bg-background text-foreground focus:outline-none cursor-pointer appearance-none shadow-xs"
+              className="w-full sm:w-auto text-[11px] sm:text-xs font-bold py-2 px-2.5 sm:px-3 pe-7 rounded-xl border border-border/70 bg-background text-foreground focus:outline-none cursor-pointer appearance-none shadow-xs truncate"
             >
               <option value="all">👨‍🍳 {pick("كل الكاشيرات والمشغلين", "All Cashiers")}</option>
               {cashierOptions.map((c) => (
@@ -665,11 +665,11 @@ function AdminPosOrdersInner() {
           </div>
 
           {/* Platform Filter */}
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <select
               value={selectedPlatform}
               onChange={(e) => setSelectedPlatform(e.target.value)}
-              className="text-xs font-bold py-2 px-3 pe-7 rounded-xl border border-border/70 bg-background text-foreground focus:outline-none cursor-pointer appearance-none shadow-xs"
+              className="w-full sm:w-auto text-[11px] sm:text-xs font-bold py-2 px-2.5 sm:px-3 pe-7 rounded-xl border border-border/70 bg-background text-foreground focus:outline-none cursor-pointer appearance-none shadow-xs truncate"
             >
               <option value="all">🛵 {pick("كل القنوات والمنصات", "All Platforms")}</option>
               {Object.entries(PLATFORM_NAMES_MAP).map(([id, info]) => (
@@ -682,11 +682,11 @@ function AdminPosOrdersInner() {
           </div>
 
           {/* Payment Method Filter */}
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <select
               value={selectedPayment}
               onChange={(e) => setSelectedPayment(e.target.value)}
-              className="text-xs font-bold py-2 px-3 pe-7 rounded-xl border border-border/70 bg-background text-foreground focus:outline-none cursor-pointer appearance-none shadow-xs"
+              className="w-full sm:w-auto text-[11px] sm:text-xs font-bold py-2 px-2.5 sm:px-3 pe-7 rounded-xl border border-border/70 bg-background text-foreground focus:outline-none cursor-pointer appearance-none shadow-xs truncate"
             >
               <option value="all">💳 {pick("كل طرق السداد", "All Payment Methods")}</option>
               {Object.entries(PAYMENT_METHOD_NAMES_MAP).map(([id, info]) => (
@@ -699,11 +699,11 @@ function AdminPosOrdersInner() {
           </div>
 
           {/* Order Type Filter (Takeaway / Dine-in / Delivery) */}
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <select
               value={selectedOrderType}
               onChange={(e) => setSelectedOrderType(e.target.value)}
-              className="text-xs font-bold py-2 px-3 pe-7 rounded-xl border border-border/70 bg-background text-foreground focus:outline-none cursor-pointer appearance-none shadow-xs"
+              className="w-full sm:w-auto text-[11px] sm:text-xs font-bold py-2 px-2.5 sm:px-3 pe-7 rounded-xl border border-border/70 bg-background text-foreground focus:outline-none cursor-pointer appearance-none shadow-xs truncate"
             >
               <option value="all">🛍️ {pick("كل أنواع الطلبات", "All Order Types")}</option>
               <option value="takeaway">🛍️ {pick("سفري وتيك أواي", "Takeaway")}</option>
@@ -714,11 +714,11 @@ function AdminPosOrdersInner() {
           </div>
 
           {/* Category Filter */}
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <select
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
-              className="text-xs font-bold py-2 px-3 pe-7 rounded-xl border border-border/70 bg-background text-foreground focus:outline-none cursor-pointer appearance-none shadow-xs"
+              className="w-full sm:w-auto text-[11px] sm:text-xs font-bold py-2 px-2.5 sm:px-3 pe-7 rounded-xl border border-border/70 bg-background text-foreground focus:outline-none cursor-pointer appearance-none shadow-xs truncate"
             >
               <option value="all">📂 {pick("جميع الفئات والأقسام", "All Categories")}</option>
               {categoryFilterOptions.map((c) => (
@@ -731,11 +731,11 @@ function AdminPosOrdersInner() {
           </div>
 
           {/* Product Filter */}
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <select
               value={selectedProduct}
               onChange={(e) => setSelectedProduct(e.target.value)}
-              className="text-xs font-bold py-2 px-3 pe-7 rounded-xl border border-border/70 bg-background text-foreground focus:outline-none cursor-pointer appearance-none shadow-xs"
+              className="w-full sm:w-auto text-[11px] sm:text-xs font-bold py-2 px-2.5 sm:px-3 pe-7 rounded-xl border border-border/70 bg-background text-foreground focus:outline-none cursor-pointer appearance-none shadow-xs truncate"
             >
               <option value="all">🍰 {pick("جميع الأصناف والمنتجات", "All Products / Items")}</option>
               {productFilterOptions.map((p) => (
@@ -748,11 +748,11 @@ function AdminPosOrdersInner() {
           </div>
 
           {/* Status Filter */}
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <select
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
-              className="text-xs font-bold py-2 px-3 pe-7 rounded-xl border border-border/70 bg-background text-foreground focus:outline-none cursor-pointer appearance-none shadow-xs"
+              className="w-full sm:w-auto text-[11px] sm:text-xs font-bold py-2 px-2.5 sm:px-3 pe-7 rounded-xl border border-border/70 bg-background text-foreground focus:outline-none cursor-pointer appearance-none shadow-xs truncate"
             >
               <option value="all">⚡ {pick("كل الحالات", "All Statuses")}</option>
               <option value="completed">✅ {pick("مكتمل ومسدد", "Completed / Paid")}</option>
