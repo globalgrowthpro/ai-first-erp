@@ -13,11 +13,11 @@ export function PageHeader({
 }) {
   return (
     <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 border-b border-border/60 pb-3 sm:pb-4">
-      <div className="min-w-0">
+      <div className="min-w-0 text-center sm:text-start">
         <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold uppercase leading-tight tracking-tight truncate">{title}</h1>
         {subtitle ? <p className="mt-1 text-xs sm:text-sm text-muted-foreground line-clamp-2 sm:line-clamp-none">{subtitle}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">{actions}</div> : null}
+      {actions ? <div className="flex flex-wrap items-center justify-center sm:justify-end gap-1.5 sm:gap-2 shrink-0">{actions}</div> : null}
     </div>
   );
 }
