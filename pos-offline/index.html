@@ -6912,8 +6912,18 @@
       let bestSaving = 0;
       let bestRule = null;
 
+      const currentBranchId = typeof resolveBranchId === "function" ? resolveBranchId() : "";
+      const currentBranchSlug = typeof currentBranch === "string" ? currentBranch : "";
+
       for (const rule of rules) {
         if (!rule.isActive) continue;
+
+        if (Array.isArray(rule.branchIds) && rule.branchIds.length > 0 && !rule.branchIds.includes("all")) {
+          const matchesBranch =
+            (currentBranchId && rule.branchIds.includes(currentBranchId)) ||
+            (currentBranchSlug && rule.branchIds.includes(currentBranchSlug));
+          if (!matchesBranch) continue;
+        }
 
         let applies = false;
         if (rule.scope === "all_products") {
