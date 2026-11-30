@@ -394,11 +394,24 @@ function AdminPosOrdersInner() {
     inventoryCategories,
   ]);
 
+  const [isMobileView, setIsMobileView] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const update = () => setIsMobileView(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  const ordersPageSize = isMobileView ? 10 : 30;
+
   const {
     currentPage: posPage,
     setCurrentPage: setPosPage,
     paginatedItems: paginatedOrders,
-  } = usePagination(filteredOrders, 30);
+  } = usePagination(filteredOrders, ordersPageSize);
 
   // Recalculate KPIs dynamically for filtered result set
   const filteredMetrics = useMemo(() => {
@@ -965,6 +978,109 @@ function AdminPosOrdersInner() {
           </div>
         }
       >
+        {/* Mobile Card View (10 orders per page) */}
+        <div className="md:hidden space-y-2.5">
+          {paginatedOrders.length === 0 ? (
+            <div className="py-10 text-center text-xs text-muted-foreground font-semibold">
+              {pick("لا توجد طلبات مطابقة", "No matching orders")}
+            </div>
+          ) : (
+            paginatedOrders.map((ord) => {
+              const plat = PLATFORM_NAMES_MAP[ord.orderPlatform] || { ar: ord.orderPlatform, en: ord.orderPlatform, icon: "📱" };
+              const pay = PAYMENT_METHOD_NAMES_MAP[ord.paymentMethod] || { ar: ord.paymentMethod, en: ord.paymentMethod, icon: "💳" };
+              const itemsList = ord.items || [];
+              const totalQty = itemsList.reduce((s, it) => s + (Number(it.quantity) || 1), 0);
+              const branchLabel = safePickBranchName(ord.branchName, lang);
+              const dtStr = formatOrderDateTimeEnglish(ord.createdAt || ord.formattedDate);
+
+              return (
+                <div
+                  key={ord.id}
+                  className="rounded-2xl border border-border/80 bg-card p-3.5 shadow-2xs space-y-2.5"
+                >
+                  {/* Header: Order # & Total */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-mono text-primary font-black text-xs">
+                          {ord.orderNumber}
+                        </span>
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 font-black text-[9px] border border-amber-500/30">
+                          POS
+                        </span>
+                      </div>
+                      <div className="text-[10px] font-mono text-muted-foreground mt-0.5" dir="ltr">
+                        {dtStr}
+                      </div>
+                    </div>
+                    <span className="font-black text-sm text-[#16A34A] dark:text-emerald-400 font-mono shrink-0">
+                      {money(Number(ord.total) || 0)}
+                    </span>
+                  </div>
+
+                  {/* Branch, Cashier & Badges */}
+                  <div className="flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="font-bold text-foreground truncate">📍 {branchLabel}</div>
+                      <div className="text-[10px] text-muted-foreground truncate">
+                        👨‍🍳 {ord.cashierName || "كاشير"} • 👤 {ord.customerName || "عميل نقدي"}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-muted text-[10px] font-bold text-foreground">
+                        <span>{pay.icon}</span>
+                        <span>{pick(pay.ar, pay.en)}</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-secondary border border-border/70 text-[10px] font-bold text-foreground">
+                        <span>{plat.icon}</span>
+                        <span>{pick(plat.ar, plat.en)}</span>
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Footer: Items & Actions */}
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/60">
+                    <button
+                      type="button"
+                      onClick={() => setActiveDetailsOrder(ord)}
+                      className="flex items-center gap-1.5 min-w-0 text-start cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-primary/15 text-primary font-black text-[11px] shrink-0">
+                        <Layers className="w-3 h-3" />
+                        <span>{totalQty}</span>
+                      </span>
+                      <span className="text-[11px] font-semibold text-foreground/85 truncate">
+                        {itemsList.map((i) => `${safePickItemName(i.name, lang)} (${i.quantity || 1})`).join("، ") || pick("لا توجد بنود", "No items")}
+                      </span>
+                    </button>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setActiveReceiptOrder(ord)}
+                        className="p-1.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary transition-colors cursor-pointer"
+                        title={pick("معاينة وطباعة الإيصال الحراري 80mm", "Preview & Print Thermal Receipt")}
+                      >
+                        <Receipt className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveDetailsOrder(ord)}
+                        className="p-1.5 rounded-lg bg-secondary hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                        title={pick("عرض تفاصيل الفاتورة وبنودها", "View invoice breakdown")}
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table View */}
+        <div className="hidden md:block">
         <DataTable
           head={[
             pick("رقم الفاتورة", "Order #"),
@@ -1134,11 +1250,12 @@ function AdminPosOrdersInner() {
             );
           })}
         </DataTable>
+        </div>
 
         <TablePagination
           currentPage={posPage}
           totalItems={filteredOrders.length}
-          pageSize={30}
+          pageSize={ordersPageSize}
           onPageChange={setPosPage}
           itemLabel={{ ar: "طلب نقاط بيع", en: "POS Orders" }}
         />
