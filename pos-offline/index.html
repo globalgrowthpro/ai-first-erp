@@ -599,7 +599,7 @@
 
           <!-- Platform Selector -->
           <div class="relative shrink-0">
-            <select id="pos-platform-select" class="text-[11px] font-bold py-1 px-2 pe-6 rounded-xl border border-slate-200 bg-white text-slate-800 appearance-none focus:outline-none cursor-pointer shadow-2xs">
+            <select id="pos-platform-select" onchange="setOrderPlatform(this.value)" class="text-[11px] font-bold py-1 px-2 pe-6 rounded-xl border border-slate-200 bg-white text-slate-800 appearance-none focus:outline-none cursor-pointer shadow-2xs">
               <option value="direct" data-i18n="platDirect">🏪 مباشر</option>
               <option value="talabat" data-i18n="platTalabat">🛵 طلبات</option>
               <option value="waffarha" data-i18n="platWaffarha">🎟️ وفرها</option>
@@ -673,8 +673,8 @@
             <span>📱</span>
             <span class="text-[10px] truncate" data-i18n="payWallet">محفظة (F6)</span>
           </button>
-          <!-- 4. Voucher -->
-          <button type="button" onclick="selectPaymentMethod('voucher')" id="pay-voucher-btn" class="pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-all cursor-pointer">
+          <!-- 4. Voucher (Waffarha) -->
+          <button type="button" onclick="selectPaymentMethod('waffarha_voucher')" id="pay-waffarha_voucher-btn" class="pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-all cursor-pointer">
             <span>🎟️</span>
             <span class="text-[10px] truncate" data-i18n="payVoucher">وفرها (F7)</span>
           </button>
@@ -803,6 +803,10 @@
           <div class="flex justify-between">
             <span class="text-slate-500">نوع الطلب:</span>
             <span id="rcpt-order-type" class="font-bold">سفري / تيك أواي</span>
+          </div>
+          <div id="rcpt-platform-row" class="hidden flex justify-between">
+            <span class="text-slate-500">المنصة / القناة:</span>
+            <span id="rcpt-order-platform" class="font-bold">🏪 مباشر</span>
           </div>
         </div>
 
@@ -5948,6 +5952,7 @@
     let currentCategory = "all";
     let searchQuery = "";
     let orderType = "takeaway";
+    let orderPlatform = "direct";
     let paymentMethod = "cash";
     let applyVat = false;
     let discountPercent = 0;
@@ -6154,8 +6159,8 @@
           const itemsSummary = items.length > 0
             ? items.map(i => `${i.nameAr} (${i.quantity})`).join("، ")
             : "لا توجد بنود";
-          const pm = row.payment_method || "cash";
-          const pmLabel = pm === "cash" ? "كاش 💵" : pm === "card" ? "فيزا 💳" : "محفظة 📱";
+          const pm = normalizePaymentMethod(row.payment_method || "cash");
+          const pmLabel = getPaymentMethodBadgeLabel(pm);
           const created = row.created_at ? new Date(row.created_at) : new Date();
           const timeStr = created.toLocaleTimeString("en-US", { timeZone: "Africa/Cairo", hour12: false });
 
@@ -6168,6 +6173,7 @@
             cashier: row.cashier_name || "كاشير",
             customerName: row.customer_name || "عميل نقدي / صالة",
             orderType: row.order_type || "takeaway",
+            orderPlatform: row.order_platform || "direct",
             itemsSummary,
             items,
             subtotal: Number(row.subtotal) || Number(row.total) || 0,
@@ -6319,7 +6325,7 @@
           const cashierId = order.cashierId || (activeCashier && (activeCashier.username || activeCashier.code)) || "cashier_korba";
           const cashierName = order.cashier || (activeCashier && `${activeCashier.name} (${activeCashier.code})`) || "أحمد سالم (101)";
           const orderTotal = Number(order.total) || 0;
-          const payMethod = order.payMethod || "cash";
+          const payMethod = normalizePaymentMethod(order.payMethod || "cash");
 
           const payload = {
             order_number: order.id,
@@ -6404,8 +6410,8 @@
             // 3. Update or create open shift in pos_shifts
             try {
               const cashInc = payMethod === "cash" ? orderTotal : 0;
-              const cardInc = payMethod === "card" ? orderTotal : 0;
-              const walletInc = (payMethod !== "cash" && payMethod !== "card") ? orderTotal : 0;
+              const cardInc = (payMethod === "card" || payMethod === "valu") ? orderTotal : 0;
+              const walletInc = (payMethod === "wallet" || payMethod === "fawry") ? orderTotal : 0;
 
               const shiftRes = await fetch(
                 `${SUPABASE_CONFIG.url}/rest/v1/pos_shifts?branch_id=eq.${encodeURIComponent(branchId)}&cashier_id=eq.${encodeURIComponent(cashierId)}&status=eq.open&select=id,total_sales,cash_sales,card_sales,wallet_sales,orders_count&limit=1`,
@@ -7222,6 +7228,59 @@
       renderProducts();
     }
 
+    function normalizePaymentMethod(method) {
+      if (!method) return "cash";
+      if (method === "voucher" || method === "waffarha") return "waffarha_voucher";
+      return method;
+    }
+
+    function getPaymentMethodBadgeLabel(method) {
+      const pm = normalizePaymentMethod(method);
+      if (pm === "cash") return "كاش 💵";
+      if (pm === "card" || pm === "valu") return "فيزا 💳";
+      if (pm === "wallet" || pm === "fawry") return "محفظة 📱";
+      if (pm === "waffarha_voucher") return "وفرها 🎟️";
+      return pm;
+    }
+
+    function getPaymentMethodReceiptLabel(method, lang) {
+      const pm = normalizePaymentMethod(method);
+      const isAr = (lang || currentLanguage) === "ar";
+      if (pm === "cash") return isAr ? "نقداً (كاش)" : "Cash";
+      if (pm === "card" || pm === "valu") return isAr ? "فيزا / شبكة" : "Card / Visa";
+      if (pm === "wallet" || pm === "fawry") return isAr ? "محفظة إلكترونية" : "E-Wallet";
+      if (pm === "waffarha_voucher") return isAr ? "قسيمة وفرها" : "Waffarha Voucher";
+      return pm;
+    }
+
+    function getPaymentMethodBadgeClass(method) {
+      const pm = normalizePaymentMethod(method);
+      if (pm === "cash") return "bg-emerald-100 text-emerald-800";
+      if (pm === "card" || pm === "valu") return "bg-blue-100 text-blue-800";
+      if (pm === "wallet" || pm === "fawry") return "bg-purple-100 text-purple-800";
+      if (pm === "waffarha_voucher") return "bg-rose-100 text-rose-800";
+      return "bg-slate-100 text-slate-800";
+    }
+
+    function getOrderPlatformLabel(platform, lang) {
+      const isAr = (lang || currentLanguage) === "ar";
+      if (platform === "waffarha") return isAr ? "🎟️ وفرها" : "🎟️ Waffarha";
+      if (platform === "talabat") return isAr ? "🛵 طلبات" : "🛵 Talabat";
+      if (platform === "elmenus") return isAr ? "🍔 المنيوز" : "🍔 elmenus";
+      return isAr ? "🏪 مباشر" : "🏪 Direct";
+    }
+
+    function setOrderPlatform(plat) {
+      orderPlatform = plat || "direct";
+      const sel = document.getElementById("pos-platform-select");
+      if (sel && sel.value !== orderPlatform) sel.value = orderPlatform;
+      if (orderPlatform === "waffarha") {
+        selectPaymentMethod("waffarha_voucher");
+      } else if (normalizePaymentMethod(paymentMethod) === "waffarha_voucher") {
+        selectPaymentMethod("cash");
+      }
+    }
+
     function setOrderType(type) {
       orderType = type;
       ["takeaway", "dine_in", "delivery"].forEach(t => {
@@ -7236,19 +7295,20 @@
     }
 
     function selectPaymentMethod(method) {
-      paymentMethod = method;
+      const normalized = normalizePaymentMethod(method);
+      paymentMethod = normalized;
       document.querySelectorAll(".pay-method-btn").forEach(btn => {
         btn.className = "pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-all cursor-pointer";
       });
 
-      const activeBtn = document.getElementById("pay-" + method + "-btn");
+      const activeBtn = document.getElementById("pay-" + normalized + "-btn") || document.getElementById("pay-" + method + "-btn");
       if (activeBtn) {
         activeBtn.className = "pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer bg-emerald-500/15 border-emerald-500/50 text-emerald-800 font-black shadow-xs ring-1 ring-emerald-500/30";
       }
 
       const tenderBar = document.getElementById("cash-tender-bar");
       if (tenderBar) {
-        if (method === "cash") tenderBar.classList.remove("hidden");
+        if (normalized === "cash") tenderBar.classList.remove("hidden");
         else tenderBar.classList.add("hidden");
       }
     }
@@ -7340,6 +7400,8 @@
         const cashierId = (activeCashier && (activeCashier.username || activeCashier.code)) || "cashier_korba";
 
         // Create new order record (always starts isSynced: false until Supabase confirms insert)
+        const selectedPlatform = (document.getElementById("pos-platform-select")?.value) || (typeof orderPlatform !== "undefined" ? orderPlatform : "direct") || "direct";
+        const normalizedPm = normalizePaymentMethod(paymentMethod || "cash");
         const itemsSummary = cart.map(i => `${i.nameAr || i.sku} (${i.quantity})`).join('، ');
         const newOrder = {
           id: orderNumber,
@@ -7348,7 +7410,7 @@
           branchId: branchId,
           cashierId: cashierId,
           orderType: typeof orderType !== "undefined" ? orderType : "takeaway",
-          orderPlatform: "direct",
+          orderPlatform: selectedPlatform,
           customerName: (selectedCustomer && selectedCustomer.name) || "عميل نقدي / صالة",
           customerPhone: (selectedCustomer && selectedCustomer.phone) || "",
           itemsSummary: itemsSummary,
@@ -7359,8 +7421,8 @@
           total: total,
           tenderAmount: paidTender,
           changeAmount: changeVal,
-          payMethod: paymentMethod || "cash",
-          payMethodLabel: paymentMethod === "cash" ? "كاش 💵" : paymentMethod === "card" ? "فيزا 💳" : "محفظة 📱",
+          payMethod: normalizedPm,
+          payMethodLabel: getPaymentMethodBadgeLabel(normalizedPm),
           cashier: cashierName,
           isSynced: false
         };
@@ -7386,9 +7448,10 @@
           modal.classList.remove("hidden");
         }
 
-        // Clear Cart & Reset Customer & Update UI
+        // Clear Cart & Reset Customer & Platform & Update UI
         cart = [];
         selectedCustomer = { id: "walkin", name: "عميل نقدي سريع", phone: "" };
+        if (typeof setOrderPlatform === "function") setOrderPlatform("direct");
         if (typeof updateSelectedCustomerChip === "function") updateSelectedCustomerChip();
         if (typeof renderProducts === "function") renderProducts();
         if (typeof renderCart === "function") renderCart();
@@ -7614,9 +7677,10 @@
           <td class="p-2.5 font-mono text-slate-500 text-[11px] whitespace-nowrap">${order.time}</td>
           <td class="p-2.5 font-bold text-slate-800 min-w-[220px]">${order.itemsSummary}</td>
           <td class="p-2.5 whitespace-nowrap">
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${order.payMethod === 'cash' ? 'bg-emerald-100 text-emerald-800' : 'bg-purple-100 text-purple-800'}">
-              ${order.payMethodLabel}
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${getPaymentMethodBadgeClass(order.payMethod)}">
+              ${order.payMethodLabel || getPaymentMethodBadgeLabel(order.payMethod)}
             </span>
+            ${order.orderPlatform && order.orderPlatform !== "direct" ? `<span class="ms-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 whitespace-nowrap">${getOrderPlatformLabel(order.orderPlatform)}</span>` : ""}
           </td>
           <td class="p-2.5 whitespace-nowrap">
             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${order.isSynced ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
@@ -7649,14 +7713,23 @@
       const ot = order.orderType || "takeaway";
       setTxt("rcpt-order-type", ot === "dine_in" ? "صالة (Dine-in)" : ot === "delivery" ? "توصيل (Delivery)" : "سفري / تيك أواي");
 
+      const platRow = document.getElementById("rcpt-platform-row");
+      const plat = order.orderPlatform || "direct";
+      if (platRow) {
+        if (plat && plat !== "direct") {
+          platRow.classList.remove("hidden");
+          setTxt("rcpt-order-platform", getOrderPlatformLabel(plat));
+        } else {
+          platRow.classList.add("hidden");
+        }
+      }
+
       const ccy = cur();
       setTxt("rcpt-subtotal", subtotal.toFixed(2) + " " + ccy);
       setTxt("rcpt-total", total.toFixed(2) + " " + ccy);
 
       const pm = order.payMethod || "cash";
-      setTxt("rcpt-pay-method", currentLanguage === "ar"
-        ? (pm === "cash" ? "نقداً (كاش)" : pm === "card" ? "فيزا / شبكة" : "محفظة إلكترونية")
-        : (pm === "cash" ? "Cash" : pm === "card" ? "Card / Visa" : "E-Wallet"));
+      setTxt("rcpt-pay-method", getPaymentMethodReceiptLabel(pm, currentLanguage));
       setTxt("rcpt-tender", tender.toFixed(2) + " " + ccy);
       setTxt("rcpt-change", change.toFixed(2) + " " + ccy);
 
@@ -7724,7 +7797,7 @@
         const branchStr = (currentBranchName || order.branchId || "").replace(/"/g, '""');
         const customerStr = (order.customerName || "عميل نقدي / صالة").replace(/"/g, '""');
         const orderTypeStr = order.orderType === "dine_in" ? "صالة" : order.orderType === "delivery" ? "توصيل" : "سفري";
-        const payLabel = (order.payMethodLabel || (order.payMethod === "cash" ? "كاش" : "فيزا")).replace(/"/g, '""');
+        const payLabel = (order.payMethodLabel || getPaymentMethodBadgeLabel(order.payMethod)).replace(/"/g, '""');
         const syncLabel = order.isSynced ? "متزامن سحابياً" : "محفوظ محلياً";
 
         const sub = Number(order.subtotal) || 0;
@@ -7797,7 +7870,7 @@
         totalPcs += qty;
 
         const cleanSummary = (o.itemsSummary || "").replace(/"/g, '""');
-        const payLabel = o.payMethodLabel || (isCash ? "نقداً (كاش) 💵" : "فيزا / بطاقة 💳");
+        const payLabel = o.payMethodLabel || getPaymentMethodBadgeLabel(o.payMethod);
         const syncLabel = o.isSynced ? "مدفوع ومتزامن سحابياً 🟢" : "مدفوع ومحفوظ محلياً 🟠";
 
         csvContent += `"${idx + 1}","${activeCashier.name}","${o.id}","${o.time}","${cleanSummary}","${qty}","${amount.toFixed(2)}","${payLabel}","${syncLabel}"\r\n`;
@@ -7976,7 +8049,7 @@
         if (e.key === "F4") { e.preventDefault(); selectPaymentMethod("cash"); }
         if (e.key === "F5") { e.preventDefault(); selectPaymentMethod("card"); }
         if (e.key === "F6") { e.preventDefault(); selectPaymentMethod("wallet"); }
-        if (e.key === "F7") { e.preventDefault(); selectPaymentMethod("voucher"); }
+        if (e.key === "F7") { e.preventDefault(); selectPaymentMethod("waffarha_voucher"); }
         if (e.key === "Escape") {
           const rcptModal = document.getElementById("receipt-modal");
           if (rcptModal && !rcptModal.classList.contains("hidden") && rcptModal.style.display !== "none") {
@@ -8044,6 +8117,7 @@
         branchName: typeof currentBranch === "string" ? currentBranch : "",
         cashierName: activeCashier ? activeCashier.name : "",
         orderType: orderType || "takeaway",
+        orderPlatform: orderPlatform || "direct",
         applyVat: Boolean(applyVat),
         discountPercent: Number(discountPercent) || 0,
         customer: selectedCustomer ? { ...selectedCustomer } : { ...WALKIN_CUSTOMER },
@@ -8146,6 +8220,7 @@
       orderType = ticket.orderType || "takeaway";
       selectedCustomer = ticket.customer ? { ...ticket.customer } : { ...WALKIN_CUSTOMER };
       if (typeof setOrderType === "function") setOrderType(orderType);
+      if (typeof setOrderPlatform === "function") setOrderPlatform(ticket.orderPlatform || "direct");
       if (typeof updateSelectedCustomerChip === "function") updateSelectedCustomerChip();
       renderCart();
       closeParkedTicketsModal();
@@ -8211,10 +8286,11 @@
       let totalSales = 0, cashSales = 0, cardSales = 0, walletSales = 0;
       for (const o of shiftOrders) {
         const t = Number(o.total) || 0;
+        const pm = normalizePaymentMethod(o.payMethod);
         totalSales += t;
-        if (o.payMethod === "cash") cashSales += t;
-        else if (o.payMethod === "card") cardSales += t;
-        else walletSales += t;
+        if (pm === "cash") cashSales += t;
+        else if (pm === "card" || pm === "valu") cardSales += t;
+        else if (pm === "wallet" || pm === "fawry") walletSales += t;
       }
       return { ordersCount: shiftOrders.length, totalSales, cashSales, cardSales, walletSales };
     }
