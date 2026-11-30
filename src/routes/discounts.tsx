@@ -119,6 +119,7 @@ function DiscountsPage() {
   const [formScope, setFormScope] = useState<DiscountScope>("all_products");
   const [formCategoryIds, setFormCategoryIds] = useState<string[]>([]);
   const [formProductIds, setFormProductIds] = useState<string[]>([]);
+  const [productSearchQuery, setProductSearchQuery] = useState("");
   const [formBranchScope, setFormBranchScope] = useState<"all" | "selected">("all");
   const [formBranchIds, setFormBranchIds] = useState<string[]>([]);
   const [formStartDate, setFormStartDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -146,6 +147,7 @@ function DiscountsPage() {
     setFormScope("all_products");
     setFormCategoryIds([]);
     setFormProductIds([]);
+    setProductSearchQuery("");
     setFormBranchScope("all");
     setFormBranchIds([]);
     setFormStartDate(new Date().toISOString().slice(0, 10));
@@ -172,6 +174,7 @@ function DiscountsPage() {
     setFormScope(rule.scope);
     setFormCategoryIds(rule.categoryIds || []);
     setFormProductIds(rule.productIds || []);
+    setProductSearchQuery("");
     const hasSpecificBranches =
       Array.isArray(rule.branchIds) &&
       rule.branchIds.length > 0 &&
@@ -1092,7 +1095,7 @@ function DiscountsPage() {
 
               {/* Product Multi-Select Checkboxes */}
               {formScope === "products" && (
-                <div className="mt-3 space-y-1.5 animate-in fade-in duration-150">
+                <div className="mt-3 space-y-2 animate-in fade-in duration-150">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="font-bold text-foreground">
                       {pick("حدد المنتجات المشمولة بالخصم:", "Select Discounted Products:")}
@@ -1102,39 +1105,96 @@ function DiscountsPage() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto p-2 rounded-lg border border-border bg-background">
-                    {products.map((p) => {
-                      const isChecked = formProductIds.includes(p.id) || formProductIds.includes(p.sku);
-                      return (
-                        <label
-                          key={p.id}
-                          className={cn(
-                            "flex items-center gap-2 p-1.5 rounded-md text-xs cursor-pointer hover:bg-secondary/60 transition-colors",
-                            isChecked && "bg-primary/5 font-semibold text-primary"
-                          )}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={(e) => {
-                              if (e.target.checked) {
-                                setFormProductIds([...formProductIds, p.id]);
-                              } else {
-                                setFormProductIds(
-                                  formProductIds.filter((id) => id !== p.id && id !== p.sku)
-                                );
-                              }
-                            }}
-                            className="rounded border-input text-primary focus:ring-primary size-4"
-                          />
-                          <div className="min-w-0 flex-1 truncate">
-                            <span className="font-mono text-[10px] text-muted-foreground me-1">[{p.sku}]</span>
-                            <span>{pick(p.name.ar, p.name.en)}</span>
-                          </div>
-                        </label>
-                      );
-                    })}
+                  {/* Product Search Box */}
+                  <div className="relative">
+                    <Search
+                      className={cn(
+                        "absolute top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none",
+                        isRtl ? "right-2.5" : "left-2.5"
+                      )}
+                    />
+                    <input
+                      type="text"
+                      value={productSearchQuery}
+                      onChange={(e) => setProductSearchQuery(e.target.value)}
+                      placeholder={pick(
+                        "ابحث باسم المنتج أو الكود (SKU)...",
+                        "Search by product name or SKU..."
+                      )}
+                      className={cn(
+                        "w-full h-8 rounded-lg border border-input bg-background text-xs focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all",
+                        isRtl ? "pr-8 pl-7" : "pl-8 pr-7"
+                      )}
+                    />
+                    {productSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setProductSearchQuery("")}
+                        className={cn(
+                          "absolute top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-xs px-1",
+                          isRtl ? "left-1.5" : "right-1.5"
+                        )}
+                        aria-label={pick("مسح البحث", "Clear search")}
+                      >
+                        ✕
+                      </button>
+                    )}
                   </div>
+
+                  {(() => {
+                    const q = productSearchQuery.trim().toLowerCase();
+                    const filteredProducts = q
+                      ? products.filter(
+                          (p) =>
+                            p.name.ar.toLowerCase().includes(q) ||
+                            p.name.en.toLowerCase().includes(q) ||
+                            p.sku.toLowerCase().includes(q) ||
+                            (p.barcode && p.barcode.toLowerCase().includes(q))
+                        )
+                      : products;
+
+                    return (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto p-2 rounded-lg border border-border bg-background">
+                        {filteredProducts.length === 0 ? (
+                          <div className="col-span-full py-4 text-center text-xs text-muted-foreground">
+                            {pick("لا توجد منتجات مطابقة للبحث", "No matching products found")}
+                          </div>
+                        ) : (
+                          filteredProducts.map((p) => {
+                            const isChecked = formProductIds.includes(p.id) || formProductIds.includes(p.sku);
+                            return (
+                              <label
+                                key={p.id}
+                                className={cn(
+                                  "flex items-center gap-2 p-1.5 rounded-md text-xs cursor-pointer hover:bg-secondary/60 transition-colors",
+                                  isChecked && "bg-primary/5 font-semibold text-primary"
+                                )}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setFormProductIds([...formProductIds, p.id]);
+                                    } else {
+                                      setFormProductIds(
+                                        formProductIds.filter((id) => id !== p.id && id !== p.sku)
+                                      );
+                                    }
+                                  }}
+                                  className="rounded border-input text-primary focus:ring-primary size-4"
+                                />
+                                <div className="min-w-0 flex-1 truncate">
+                                  <span className="font-mono text-[10px] text-muted-foreground me-1">[{p.sku}]</span>
+                                  <span>{pick(p.name.ar, p.name.en)}</span>
+                                </div>
+                              </label>
+                            );
+                          })
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
             </div>
