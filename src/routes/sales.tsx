@@ -647,7 +647,7 @@ function Sales() {
         title={t("nav_sales")}
         subtitle={pick("الفواتير والتحصيل", "Invoices and collection")}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center sm:justify-end gap-1.5 sm:gap-2">
             <input
               type="file"
               accept=".xlsx, .xls"
@@ -655,51 +655,51 @@ function Sales() {
               className="hidden"
               onChange={handleImportExcel}
             />
-            <Btn variant="outline" onClick={handleDownloadTemplate} title={pick("تحميل نموذج استيراد الفواتير", "Download Invoices Template")}>
+            <Btn variant="outline" className="hidden sm:inline-flex" onClick={handleDownloadTemplate} title={pick("تحميل نموذج استيراد الفواتير", "Download Invoices Template")}>
               <Download className="size-4" />
             </Btn>
-            <Btn variant="outline" className="text-emerald-600 border-emerald-600/30 hover:bg-emerald-500/10" onClick={() => fileInputRef.current?.click()} title={pick("استيراد فواتير", "Import Invoices")}>
+            <Btn variant="outline" className="hidden sm:inline-flex text-emerald-600 border-emerald-600/30 hover:bg-emerald-500/10" onClick={() => fileInputRef.current?.click()} title={pick("استيراد فواتير", "Import Invoices")}>
               <Upload className="size-4" />
-              <span className="hidden sm:inline">{pick("استيراد", "Import")}</span>
+              <span>{pick("استيراد", "Import")}</span>
             </Btn>
             <Btn
               variant="outline"
-              className="text-emerald-600 border-emerald-600/30 hover:bg-emerald-500/10"
+              className="hidden sm:inline-flex text-emerald-600 border-emerald-600/30 hover:bg-emerald-500/10"
               onClick={handleExportInvoicesExcel}
               title={pick("تصدير الفواتير إلى Excel", "Export Invoices to Excel")}
             >
               <FileSpreadsheet className="size-4" />
-              <span className="hidden sm:inline">{pick("تصدير Excel", "Export Excel")}</span>
+              <span>{pick("تصدير Excel", "Export Excel")}</span>
             </Btn>
             <Link to="/sales-analysis">
               <Btn
                 variant="outline"
-                className="text-amber-600 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/10 gap-1.5"
+                className="text-amber-600 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/10 gap-1.5 text-xs px-2.5 sm:px-3"
                 title={pick("تقرير تحليل المبيعات التفصيلي", "Sales Analysis Report")}
               >
-                <TrendingUp className="size-4" />
-                <span className="hidden sm:inline">{pick("تحليل المبيعات", "Sales Analysis")}</span>
+                <TrendingUp className="size-3.5 sm:size-4" />
+                <span>{pick("التحليلات", "Analysis")}</span>
               </Btn>
             </Link>
             <Link to="/discounts">
               <Btn
                 variant="outline"
-                className="text-pink-600 dark:text-pink-400 border-pink-500/30 hover:bg-pink-500/10 gap-1.5"
+                className="text-pink-600 dark:text-pink-400 border-pink-500/30 hover:bg-pink-500/10 gap-1.5 text-xs px-2.5 sm:px-3"
                 title={pick("الخصومات والعروض الترويجية", "Discounts & Promotional Offers")}
               >
-                <BadgePercent className="size-4" />
-                <span className="hidden sm:inline">{pick("العروض والخصومات", "Discounts")}</span>
+                <BadgePercent className="size-3.5 sm:size-4" />
+                <span>{pick("العروض", "Discounts")}</span>
               </Btn>
             </Link>
             <Link to="/pos">
-              <Btn className="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-bold border-none shadow-sm shadow-amber-500/25">
-                <Store className="size-4" />
-                <span className="hidden sm:inline">{pick("شاشة الكاشير (POS)", "POS Terminal")}</span>
+              <Btn className="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-bold border-none shadow-sm shadow-amber-500/25 gap-1.5 text-xs px-2.5 sm:px-3">
+                <Store className="size-3.5 sm:size-4" />
+                <span>{pick("الكاشير", "POS")}</span>
               </Btn>
             </Link>
-            <Btn onClick={openNew}>
-              <Plus className="size-4" />
-              {t("newInvoice")}
+            <Btn onClick={openNew} className="gap-1.5 text-xs px-2.5 sm:px-3">
+              <Plus className="size-3.5 sm:size-4" />
+              <span>{t("newInvoice")}</span>
             </Btn>
           </div>
         }
@@ -713,20 +713,20 @@ function Sales() {
       )}
 
       {/* Sales Section Tabs */}
-      <div className="flex items-center gap-2 border-b border-border/80 pb-3 mb-4 overflow-x-auto">
+      <div className="flex items-center gap-2 border-b border-border/80 pb-3 mb-4 overflow-x-auto no-scrollbar">
         <button
           type="button"
           onClick={() => setSalesTab("pos_orders")}
-          className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+          className={`flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap shrink-0 ${
             salesTab === "pos_orders"
-              ? "bg-primary text-primary-foreground shadow-sm scale-102"
+              ? "bg-primary text-primary-foreground shadow-sm"
               : "bg-card border border-border/70 text-muted-foreground hover:text-foreground hover:bg-muted"
           }`}
         >
-          <Store className={`w-4 h-4 ${salesTab === "pos_orders" ? "text-amber-300" : "text-amber-500"}`} />
+          <Store className={`w-4 h-4 shrink-0 ${salesTab === "pos_orders" ? "text-amber-300" : "text-amber-500"}`} />
           <span>{pick("فواتير وطلبات الكاشير (POS)", "POS Retail Orders")}</span>
           <span
-            className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-black transition-all ${
+            className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black transition-all ${
               salesTab === "pos_orders"
                 ? "bg-white text-slate-950 shadow-sm ring-1 ring-black/10"
                 : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
@@ -739,26 +739,26 @@ function Sales() {
         <button
           type="button"
           onClick={() => setSalesTab("pos_shifts")}
-          className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+          className={`flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap shrink-0 ${
             salesTab === "pos_shifts"
-              ? "bg-primary text-primary-foreground shadow-sm scale-102"
+              ? "bg-primary text-primary-foreground shadow-sm"
               : "bg-card border border-border/70 text-muted-foreground hover:text-foreground hover:bg-muted"
           }`}
         >
-          <History className="w-4 h-4" />
+          <History className="w-4 h-4 shrink-0" />
           <span>{pick("ورديات ونقدية الكاشير", "Cashier Shifts & Cash")}</span>
         </button>
 
         <button
           type="button"
           onClick={() => setSalesTab("sales_analysis")}
-          className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+          className={`flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap shrink-0 ${
             salesTab === "sales_analysis"
-              ? "bg-primary text-primary-foreground shadow-sm scale-102"
+              ? "bg-primary text-primary-foreground shadow-sm"
               : "bg-card border border-border/70 text-muted-foreground hover:text-foreground hover:bg-muted"
           }`}
         >
-          <TrendingUp className={`w-4 h-4 ${salesTab === "sales_analysis" ? "text-amber-300" : "text-amber-500"}`} />
+          <TrendingUp className={`w-4 h-4 shrink-0 ${salesTab === "sales_analysis" ? "text-amber-300" : "text-amber-500"}`} />
           <span>{pick("تقرير تحليل المبيعات", "Sales Analysis Report")}</span>
           <span
             className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -774,16 +774,16 @@ function Sales() {
         <button
           type="button"
           onClick={() => setSalesTab("all_invoices")}
-          className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+          className={`flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap shrink-0 ${
             salesTab === "all_invoices"
-              ? "bg-primary text-primary-foreground shadow-sm scale-102"
+              ? "bg-primary text-primary-foreground shadow-sm"
               : "bg-card border border-border/70 text-muted-foreground hover:text-foreground hover:bg-muted"
           }`}
         >
-          <FileText className="w-4 h-4" />
+          <FileText className="w-4 h-4 shrink-0" />
           <span>{pick("فواتير المبيعات العامة", "General Sales Invoices")}</span>
           <span
-            className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-black transition-all ${
+            className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black transition-all ${
               salesTab === "all_invoices"
                 ? "bg-white text-slate-950 shadow-sm ring-1 ring-black/10"
                 : "bg-muted text-muted-foreground border border-border/70"
@@ -796,16 +796,16 @@ function Sales() {
         <button
           type="button"
           onClick={() => setSalesTab("commercial")}
-          className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+          className={`flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap shrink-0 ${
             salesTab === "commercial"
-              ? "bg-primary text-primary-foreground shadow-sm scale-102"
+              ? "bg-primary text-primary-foreground shadow-sm"
               : "bg-card border border-border/70 text-muted-foreground hover:text-foreground hover:bg-muted"
           }`}
         >
-          <Building2 className="w-4 h-4" />
+          <Building2 className="w-4 h-4 shrink-0" />
           <span>{pick("فواتير الشركات والآجل (B2B)", "Commercial / B2B Invoices")}</span>
           <span
-            className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-black transition-all ${
+            className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black transition-all ${
               salesTab === "commercial"
                 ? "bg-white text-slate-950 shadow-sm ring-1 ring-black/10"
                 : "bg-muted text-muted-foreground border border-border/70"
