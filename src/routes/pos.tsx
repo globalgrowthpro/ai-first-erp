@@ -1768,13 +1768,17 @@ export function PosPage() {
     let appliedPromoRule: any = null;
 
     if (!vipCheck.isVipApplied) {
+      const matchedDbBranch = dbBranches.find(
+        (b) => b.id === selectedBranch.id || b.code?.toLowerCase() === selectedBranch.id.toLowerCase()
+      );
       const promoCalc = calculateProductDiscount({
         productId: product.id || product.sku,
         productSku: product.sku,
         categoryId: product.category,
         categoryCode: product.category,
         unitPrice: product.price,
-        branchId: selectedBranch.id,
+        branchId: matchedDbBranch?.id || selectedBranch.id,
+        branchCode: matchedDbBranch?.code || selectedBranch.id,
       });
       if (promoCalc.discountAmount > 0) {
         finalUnitPrice = promoCalc.discountedPrice;
@@ -2683,13 +2687,17 @@ export function PosPage() {
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 xl:grid-cols-4 gap-2.5">
               {filteredProducts.map((prod) => {
                 const cartQty = cart.find((c) => c.product.sku === prod.sku)?.quantity || 0;
+                const matchedDbBranch = dbBranches.find(
+                  (b) => b.id === selectedBranch.id || b.code?.toLowerCase() === selectedBranch.id.toLowerCase()
+                );
                 const promoInfo = calculateProductDiscount({
                   productId: prod.id || prod.sku,
                   productSku: prod.sku,
                   categoryId: prod.category,
                   categoryCode: prod.category,
                   unitPrice: prod.price,
-                  branchId: selectedBranch.id,
+                  branchId: matchedDbBranch?.id || selectedBranch.id,
+                  branchCode: matchedDbBranch?.code || selectedBranch.id,
                 });
 
                 return (

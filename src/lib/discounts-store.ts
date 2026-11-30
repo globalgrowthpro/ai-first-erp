@@ -346,9 +346,10 @@ export function useDiscountsStore() {
       categoryCode?: string;
       unitPrice: number;
       branchId?: string;
+      branchCode?: string;
       targetDate?: string;
     }) => {
-      const { productId, productSku, categoryId, categoryCode, unitPrice, branchId, targetDate } = params;
+      const { productId, productSku, categoryId, categoryCode, unitPrice, branchId, branchCode, targetDate } = params;
       if (unitPrice <= 0) {
         return { originalPrice: unitPrice, discountedPrice: unitPrice, discountAmount: 0, appliedRule: null };
       }
@@ -356,8 +357,10 @@ export function useDiscountsStore() {
       const candidates = discounts.filter((rule) => {
         if (computeDiscountStatus(rule, targetDate) !== "active") return false;
 
-        if (rule.branchIds && !rule.branchIds.includes("all") && branchId) {
-          if (!rule.branchIds.includes(branchId)) return false;
+        if (rule.branchIds && rule.branchIds.length > 0 && !rule.branchIds.includes("all")) {
+          const matchesId = branchId && rule.branchIds.includes(branchId);
+          const matchesCode = branchCode && rule.branchIds.includes(branchCode);
+          if (!matchesId && !matchesCode) return false;
         }
 
         if (rule.scope === "all_products") return true;
