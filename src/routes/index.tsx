@@ -338,7 +338,7 @@ function Dashboard() {
         title={t("nav_dashboard")}
         subtitle={`${t("company")} · ${t("today")} (${todayStr})`}
         actions={
-          <>
+          <div className="hidden md:flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
               <Radio className="size-3 animate-pulse" />
               <span>
@@ -359,7 +359,7 @@ function Dashboard() {
                 {t("askAi")}
               </Btn>
             </Link>
-          </>
+          </div>
         }
       />
 
