@@ -5684,6 +5684,9 @@
               scope: d.scope || "all_products",
               categories: d.category_ids || [],
               skus: d.product_ids || [],
+              branchIds: Array.isArray(d.branch_ids) && d.branch_ids.length > 0 ? d.branch_ids : ["all"],
+              startDate: d.start_date || "",
+              endDate: d.end_date || "",
               isActive: Boolean(d.is_active)
             }));
             try { localStorage.setItem("wazeer_erp_discounts_v1", JSON.stringify(mappedDisc)); } catch (e) {}

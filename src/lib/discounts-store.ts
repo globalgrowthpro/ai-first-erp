@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { type InventoryProduct, type InventoryCategory } from "./inventory-store";
+import { supabase } from "@/integrations/supabase/client";
 
 export type DiscountType = "percentage" | "fixed_amount";
 export type DiscountScope = "all_products" | "categories" | "products";
@@ -10,18 +10,18 @@ export interface DiscountRule {
   code: string;
   name: { ar: string; en: string };
   description?: { ar: string; en: string };
-  type: DiscountType; // "percentage" | "fixed_amount"
-  value: number; // e.g. 20 (for 20%) or 50 (for 50 EGP)
-  scope: DiscountScope; // "all_products" | "categories" | "products"
-  categoryIds?: string[]; // category IDs when scope === "categories"
+  type: DiscountType;
+  value: number;
+  scope: DiscountScope;
+  categoryIds?: string[];
   categoryNames?: { ar: string; en: string }[];
-  productIds?: string[]; // product IDs/SKUs when scope === "products"
+  productIds?: string[];
   productNames?: { ar: string; en: string }[];
-  branchIds?: string[]; // "all" or specific branch IDs
-  startDate: string; // "YYYY-MM-DD"
-  endDate: string; // "YYYY-MM-DD"
+  branchIds?: string[];
+  startDate: string;
+  endDate: string;
   minOrderAmount?: number;
-  maxDiscountAmount?: number; // Optional cap for percentage discounts
+  maxDiscountAmount?: number;
   couponCode?: string;
   isActive: boolean;
   priority: number;
@@ -33,121 +33,81 @@ export interface DiscountRule {
 const STORAGE_KEY = "wazeer_erp_discounts_v1";
 
 // ---------------------------------------------------------------------------
-// DEFAULT SEED PROMOTIONS & DISCOUNT CAMPAIGNS
+// DB MAPPERS
 // ---------------------------------------------------------------------------
-const SEED_DISCOUNTS: DiscountRule[] = [
-  {
-    id: "disc-1",
-    code: "PROMO-SUMMER-ICE",
+function mapDbRowToDiscount(row: any): DiscountRule {
+  return {
+    id: String(row.id),
+    code: String(row.code || ""),
     name: {
-      ar: "عروض الصيف المنعشة — آيس كريم وجيلاتو",
-      en: "Summer Refresh — Ice Cream & Gelato Promo",
+      ar: String(row.name_ar || row.name_en || ""),
+      en: String(row.name_en || row.name_ar || ""),
     },
-    description: {
-      ar: "خصم 20% على جميع أصناف الجيلاتو والآيس كريم الطبيعي بكافة فروع المحل",
-      en: "20% off all artisanal gelato and ice cream across all branches",
-    },
-    type: "percentage",
-    value: 20,
-    scope: "categories",
-    categoryIds: ["cat-gelato", "cat-ice-cream", "cat-drinks"],
-    categoryNames: [
-      { ar: "آيس كريم وجيلاتو", en: "Ice Cream & Gelato" },
-      { ar: "كافيه ومشروبات منعشة", en: "Cafe & Refreshing Drinks" },
-    ],
-    branchIds: ["all"],
-    startDate: "2026-05-01",
-    endDate: "2026-12-31",
-    minOrderAmount: 0,
-    maxDiscountAmount: 150,
-    couponCode: "SUMMER20",
-    isActive: true,
-    priority: 1,
-    usageCount: 142,
-    createdAt: "2026-05-01T10:00:00Z",
-  },
-  {
-    id: "disc-2",
-    code: "PROMO-WEEKEND-ALL",
-    name: {
-      ar: "خصم نهاية الأسبوع على كافة المنتجات",
-      en: "Weekend Festival — All Products Discount",
-    },
-    description: {
-      ar: "تخفيض 10% شامل على جميع الحلويات الشرقية والغربية والتورت والمخبوزات",
-      en: "10% storewide discount on all oriental sweets, cakes, and bakery",
-    },
-    type: "percentage",
-    value: 10,
-    scope: "all_products",
-    branchIds: ["all"],
-    startDate: "2026-11-01",
-    endDate: "2026-11-30",
-    minOrderAmount: 150,
-    maxDiscountAmount: 300,
-    couponCode: "WEEKEND10",
-    isActive: true,
-    priority: 2,
-    usageCount: 88,
-    createdAt: "2026-11-01T08:00:00Z",
-  },
-  {
-    id: "disc-3",
-    code: "PROMO-CAKES-50",
-    name: {
-      ar: "عرض التورت والمناسبات السعيدة (خصم 50 ج.م)",
-      en: "Celebration Cakes Special — 50 EGP Off",
-    },
-    description: {
-      ar: "خصم نقدي 50 ج.م على أي تورتة مقاس 24 سم أو أكبر لحفلات أعياد الميلاد",
-      en: "50 EGP instant cash discount on any celebration cake 24cm+",
-    },
-    type: "fixed_amount",
-    value: 50,
-    scope: "categories",
-    categoryIds: ["cat-cakes", "cat-western"],
-    categoryNames: [
-      { ar: "تورت وجاتوهات غربية", en: "Western Cakes & Gateaux" },
-    ],
-    branchIds: ["all"],
-    startDate: "2026-10-15",
-    endDate: "2026-12-15",
-    minOrderAmount: 250,
-    couponCode: "CAKE50",
-    isActive: true,
-    priority: 3,
-    usageCount: 56,
-    createdAt: "2026-10-15T09:00:00Z",
-  },
-  {
-    id: "disc-4",
-    code: "PROMO-RAMADAN-ORIENTAL",
-    name: {
-      ar: "عروض البسبوسة والكنافة الشرقية الفاخرة",
-      en: "Grand Oriental Sweets Festival",
-    },
-    description: {
-      ar: "خصم 15% على تشكيلة الحلويات الشرقية بالمكسرات والسمن البلدي",
-      en: "15% off premium oriental pastries and kunafa",
-    },
-    type: "percentage",
-    value: 15,
-    scope: "categories",
-    categoryIds: ["cat-oriental"],
-    categoryNames: [
-      { ar: "حلويات شرقية فاخرة", en: "Premium Oriental Pastries" },
-    ],
-    branchIds: ["all"],
-    startDate: "2026-12-01",
-    endDate: "2027-01-15",
-    minOrderAmount: 100,
-    couponCode: "ORIENTAL15",
-    isActive: true,
-    priority: 4,
-    usageCount: 0,
-    createdAt: "2026-11-10T12:00:00Z",
-  },
-];
+    description:
+      row.description_ar || row.description_en
+        ? {
+            ar: String(row.description_ar || ""),
+            en: String(row.description_en || ""),
+          }
+        : undefined,
+    type: row.type === "fixed_amount" ? "fixed_amount" : "percentage",
+    value: Number(row.value) || 0,
+    scope:
+      row.scope === "categories" || row.scope === "products"
+        ? row.scope
+        : "all_products",
+    categoryIds: Array.isArray(row.category_ids) ? row.category_ids : undefined,
+    categoryNames: Array.isArray(row.category_names) ? row.category_names : undefined,
+    productIds: Array.isArray(row.product_ids) ? row.product_ids : undefined,
+    productNames: Array.isArray(row.product_names) ? row.product_names : undefined,
+    branchIds:
+      Array.isArray(row.branch_ids) && row.branch_ids.length > 0
+        ? row.branch_ids
+        : ["all"],
+    startDate: String(row.start_date || ""),
+    endDate: String(row.end_date || ""),
+    minOrderAmount: row.min_order_amount ? Number(row.min_order_amount) : undefined,
+    maxDiscountAmount: row.max_discount_amount ? Number(row.max_discount_amount) : undefined,
+    couponCode: row.coupon_code ? String(row.coupon_code) : undefined,
+    isActive: row.is_active !== false,
+    priority: Number(row.priority) || 1,
+    usageCount: Number(row.usage_count) || 0,
+    createdAt: String(row.created_at || new Date().toISOString()),
+    updatedAt: row.updated_at ? String(row.updated_at) : undefined,
+  };
+}
+
+function mapDiscountToDbRow(rule: DiscountRule) {
+  return {
+    id: rule.id,
+    code: rule.code,
+    name_ar: rule.name.ar,
+    name_en: rule.name.en,
+    description_ar: rule.description?.ar || "",
+    description_en: rule.description?.en || "",
+    type: rule.type,
+    value: Number(rule.value) || 0,
+    scope: rule.scope,
+    category_ids: rule.categoryIds || [],
+    category_names: rule.categoryNames || [],
+    product_ids: rule.productIds || [],
+    product_names: rule.productNames || [],
+    branch_ids:
+      Array.isArray(rule.branchIds) && rule.branchIds.length > 0
+        ? rule.branchIds
+        : ["all"],
+    start_date: rule.startDate,
+    end_date: rule.endDate,
+    min_order_amount: Number(rule.minOrderAmount) || 0,
+    max_discount_amount: Number(rule.maxDiscountAmount) || 0,
+    coupon_code: rule.couponCode || null,
+    is_active: rule.isActive,
+    priority: Number(rule.priority) || 1,
+    usage_count: Number(rule.usageCount) || 0,
+    created_at: rule.createdAt,
+    updated_at: rule.updatedAt || new Date().toISOString(),
+  };
+}
 
 // Helper to determine the status of a discount rule based on dates & isActive
 export function computeDiscountStatus(discount: DiscountRule, targetDate?: string | Date): DiscountStatus {
@@ -167,121 +127,217 @@ export function computeDiscountStatus(discount: DiscountRule, targetDate?: strin
 }
 
 // ---------------------------------------------------------------------------
+// MODULE-LEVEL SINGLETON CACHE + SUPABASE REALTIME SYNC
+// ---------------------------------------------------------------------------
+let dbDiscounts: DiscountRule[] = [];
+let initialized = false;
+let realtimeSubscribed = false;
+const listeners = new Set<() => void>();
+
+function notify() {
+  listeners.forEach((fn) => fn());
+}
+
+function loadLocalCache(): DiscountRule[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    // ignore cache errors
+  }
+  return [];
+}
+
+function saveLocalCache(items: DiscountRule[]) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    window.dispatchEvent(new Event("wazeer_erp_discounts_updated"));
+  } catch {
+    // ignore cache errors
+  }
+}
+
+async function fetchDiscountsFromDb() {
+  try {
+    const { data, error } = await (supabase as any)
+      .from("discounts")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.warn("[Discounts Store] Supabase fetch failed, using cache:", error.message);
+      if (dbDiscounts.length === 0) {
+        dbDiscounts = loadLocalCache();
+        notify();
+      }
+      return;
+    }
+
+    dbDiscounts = Array.isArray(data) ? data.map(mapDbRowToDiscount) : [];
+    saveLocalCache(dbDiscounts);
+    notify();
+  } catch (err) {
+    console.warn("[Discounts Store] Unexpected fetch error:", err);
+  }
+}
+
+function ensureInitialized() {
+  if (initialized || typeof window === "undefined") return;
+  initialized = true;
+  dbDiscounts = loadLocalCache();
+  void fetchDiscountsFromDb();
+
+  if (!realtimeSubscribed) {
+    realtimeSubscribed = true;
+    (supabase as any)
+      .channel("discounts_live_sync")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "discounts" },
+        () => {
+          void fetchDiscountsFromDb();
+        }
+      )
+      .subscribe();
+  }
+}
+
+// ---------------------------------------------------------------------------
 // DISCOUNTS HOOK & STORE
 // ---------------------------------------------------------------------------
 export function useDiscountsStore() {
   const [discounts, setDiscounts] = useState<DiscountRule[]>(() => {
-    if (typeof window === "undefined") return SEED_DISCOUNTS;
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
-        }
-      }
-    } catch (e) {
-      console.warn("Failed to load discounts from localStorage, using seeds", e);
-    }
-    return SEED_DISCOUNTS;
+    if (typeof window === "undefined") return [];
+    ensureInitialized();
+    return dbDiscounts;
   });
 
-  const saveDiscounts = useCallback((newDiscounts: DiscountRule[]) => {
-    setDiscounts(newDiscounts);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(newDiscounts));
-        window.dispatchEvent(new Event("wazeer_erp_discounts_updated"));
-      } catch (e) {
-        console.error("Failed to save discounts to localStorage", e);
-      }
-    }
-  }, []);
-
-  // Listen for storage events across tabs and components
   useEffect(() => {
-    const handleUpdate = () => {
-      try {
-        const stored = localStorage.getItem(STORAGE_KEY);
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed)) {
-            setDiscounts(parsed);
-          }
-        }
-      } catch (e) {
-        // ignore
-      }
-    };
-    window.addEventListener("wazeer_erp_discounts_updated", handleUpdate);
-    window.addEventListener("storage", handleUpdate);
+    ensureInitialized();
+    setDiscounts(dbDiscounts);
+    const handler = () => setDiscounts([...dbDiscounts]);
+    listeners.add(handler);
     return () => {
-      window.removeEventListener("wazeer_erp_discounts_updated", handleUpdate);
-      window.removeEventListener("storage", handleUpdate);
+      listeners.delete(handler);
     };
   }, []);
 
-  // Add new discount rule
   const addDiscount = useCallback(
-    (rule: Omit<DiscountRule, "id" | "createdAt" | "usageCount">) => {
+    async (rule: Omit<DiscountRule, "id" | "createdAt" | "usageCount">) => {
       const newRule: DiscountRule = {
         ...rule,
-        id: `disc-${Date.now()}`,
+        id: `disc-${Date.now()}-${Math.floor(100 + Math.random() * 899)}`,
         usageCount: 0,
         createdAt: new Date().toISOString(),
       };
-      const updated = [newRule, ...discounts];
-      saveDiscounts(updated);
+      dbDiscounts = [newRule, ...dbDiscounts];
+      saveLocalCache(dbDiscounts);
+      notify();
+
+      try {
+        const { error } = await (supabase as any)
+          .from("discounts")
+          .insert(mapDiscountToDbRow(newRule));
+        if (error) {
+          console.error("[Discounts Store] Insert failed:", error.message);
+        }
+      } catch (err) {
+        console.error("[Discounts Store] Insert error:", err);
+      }
+
       return newRule;
     },
-    [discounts, saveDiscounts]
+    []
   );
 
-  // Update existing discount rule
   const updateDiscount = useCallback(
-    (id: string, updates: Partial<DiscountRule>) => {
-      const updated = discounts.map((d) =>
-        d.id === id ? { ...d, ...updates, updatedAt: new Date().toISOString() } : d
-      );
-      saveDiscounts(updated);
+    async (id: string, updates: Partial<DiscountRule>) => {
+      const updatedAt = new Date().toISOString();
+      let updatedRule: DiscountRule | null = null;
+      dbDiscounts = dbDiscounts.map((d) => {
+        if (d.id === id) {
+          updatedRule = { ...d, ...updates, updatedAt };
+          return updatedRule;
+        }
+        return d;
+      });
+      saveLocalCache(dbDiscounts);
+      notify();
+
+      if (updatedRule) {
+        try {
+          const { error } = await (supabase as any)
+            .from("discounts")
+            .update(mapDiscountToDbRow(updatedRule))
+            .eq("id", id);
+          if (error) {
+            console.error("[Discounts Store] Update failed:", error.message);
+          }
+        } catch (err) {
+          console.error("[Discounts Store] Update error:", err);
+        }
+      }
     },
-    [discounts, saveDiscounts]
+    []
   );
 
-  // Delete discount rule
-  const deleteDiscount = useCallback(
-    (id: string) => {
-      const updated = discounts.filter((d) => d.id !== id);
-      saveDiscounts(updated);
-    },
-    [discounts, saveDiscounts]
-  );
+  const deleteDiscount = useCallback(async (id: string) => {
+    dbDiscounts = dbDiscounts.filter((d) => d.id !== id);
+    saveLocalCache(dbDiscounts);
+    notify();
 
-  // Toggle active / paused
-  const toggleDiscountStatus = useCallback(
-    (id: string) => {
-      const updated = discounts.map((d) =>
-        d.id === id ? { ...d, isActive: !d.isActive, updatedAt: new Date().toISOString() } : d
-      );
-      saveDiscounts(updated);
-    },
-    [discounts, saveDiscounts]
-  );
+    try {
+      const { error } = await (supabase as any)
+        .from("discounts")
+        .delete()
+        .eq("id", id);
+      if (error) {
+        console.error("[Discounts Store] Delete failed:", error.message);
+      }
+    } catch (err) {
+      console.error("[Discounts Store] Delete error:", err);
+    }
+  }, []);
 
-  // Reset to original seeds
+  const toggleDiscountStatus = useCallback(async (id: string) => {
+    const updatedAt = new Date().toISOString();
+    let nextActive = true;
+    dbDiscounts = dbDiscounts.map((d) => {
+      if (d.id === id) {
+        nextActive = !d.isActive;
+        return { ...d, isActive: nextActive, updatedAt };
+      }
+      return d;
+    });
+    saveLocalCache(dbDiscounts);
+    notify();
+
+    try {
+      const { error } = await (supabase as any)
+        .from("discounts")
+        .update({ is_active: nextActive, updated_at: updatedAt })
+        .eq("id", id);
+      if (error) {
+        console.error("[Discounts Store] Status toggle failed:", error.message);
+      }
+    } catch (err) {
+      console.error("[Discounts Store] Status toggle error:", err);
+    }
+  }, []);
+
   const resetToSeedDiscounts = useCallback(() => {
-    saveDiscounts(SEED_DISCOUNTS);
-  }, [saveDiscounts]);
+    void fetchDiscountsFromDb();
+  }, []);
 
-  // Active discounts currently valid today
   const activeDiscounts = useMemo(() => {
     return discounts.filter((d) => computeDiscountStatus(d) === "active");
   }, [discounts]);
 
-  // -------------------------------------------------------------------------
-  // DISCOUNT PRICING CALCULATOR
-  // Evaluates a product against all active discounts and returns best discount
-  // -------------------------------------------------------------------------
   const calculateProductDiscount = useCallback(
     (params: {
       productId: string;
@@ -297,19 +353,14 @@ export function useDiscountsStore() {
         return { originalPrice: unitPrice, discountedPrice: unitPrice, discountAmount: 0, appliedRule: null };
       }
 
-      // Filter active rules for this date and branch
       const candidates = discounts.filter((rule) => {
         if (computeDiscountStatus(rule, targetDate) !== "active") return false;
 
-        // Branch check
         if (rule.branchIds && !rule.branchIds.includes("all") && branchId) {
           if (!rule.branchIds.includes(branchId)) return false;
         }
 
-        // Scope check:
-        if (rule.scope === "all_products") {
-          return true;
-        }
+        if (rule.scope === "all_products") return true;
 
         if (rule.scope === "categories") {
           if (!rule.categoryIds || rule.categoryIds.length === 0) return false;
@@ -332,7 +383,6 @@ export function useDiscountsStore() {
         return { originalPrice: unitPrice, discountedPrice: unitPrice, discountAmount: 0, appliedRule: null };
       }
 
-      // Calculate discount amount for each candidate and choose the highest saving
       let bestRule: DiscountRule | null = null;
       let maxDiscountSaving = 0;
 
