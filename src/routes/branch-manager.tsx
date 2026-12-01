@@ -89,6 +89,7 @@ function BranchManagerPage() {
   const { users: orgUsers } = useOrgStore();
 
   const [dbBranches, setDbBranches] = useState<Array<{ uuid: string; id: string; ar: string; en: string }>>([]);
+  const [dbUsers, setDbUsers] = useState<Array<{ id: string; nameAr: string; nameEn: string; email: string; branch: string; role: string }>>([]);
 
   const fetchBranches = useCallback(async () => {
     try {
@@ -110,9 +111,36 @@ function BranchManagerPage() {
     } catch {}
   }, []);
 
+  const fetchBranchUsers = useCallback(async () => {
+    try {
+      const [{ data: profilesData, error: profErr }, { data: rolesData }] = await Promise.all([
+        supabase
+          .from("profiles")
+          .select("id, email, full_name_ar, full_name_en, branch, is_active")
+          .eq("is_active", true)
+          .order("created_at", { ascending: true }),
+        supabase.from("user_roles").select("user_id, role"),
+      ]);
+      if (!profErr && Array.isArray(profilesData)) {
+        const roleMap = new Map((rolesData || []).map((r: any) => [r.user_id, String(r.role || "")]));
+        setDbUsers(
+          profilesData.map((p: any) => ({
+            id: String(p.id),
+            nameAr: String(p.full_name_ar || p.full_name_en || p.email || ""),
+            nameEn: String(p.full_name_en || p.full_name_ar || p.email || ""),
+            email: String(p.email || ""),
+            branch: String(p.branch || "").trim(),
+            role: roleMap.get(p.id) || "",
+          }))
+        );
+      }
+    } catch {}
+  }, []);
+
   useEffect(() => {
     fetchBranches();
-  }, [fetchBranches]);
+    fetchBranchUsers();
+  }, [fetchBranches, fetchBranchUsers]);
 
   const branchOptions = useMemo(() => {
     if (dbBranches.length > 0) return dbBranches;
@@ -307,97 +335,76 @@ function BranchManagerPage() {
 
   const openShifts = useMemo(() => enrichedShifts.filter((s) => s.status === "open"), [enrichedShifts]);
 
-  // Branch staff (strictly real active staff assigned to this branch)
+  // Branch staff (strictly real active users assigned to this branch + shift cashiers)
   const branchStaff = useMemo(() => {
-    const branchNeedleAr = selectedBranchInfo.ar.replace("فرع ", "").split("—")[0]?.trim() || "";
-    const branchNeedleEn = selectedBranchInfo.en.replace(" Branch", "").split("—")[0]?.trim().toLowerCase() || "";
+    const selLower = selectedBranchId.toLowerCase();
+    const selUuidLower = (selectedBranchInfo.uuid || "").toLowerCase();
+    const selAr = (selectedBranchInfo.ar || "").toLowerCase();
+    const selEn = (selectedBranchInfo.en || "").toLowerCase();
     const normalizePerson = (name: string) =>
       name.replace(/^كاشير\s+/, "").replace(/\s*\(\d+\)\s*$/, "").trim();
 
-    const matchedHr = (employees || []).filter((emp) => {
-      if (emp.status !== "active") return false;
-      const empBranchAr = (emp.branchName?.ar || "").toLowerCase();
-      const empBranchEn = (emp.branchName?.en || "").toLowerCase();
-      const empDeptHay = `${emp.departmentName?.ar || ""} ${emp.departmentName?.en || ""}`.toLowerCase();
+    const matchesSelectedBranch = (rawBranch?: string) => {
+      if (!rawBranch) return false;
+      const b = rawBranch.trim().toLowerCase();
       return (
-        emp.branchId === selectedBranchInfo.uuid ||
-        emp.branchId === selectedBranchId ||
-        (branchNeedleAr && (empBranchAr.includes(branchNeedleAr.toLowerCase()) || empDeptHay.includes(branchNeedleAr.toLowerCase()))) ||
-        (branchNeedleEn && (empBranchEn.includes(branchNeedleEn) || empDeptHay.includes(branchNeedleEn)))
+        b === selLower ||
+        (selUuidLower && b === selUuidLower) ||
+        (selAr && b === selAr) ||
+        (selEn && b === selEn)
       );
-    });
+    };
 
     const staffMap = new Map<
       string,
       { id: string; name: string; role: string; onShift: boolean; shiftNumber?: string; todayOrders: number }
     >();
 
-    for (const emp of matchedHr) {
-      const empName = lang === "en" ? emp.name.en : emp.name.ar;
-      const coreAr = normalizePerson(emp.name.ar);
+    // 1. Live users from Supabase profiles (fallback to orgUsers if dbUsers hasn't loaded yet)
+    const sourceUsers =
+      dbUsers.length > 0
+        ? dbUsers
+        : (orgUsers || [])
+            .filter((u) => u.status !== "inactive")
+            .map((u) => ({
+              id: u.id,
+              nameAr: u.name.ar || u.name.en || u.email,
+              nameEn: u.name.en || u.name.ar || u.email,
+              email: u.email,
+              branch: u.branch || "",
+              role: u.role,
+            }));
+
+    for (const u of sourceUsers) {
+      if (!matchesSelectedBranch(u.branch)) continue;
+      const uName = (lang === "en" ? u.nameEn || u.nameAr : u.nameAr || u.nameEn).trim();
+      if (!uName || uName === "User" || uName === "HR") continue;
+      const coreU = normalizePerson(uName);
       const activeShift = openShifts.find(
-        (s) =>
-          s.cashierId === emp.code ||
-          s.cashierId === emp.id ||
-          normalizePerson(s.cashierName).includes(coreAr) ||
-          coreAr.includes(normalizePerson(s.cashierName))
+        (s) => s.cashierId === u.id || (coreU && normalizePerson(s.cashierName).includes(coreU))
       );
       const ordCount = todayBranchOrders.filter(
-        (o) =>
-          o.cashierId === emp.code ||
-          o.cashierId === emp.id ||
-          normalizePerson(o.cashierName).includes(coreAr) ||
-          coreAr.includes(normalizePerson(o.cashierName))
+        (o) => o.cashierId === u.id || (coreU && normalizePerson(o.cashierName).includes(coreU))
       ).length;
-      staffMap.set(emp.id, {
-        id: emp.code || emp.id,
-        name: empName,
-        role: lang === "en" ? emp.positionName?.en || "Staff" : emp.positionName?.ar || "موظف فرع",
+      const rLower = (u.role || "").toLowerCase();
+      staffMap.set(u.id, {
+        id: u.id,
+        name: uName || u.email,
+        role:
+          rLower === "branch_manager"
+            ? pick("مدير الفرع", "Branch Manager")
+            : rLower === "pos_cashier" || rLower === "cashier"
+            ? pick("كاشير فرع", "Branch Cashier")
+            : rLower === "admin"
+            ? pick("مدير النظام", "Admin")
+            : pick("موظف فرع", "Branch Staff"),
         onShift: Boolean(activeShift),
         ...(activeShift ? { shiftNumber: activeShift.shiftNumber } : {}),
         todayOrders: ordCount,
       });
     }
 
-    // Include active users explicitly assigned to this branch in profiles/orgStore
-    for (const u of orgUsers || []) {
-      if (u.status === "inactive") continue;
-      const uBranch = u.branch;
-      if (!uBranch || (uBranch !== selectedBranchId && uBranch !== selectedBranchInfo.uuid)) continue;
-      const uName = lang === "en" ? u.name.en || u.name.ar : u.name.ar || u.name.en;
-      if (!uName || uName === "User" || uName === "HR") continue;
-      const coreU = normalizePerson(uName);
-      const existing = Array.from(staffMap.values()).find(
-        (x) =>
-          x.id === u.id ||
-          normalizePerson(x.name) === coreU ||
-          normalizePerson(x.name).includes(coreU) ||
-          coreU.includes(normalizePerson(x.name))
-      );
-      if (!existing) {
-        const activeShift = openShifts.find(
-          (s) => s.cashierId === u.id || (coreU && normalizePerson(s.cashierName).includes(coreU))
-        );
-        const ordCount = todayBranchOrders.filter(
-          (o) => o.cashierId === u.id || (coreU && normalizePerson(o.cashierName).includes(coreU))
-        ).length;
-        staffMap.set(u.id, {
-          id: u.id,
-          name: uName || u.email,
-          role:
-            u.role === "branch_manager"
-              ? pick("مدير الفرع", "Branch Manager")
-              : u.role === "pos_cashier"
-              ? pick("كاشير فرع", "Branch Cashier")
-              : pick("موظف فرع", "Branch Staff"),
-          onShift: Boolean(activeShift),
-          ...(activeShift ? { shiftNumber: activeShift.shiftNumber } : {}),
-          todayOrders: ordCount,
-        });
-      }
-    }
-
-    // Also include any active/recent shift cashiers not yet in staffMap
+    // 2. Also include any active/recent shift cashiers not yet in staffMap
     for (const s of enrichedShifts) {
       const coreS = normalizePerson(s.cashierName);
       const existing = Array.from(staffMap.values()).find(
@@ -423,7 +430,7 @@ function BranchManagerPage() {
     }
 
     return Array.from(staffMap.values());
-  }, [employees, orgUsers, selectedBranchId, selectedBranchInfo, openShifts, enrichedShifts, todayBranchOrders, lang, pick]);
+  }, [dbUsers, orgUsers, selectedBranchId, selectedBranchInfo, openShifts, enrichedShifts, todayBranchOrders, lang, pick]);
 
   // Branch KPIs
   const kpis = useMemo(() => {
@@ -797,6 +804,8 @@ function BranchManagerPage() {
             variant="outline"
             size="sm"
             onClick={() => {
+              fetchBranches();
+              fetchBranchUsers();
               fetchBranchShifts();
               refreshOrders();
             }}
