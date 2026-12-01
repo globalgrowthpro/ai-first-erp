@@ -361,6 +361,9 @@ export async function saveProvisionedAccount(account: {
       });
       if (res?.userId) targetUserId = res.userId;
     } catch (authErr) {
+      if (account.password) {
+        throw authErr;
+      }
       console.warn("[Auth Store] Could not create sign-in account:", authErr);
     }
     if (!targetUserId) {

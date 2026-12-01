@@ -466,22 +466,18 @@ export function UsersManagement() {
       // Only invoke saveProvisionedAccount (which calls server auth admin) if password was explicitly changed,
       // otherwise sync local provisioned cache in background without blocking.
       if (explicitNewPassword) {
-        try {
-          await saveProvisionedAccount({
-            email: updatedData.email || editingUser.email,
-            password: explicitNewPassword,
-            role: updatedData.role || editingUser.role,
-            userId: editingUser.id,
-            name: updatedData.name || editingUser.name,
-            branch: updatedData.branch !== undefined ? updatedData.branch : editingUser.branch,
-            allowedPages: updatedData.allowedPages || editingUser.allowedPages,
-            allowedActions: updatedData.allowedActions || editingUser.allowedActions,
-            helpdeskScope: updatedData.helpdeskScope !== undefined ? updatedData.helpdeskScope : editingUser.helpdeskScope,
-            helpdeskBranch: updatedData.helpdeskBranch !== undefined ? updatedData.helpdeskBranch : editingUser.helpdeskBranch,
-          });
-        } catch (err) {
-          console.warn("Could not sync provisioned account", err);
-        }
+        await saveProvisionedAccount({
+          email: updatedData.email || editingUser.email,
+          password: explicitNewPassword,
+          role: updatedData.role || editingUser.role,
+          userId: editingUser.id,
+          name: updatedData.name || editingUser.name,
+          branch: updatedData.branch !== undefined ? updatedData.branch : editingUser.branch,
+          allowedPages: updatedData.allowedPages || editingUser.allowedPages,
+          allowedActions: updatedData.allowedActions || editingUser.allowedActions,
+          helpdeskScope: updatedData.helpdeskScope !== undefined ? updatedData.helpdeskScope : editingUser.helpdeskScope,
+          helpdeskBranch: updatedData.helpdeskBranch !== undefined ? updatedData.helpdeskBranch : editingUser.helpdeskBranch,
+        });
       }
 
       if (updatedData.employeeId) {
