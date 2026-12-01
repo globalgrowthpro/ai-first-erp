@@ -18,6 +18,10 @@ import {
   AlertTriangle,
   Wallet,
   CreditCard,
+  Banknote,
+  Smartphone,
+  Package,
+  ShoppingCart,
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/lib/i18n";
@@ -419,11 +423,71 @@ function BranchManagerPage() {
 
   const paymentReport = useMemo(() => {
     const defs = [
-      { key: "cash", ar: "كاش", en: "Cash", icon: "💵", cls: "border-emerald-500/30 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300" },
-      { key: "card", ar: "فيزا / شبكة", en: "Visa / Card", icon: "💳", cls: "border-blue-500/30 bg-blue-500/5 text-blue-700 dark:text-blue-300" },
-      { key: "wallet", ar: "محفظة / إنستاباي", en: "Wallet", icon: "📱", cls: "border-purple-500/30 bg-purple-500/5 text-purple-700 dark:text-purple-300" },
-      { key: "talabat", ar: "تطبيق طلبات", en: "Talabat", icon: "🛵", cls: "border-orange-500/30 bg-orange-500/5 text-orange-700 dark:text-orange-300" },
-      { key: "waffarha_voucher", ar: "قسيمة وفرها", en: "Waffarha", icon: "🎟️", cls: "border-rose-500/30 bg-rose-500/5 text-rose-700 dark:text-rose-300" },
+      {
+        key: "cash",
+        ar: "كاش",
+        en: "Cash",
+        emoji: "",
+        cardCls:
+          "border-emerald-200/90 dark:border-emerald-800/60 bg-gradient-to-br from-emerald-50/90 via-white to-emerald-100/70 dark:from-emerald-950/30 dark:via-card dark:to-emerald-900/20",
+        titleCls: "text-emerald-700 dark:text-emerald-300",
+        pillCls: "border-emerald-200/90 text-emerald-700 dark:text-emerald-300 dark:border-emerald-700/60",
+        iconBoxCls: "bg-emerald-100/90 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-300",
+        waveColor: "#34d399",
+        IconComp: Banknote,
+      },
+      {
+        key: "card",
+        ar: "فيزا / شبكة",
+        en: "Visa / Card",
+        emoji: "💳 ",
+        cardCls:
+          "border-blue-200/90 dark:border-blue-800/60 bg-gradient-to-br from-blue-50/90 via-white to-blue-100/70 dark:from-blue-950/30 dark:via-card dark:to-blue-900/20",
+        titleCls: "text-blue-700 dark:text-blue-300",
+        pillCls: "border-blue-200/90 text-blue-700 dark:text-blue-300 dark:border-blue-700/60",
+        iconBoxCls: "bg-blue-100/90 text-blue-600 dark:bg-blue-900/40 dark:text-blue-300",
+        waveColor: "#60a5fa",
+        IconComp: CreditCard,
+      },
+      {
+        key: "wallet",
+        ar: "محفظة / إنستاباي",
+        en: "Wallet",
+        emoji: "📱 ",
+        cardCls:
+          "border-purple-200/90 dark:border-purple-800/60 bg-gradient-to-br from-purple-50/90 via-white to-purple-100/70 dark:from-purple-950/30 dark:via-card dark:to-purple-900/20",
+        titleCls: "text-purple-700 dark:text-purple-300",
+        pillCls: "border-purple-200/90 text-purple-700 dark:text-purple-300 dark:border-purple-700/60",
+        iconBoxCls: "bg-purple-100/90 text-purple-600 dark:bg-purple-900/40 dark:text-purple-300",
+        waveColor: "#a855f7",
+        IconComp: Smartphone,
+      },
+      {
+        key: "talabat",
+        ar: "تطبيق طلبات",
+        en: "Talabat",
+        emoji: "🛵 ",
+        cardCls:
+          "border-orange-200/90 dark:border-orange-800/60 bg-gradient-to-br from-orange-50/90 via-white to-orange-100/70 dark:from-orange-950/30 dark:via-card dark:to-orange-900/20",
+        titleCls: "text-orange-700 dark:text-orange-300",
+        pillCls: "border-orange-200/90 text-orange-700 dark:text-orange-300 dark:border-orange-700/60",
+        iconBoxCls: "bg-orange-100/90 text-orange-600 dark:bg-orange-900/40 dark:text-orange-300",
+        waveColor: "#fb923c",
+        IconComp: Package,
+      },
+      {
+        key: "waffarha_voucher",
+        ar: "قسيمة وفرها",
+        en: "Waffarha",
+        emoji: "🎟️ ",
+        cardCls:
+          "border-rose-200/90 dark:border-rose-800/60 bg-gradient-to-br from-rose-50/90 via-white to-rose-100/70 dark:from-rose-950/30 dark:via-card dark:to-rose-900/20",
+        titleCls: "text-rose-700 dark:text-rose-300",
+        pillCls: "border-rose-200/90 text-rose-700 dark:text-rose-300 dark:border-rose-700/60",
+        iconBoxCls: "bg-rose-100/90 text-rose-600 dark:bg-rose-900/40 dark:text-rose-300",
+        waveColor: "#fb7185",
+        IconComp: ShoppingCart,
+      },
     ];
     const counts = new Map<string, { count: number; total: number }>();
     let otherCount = 0;
@@ -940,20 +1004,57 @@ function BranchManagerPage() {
             </div>
 
             {/* Payment Methods & Apps Breakdown */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-              {paymentReport.cards.map((card) => (
-                <div key={card.key} className={`rounded-xl border p-3 ${card.cls}`}>
-                  <div className="flex items-center justify-between text-xs font-bold">
-                    <span>{card.icon} {pick(card.ar, card.en)}</span>
-                    <span className="font-mono text-[11px] px-1.5 py-0.5 rounded-md bg-background/70">
-                      {n(card.count)} {pick("طلب", "ord")}
-                    </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+              {paymentReport.cards.map((card) => {
+                const IconComp = card.IconComp;
+                return (
+                  <div
+                    key={card.key}
+                    className={`relative overflow-hidden rounded-2xl border p-3.5 shadow-xs transition-all hover:shadow-sm ${card.cardCls}`}
+                  >
+                    {/* Top-end order count pill */}
+                    <div className="flex justify-end">
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full border bg-white/95 dark:bg-card/90 font-mono text-[11px] font-bold shadow-2xs ${card.pillCls}`}
+                      >
+                        {n(card.count)} {pick("طلب", "ord")}
+                      </span>
+                    </div>
+
+                    {/* Label + Amount on start, Icon Box on end */}
+                    <div className="mt-2 flex items-center justify-between gap-2 relative z-10">
+                      <div className="min-w-0">
+                        <div className={`text-xs font-black truncate ${card.titleCls}`}>
+                          {card.emoji}
+                          {pick(card.ar, card.en)}
+                        </div>
+                        <div className="mt-1 font-mono font-black text-lg sm:text-xl text-foreground">
+                          {money(card.total)}
+                        </div>
+                      </div>
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${card.iconBoxCls}`}
+                      >
+                        <IconComp className="w-5 h-5" />
+                      </div>
+                    </div>
+
+                    {/* Bottom-end decorative wave */}
+                    <svg
+                      viewBox="0 0 120 48"
+                      fill="none"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute bottom-0 end-0 w-24 h-10 opacity-70"
+                    >
+                      <path
+                        d="M0 48 C 35 44, 52 20, 82 18 C 102 16, 112 6, 120 0 L 120 48 Z"
+                        fill={card.waveColor}
+                        fillOpacity="0.35"
+                      />
+                    </svg>
                   </div>
-                  <div className="mt-2 font-mono font-black text-base">
-                    {money(card.total)}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
             {paymentReport.otherCount > 0 && (
               <div className="text-[11px] text-muted-foreground font-semibold">
