@@ -23,7 +23,6 @@ import {
   Package,
   ShoppingCart,
   FileSpreadsheet,
-  FileDown,
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/lib/i18n";
@@ -35,10 +34,7 @@ import { useHrStore } from "@/lib/hr-store";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Btn, DataTable, Td } from "@/components/kit";
-import {
-  exportBranchReportToExcel,
-  exportBranchReportToPdf,
-} from "@/lib/branch-report-export";
+import { exportBranchReportToExcel } from "@/lib/branch-report-export";
 
 export const Route = createFileRoute("/branch-manager")({
   head: () => ({
@@ -1178,15 +1174,6 @@ function BranchManagerPage() {
                     {pick(p.ar, p.en)}
                   </button>
                 ))}
-                <button
-                  type="button"
-                  onClick={() => exportBranchReportToPdf(buildReportExportPayload())}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0f2744] hover:bg-[#1a3a63] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
-                  title={pick("طباعة / حفظ التقرير كـ PDF احترافي", "Print / Save as Professional PDF")}
-                >
-                  <FileDown className="w-3.5 h-3.5" />
-                  <span>{pick("تصدير PDF", "Export PDF")}</span>
-                </button>
                 <button
                   type="button"
                   onClick={() => {
