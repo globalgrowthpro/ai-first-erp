@@ -112,6 +112,7 @@ function BranchManagerPage() {
   const [selectedChannelFilter, setSelectedChannelFilter] = useState("all");
   const [selectedPaymentFilter, setSelectedPaymentFilter] = useState("all");
   const [reportPeriod, setReportPeriod] = useState<"today" | "7d" | "all">("today");
+  const [activeTab, setActiveTab] = useState<"report" | "orders" | "shifts">("report");
   const [viewingOrder, setViewingOrder] = useState<AdminPosOrder | null>(null);
 
   // Open Shift Modal
@@ -617,35 +618,35 @@ function BranchManagerPage() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Header */}
-      <div className="surface-panel rounded-2xl border border-border/80 p-4 flex flex-wrap items-center justify-between gap-4 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-primary/10 text-primary">
-            <Store className="w-6 h-6" />
+    <div className="space-y-5">
+      {/* Top Hero Header */}
+      <div className="surface-panel rounded-2xl border border-border/80 bg-gradient-to-l from-card via-card to-primary/5 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center shrink-0">
+            <Store className="w-5 h-5" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg font-black text-foreground">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-lg sm:text-xl font-black text-foreground tracking-tight">
                 {pick("لوحة تحكم مدير الفرع", "Branch Manager Panel")}
               </h1>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                {pick("الفرع نشط", "Live")}
+                {pick("مباشر", "Live")}
               </span>
             </div>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground mt-0.5">
               {pick(
-                `متابعة طاقم العمل، فتح وإغلاق الورديات، وطلبات ${selectedBranchInfo.ar}`,
-                `Manage staff, open/close shifts, and live orders for ${selectedBranchInfo.en}`
+                `تقارير التحصيل والأصناف، سجل الطلبات، وإدارة الورديات — ${selectedBranchInfo.ar}`,
+                `Collection & item reports, order log, and shift control — ${selectedBranchInfo.en}`
               )}
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 bg-background border border-border rounded-xl px-2.5 py-1.5">
-            <Building2 className="w-4 h-4 text-primary" />
+          <div className="flex items-center gap-1.5 bg-background border border-border rounded-xl px-3 py-1.5 shadow-2xs">
+            <Building2 className="w-4 h-4 text-primary shrink-0" />
             {isAdmin ? (
               <select
                 value={selectedBranchId}
@@ -672,14 +673,14 @@ function BranchManagerPage() {
               fetchBranchShifts();
               refreshOrders();
             }}
-            className="gap-1.5 text-xs"
+            className="gap-1.5 text-xs rounded-xl"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${ordersLoading || refreshing || shiftsLoading ? "animate-spin" : ""}`} />
             <span>{pick("تحديث", "Refresh")}</span>
           </Btn>
 
           {canOpenShift && (
-            <Btn size="sm" onClick={() => handleTriggerOpenShift()} className="gap-1.5 text-xs">
+            <Btn size="sm" onClick={() => handleTriggerOpenShift()} className="gap-1.5 text-xs rounded-xl shadow-xs">
               <Plus className="w-3.5 h-3.5" />
               <span>{pick("فتح وردية جديدة", "Open New Shift")}</span>
             </Btn>
@@ -689,34 +690,40 @@ function BranchManagerPage() {
 
       {/* 4 KPI Cards */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-        <div className="surface-panel rounded-2xl p-4 border border-border/70 shadow-xs">
+        <div className="surface-panel rounded-2xl p-4 border border-border/70 border-t-2 border-t-primary shadow-xs">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>{pick("مبيعات الفرع اليوم", "Today's Branch Sales")}</span>
-            <DollarSign className="w-4 h-4 text-primary" />
+            <span className="font-semibold">{pick("مبيعات الفرع اليوم", "Today's Branch Sales")}</span>
+            <span className="p-1.5 rounded-lg bg-primary/10 text-primary">
+              <DollarSign className="w-4 h-4" />
+            </span>
           </div>
-          <div className="text-xl font-mono font-black mt-1 text-foreground">{money(kpis.todaySales)}</div>
-          <span className="text-[11px] text-emerald-600 font-semibold">
-            {pick(`كاش: ${money(kpis.todayCash)}`, `Cash: ${money(kpis.todayCash)}`)}
+          <div className="text-xl sm:text-2xl font-mono font-black mt-1.5 text-foreground">{money(kpis.todaySales)}</div>
+          <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
+            {pick(`كاش اليوم: ${money(kpis.todayCash)}`, `Today's Cash: ${money(kpis.todayCash)}`)}
           </span>
         </div>
 
-        <div className="surface-panel rounded-2xl p-4 border border-border/70 shadow-xs">
+        <div className="surface-panel rounded-2xl p-4 border border-border/70 border-t-2 border-t-emerald-500 shadow-xs">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>{pick("النقدية بالدرج (الورديات المفتوحة)", "Cash in Open Drawers")}</span>
-            <Wallet className="w-4 h-4 text-emerald-600" />
+            <span className="font-semibold">{pick("النقدية بالدرج (مفتوحة)", "Cash in Open Drawers")}</span>
+            <span className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600">
+              <Wallet className="w-4 h-4" />
+            </span>
           </div>
-          <div className="text-xl font-mono font-black mt-1 text-emerald-600">{money(kpis.drawerCash)}</div>
+          <div className="text-xl sm:text-2xl font-mono font-black mt-1.5 text-emerald-600 dark:text-emerald-400">{money(kpis.drawerCash)}</div>
           <span className="text-[11px] text-muted-foreground">
             {pick(`${openShifts.length} وردية مفتوحة حالياً`, `${openShifts.length} active shifts`)}
           </span>
         </div>
 
-        <div className="surface-panel rounded-2xl p-4 border border-border/70 shadow-xs">
+        <div className="surface-panel rounded-2xl p-4 border border-border/70 border-t-2 border-t-indigo-500 shadow-xs">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>{pick("طاقم عمل الفرع", "Branch Staff")}</span>
-            <Users className="w-4 h-4 text-indigo-600" />
+            <span className="font-semibold">{pick("طاقم عمل الفرع", "Branch Staff")}</span>
+            <span className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-600">
+              <Users className="w-4 h-4" />
+            </span>
           </div>
-          <div className="text-xl font-mono font-black mt-1 text-foreground">
+          <div className="text-xl sm:text-2xl font-mono font-black mt-1.5 text-foreground">
             {kpis.onShiftCount} / {kpis.totalStaff}
           </div>
           <span className="text-[11px] text-muted-foreground">
@@ -724,23 +731,75 @@ function BranchManagerPage() {
           </span>
         </div>
 
-        <div className="surface-panel rounded-2xl p-4 border border-border/70 shadow-xs">
+        <div className="surface-panel rounded-2xl p-4 border border-border/70 border-t-2 border-t-amber-500 shadow-xs">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>{pick("طلبات الفرع اليوم", "Today's Branch Orders")}</span>
-            <ShoppingBag className="w-4 h-4 text-amber-600" />
+            <span className="font-semibold">{pick("طلبات الفرع اليوم", "Today's Branch Orders")}</span>
+            <span className="p-1.5 rounded-lg bg-amber-500/10 text-amber-600">
+              <ShoppingBag className="w-4 h-4" />
+            </span>
           </div>
-          <div className="text-xl font-mono font-black mt-1 text-foreground">{n(kpis.todayOrdersCount)}</div>
+          <div className="text-xl sm:text-2xl font-mono font-black mt-1.5 text-foreground">{n(kpis.todayOrdersCount)}</div>
           <span className="text-[11px] text-muted-foreground">
             {pick(`إجمالي السجل: ${n(branchOrders.length)} طلب`, `Total history: ${n(branchOrders.length)}`)}
           </span>
         </div>
       </div>
 
-      {/* Main 2-Column Workspace */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Left/Main 2 Columns: Shifts + Related Orders */}
-        <div className="lg:col-span-2 space-y-6">
+      {/* Section Navigation Tabs */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        {(
+          [
+            {
+              id: "report",
+              icon: <CreditCard className="w-4 h-4" />,
+              label: pick("تقرير الطلبات والتحصيل", "Orders & Collection Report"),
+              badge: n(reportOrders.length),
+            },
+            {
+              id: "orders",
+              icon: <ShoppingBag className="w-4 h-4" />,
+              label: pick("سجل طلبات الفرع", "Branch Orders Log"),
+              badge: n(branchOrders.length),
+            },
+            {
+              id: "shifts",
+              icon: <Clock className="w-4 h-4" />,
+              label: pick("الورديات وطاقم العمل", "Shifts & Staff"),
+              badge: `${n(openShifts.length)} ${pick("مفتوحة", "open")}`,
+            },
+          ] as const
+        ).map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap border transition-all cursor-pointer ${
+                isActive
+                  ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                  : "bg-card text-muted-foreground border-border/80 hover:bg-muted hover:text-foreground"
+              }`}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
+                  isActive ? "bg-white/20 text-white" : "bg-muted text-foreground"
+                }`}
+              >
+                {tab.badge}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Main Workspace (Full-width for Report/Orders, 2-column for Shifts & Staff) */}
+      <div className={activeTab === "shifts" ? "grid gap-6 lg:grid-cols-3" : "space-y-6"}>
+        <div className={activeTab === "shifts" ? "lg:col-span-2 space-y-6" : "space-y-6"}>
           {/* Open & Close Shifts Control */}
+          {activeTab === "shifts" && (
           <div className="surface-panel rounded-2xl border border-border/80 p-4 space-y-3 shadow-xs">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-black flex items-center gap-2">
@@ -827,8 +886,10 @@ function BranchManagerPage() {
               </div>
             )}
           </div>
+          )}
 
           {/* Branch Related Orders Report (Payment Methods, Cashiers, Items) */}
+          {activeTab === "report" && (
           <div className="surface-panel rounded-2xl border border-border/80 p-4 space-y-4 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -974,8 +1035,10 @@ function BranchManagerPage() {
               </div>
             </div>
           </div>
+          )}
 
           {/* Related Branch Orders */}
+          {activeTab === "orders" && (
           <div className="surface-panel rounded-2xl border border-border/80 p-4 space-y-3 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-black flex items-center gap-2">
@@ -1094,9 +1157,11 @@ function BranchManagerPage() {
               </div>
             )}
           </div>
+          )}
         </div>
 
         {/* Right Column: Branch Staff */}
+        {activeTab === "shifts" && (
         <div className="surface-panel rounded-2xl border border-border/80 p-4 space-y-3 shadow-xs h-fit">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-black flex items-center gap-2">
@@ -1149,6 +1214,7 @@ function BranchManagerPage() {
             </div>
           )}
         </div>
+        )}
       </div>
 
       {/* Modal: Open Shift */}
