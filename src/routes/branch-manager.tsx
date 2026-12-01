@@ -22,6 +22,8 @@ import {
   Smartphone,
   Package,
   ShoppingCart,
+  FileSpreadsheet,
+  FileDown,
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/lib/i18n";
@@ -33,6 +35,10 @@ import { useHrStore } from "@/lib/hr-store";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Btn, DataTable, Td } from "@/components/kit";
+import {
+  exportBranchReportToExcel,
+  exportBranchReportToPdf,
+} from "@/lib/branch-report-export";
 
 export const Route = createFileRoute("/branch-manager")({
   head: () => ({
@@ -671,6 +677,34 @@ function BranchManagerPage() {
     return Array.from(map.values()).sort((a, b) => b.revenue - a.revenue);
   }, [reportOrders]);
 
+  const buildReportExportPayload = () => {
+    const periodMap = {
+      today: { ar: "اليوم", en: "Today" },
+      "7d": { ar: "آخر 7 أيام", en: "Last 7 Days" },
+      all: { ar: "كل الفترات", en: "All Time" },
+    }[reportPeriod];
+    return {
+      branchNameAr: selectedBranchInfo.ar,
+      branchNameEn: selectedBranchInfo.en,
+      periodLabelAr: periodMap.ar,
+      periodLabelEn: periodMap.en,
+      generatedBy: (lang === "en" ? currentUser.name.en : currentUser.name.ar) || currentUser.email,
+      lang,
+      orders: reportOrders,
+      paymentCards: paymentReport.cards.map((c) => ({
+        key: c.key,
+        ar: c.ar,
+        en: c.en,
+        count: c.count,
+        total: c.total,
+      })),
+      otherPaymentCount: paymentReport.otherCount,
+      otherPaymentTotal: paymentReport.otherTotal,
+      cashierRows: cashierReport,
+      itemRows: itemsReport,
+    };
+  };
+
   const handleTriggerOpenShift = (presetStaff?: { id: string; name: string }) => {
     setOpenShiftCashierName(presetStaff?.name || "");
     setOpenShiftCashierId(presetStaff?.id || `cashier_${selectedBranchId}`);
@@ -1146,11 +1180,29 @@ function BranchManagerPage() {
                 ))}
                 <button
                   type="button"
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border hover:bg-muted text-xs font-bold cursor-pointer"
+                  onClick={() => exportBranchReportToPdf(buildReportExportPayload())}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0f2744] hover:bg-[#1a3a63] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                  title={pick("طباعة / حفظ التقرير كـ PDF احترافي", "Print / Save as Professional PDF")}
                 >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>{pick("طباعة", "Print")}</span>
+                  <FileDown className="w-3.5 h-3.5" />
+                  <span>{pick("تصدير PDF", "Export PDF")}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportBranchReportToExcel(buildReportExportPayload());
+                    toast.success(
+                      pick(
+                        "تم تصدير التقرير الكامل إلى Excel بنجاح",
+                        "Full branch report exported to Excel"
+                      )
+                    );
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                  title={pick("تصدير الطلبات وطرق الدفع والكاشيرية والأصناف إلى Excel", "Export Orders, Payments, Users & Items to Excel")}
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>{pick("تصدير Excel", "Export Excel")}</span>
                 </button>
               </div>
             </div>
