@@ -438,15 +438,10 @@ function Dashboard() {
         }
         actions={
           <div className="hidden md:flex items-center gap-2">
-            {isBranchScoped && assignedBranchInfo ? (
+            {isBranchScoped && assignedBranchInfo && (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary">
                 <MapPin className="size-3" />
                 <span>{pick(assignedBranchInfo.ar, assignedBranchInfo.en)}</span>
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-500/30 bg-slate-500/10 px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                <Building2 className="size-3" />
-                <span>{pick("كل الفروع (Admin)", "All Branches (Admin)")}</span>
               </span>
             )}
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
