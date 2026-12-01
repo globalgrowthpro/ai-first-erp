@@ -656,39 +656,8 @@
           </div>
         </div>
 
-        <!-- Row 2: Sleek Payment Methods Row (6 pills) -->
-        <div class="grid grid-cols-6 gap-1">
-          <!-- 1. Cash -->
-          <button type="button" onclick="selectPaymentMethod('cash')" id="pay-cash-btn" class="pay-method-btn active py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer bg-emerald-500/15 border-emerald-500/50 text-emerald-800 font-black shadow-xs ring-1 ring-emerald-500/30">
-            <span>💵</span>
-            <span class="text-[10px] truncate" data-i18n="payCash">كاش (F4)</span>
-          </button>
-          <!-- 2. Visa -->
-          <button type="button" onclick="selectPaymentMethod('card')" id="pay-card-btn" class="pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-all cursor-pointer">
-            <span>💳</span>
-            <span class="text-[10px] truncate" data-i18n="payCard">فيزا (F5)</span>
-          </button>
-          <!-- 3. Wallet -->
-          <button type="button" onclick="selectPaymentMethod('wallet')" id="pay-wallet-btn" class="pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-all cursor-pointer">
-            <span>📱</span>
-            <span class="text-[10px] truncate" data-i18n="payWallet">محفظة (F6)</span>
-          </button>
-          <!-- 4. Voucher (Waffarha) -->
-          <button type="button" onclick="selectPaymentMethod('waffarha_voucher')" id="pay-waffarha_voucher-btn" class="pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-all cursor-pointer">
-            <span>🎟️</span>
-            <span class="text-[10px] truncate" data-i18n="payVoucher">وفرها (F7)</span>
-          </button>
-          <!-- 5. Talabat -->
-          <button type="button" onclick="selectTalabatPayment()" id="pay-talabat-btn" class="pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-all cursor-pointer">
-            <span>🛵</span>
-            <span class="text-[10px] truncate" data-i18n="payTalabat">طلبات</span>
-          </button>
-          <!-- 6. More -->
-          <button type="button" onclick="openMorePaymentsModal()" id="pay-more-btn" class="pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border border-dashed border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-500 transition-all cursor-pointer">
-            <span>⋯</span>
-            <span class="text-[10px]" data-i18n="payMore">المزيد</span>
-          </button>
-        </div>
+        <!-- Row 2: Dynamic Quick Payment Methods Row (Top 5 + More) -->
+        <div id="quick-payment-bar" class="grid grid-cols-6 gap-1"></div>
 
         <!-- Row 2b: Inline Cash Tender / Change Mini Bar -->
         <div id="cash-tender-bar" class="flex items-center justify-between gap-1.5 p-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs">
@@ -5587,6 +5556,7 @@
       updateCategoryTabsDynamic();
       renderProducts();
       renderCart();
+      if (typeof renderQuickPaymentBar === "function") renderQuickPaymentBar();
       if (typeof renderMyOrdersTable === "function") {
         renderMyOrdersTable(document.getElementById("orders-filter-input")?.value || "");
       }
@@ -7367,6 +7337,60 @@
           btn.className = "px-2 py-1 text-[11px] font-bold rounded-lg flex items-center gap-1 transition-all text-slate-600 hover:text-slate-900";
         }
       });
+    }
+
+    const DEFAULT_POS_PAYMENT_METHODS = [
+      { id: "cash", icon: "💵", ar: "كاش (F4)", en: "Cash" },
+      { id: "card", icon: "💳", ar: "فيزا (F5)", en: "Card" },
+      { id: "wallet", icon: "📱", ar: "محفظة (F6)", en: "Wallet" },
+      { id: "waffarha_voucher", icon: "🎟️", ar: "وفرها (F7)", en: "Waffarha" },
+      { id: "talabat", icon: "🛵", ar: "طلبات", en: "Talabat" }
+    ];
+
+    function getPosPaymentMethods() {
+      try {
+        const raw = localStorage.getItem("wazeer_pos_payment_methods");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const mapped = parsed.map(m => ({
+              id: m.id,
+              icon: m.icon || "💳",
+              ar: m.name?.ar ? `${m.name.ar}${m.shortcut ? ` (${m.shortcut})` : ""}` : (m.ar || m.id),
+              en: m.name?.en || m.en || m.id
+            }));
+            const ids = new Set(mapped.map(m => m.id));
+            return [...mapped, ...DEFAULT_POS_PAYMENT_METHODS.filter(d => !ids.has(d.id))];
+          }
+        }
+      } catch (e) {}
+      return DEFAULT_POS_PAYMENT_METHODS;
+    }
+
+    function renderQuickPaymentBar() {
+      const container = document.getElementById("quick-payment-bar");
+      if (!container) return;
+      const isAr = (typeof currentLanguage !== "undefined" ? currentLanguage : "ar") === "ar";
+      const methods = getPosPaymentMethods().slice(0, 5);
+      const activeNorm = normalizePaymentMethod(typeof paymentMethod !== "undefined" ? paymentMethod : "cash");
+      const moreText = isAr ? "المزيد" : "More";
+
+      let html = methods.map(pm => {
+        const label = isAr ? pm.ar : pm.en;
+        const clickHandler = pm.id === "talabat" ? "selectTalabatPayment()" : `selectPaymentMethod('${pm.id}')`;
+        return `<button type="button" onclick="${clickHandler}" id="pay-${pm.id}-btn" class="pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-all cursor-pointer">
+          <span>${pm.icon}</span>
+          <span class="text-[10px] truncate">${label}</span>
+        </button>`;
+      }).join("");
+
+      html += `<button type="button" onclick="openMorePaymentsModal()" id="pay-more-btn" class="pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border border-dashed border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-500 transition-all cursor-pointer">
+        <span>⋯</span>
+        <span class="text-[10px]">${moreText}</span>
+      </button>`;
+
+      container.innerHTML = html;
+      selectPaymentMethod(activeNorm);
     }
 
     function selectPaymentMethod(method) {
