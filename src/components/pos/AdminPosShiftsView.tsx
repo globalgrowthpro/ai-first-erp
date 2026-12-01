@@ -274,8 +274,48 @@ export function AdminPosShiftsView() {
   const currencySymbol = lang === "ar" ? "ج.م" : "EGP";
 
   const isAdmin = currentUser.role === "admin";
-  const userAssignedBranch = currentUser.branchCode || currentUser.helpdeskBranch;
-  const isBranchRestricted = !isAdmin && Boolean(userAssignedBranch);
+  const initialAssignedBranch = !isAdmin
+    ? (currentUser.branch || currentUser.branchCode || currentUser.helpdeskBranch || "").trim()
+    : "";
+  const isBranchRole = currentUser.role === "branch_manager" || currentUser.role === "pos_cashier";
+  const [liveProfileBranch, setLiveProfileBranch] = useState("");
+
+  useEffect(() => {
+    if (isAdmin || initialAssignedBranch || !isBranchRole) return;
+    const fetchProfBranch = async () => {
+      if (currentUser.id) {
+        const { data } = await supabase
+          .from("profiles")
+          .select("branch, helpdesk_branch")
+          .eq("id", currentUser.id)
+          .maybeSingle();
+        const b = String((data as any)?.branch || (data as any)?.helpdesk_branch || "").trim();
+        if (b) { setLiveProfileBranch(b); return; }
+      }
+      if (currentUser.email) {
+        const { data } = await supabase
+          .from("profiles")
+          .select("branch, helpdesk_branch")
+          .ilike("email", currentUser.email.trim())
+          .maybeSingle();
+        const b = String((data as any)?.branch || (data as any)?.helpdesk_branch || "").trim();
+        if (b) { setLiveProfileBranch(b); return; }
+      }
+      if (currentUser.name?.ar) {
+        const { data } = await supabase
+          .from("profiles")
+          .select("branch, helpdesk_branch")
+          .eq("full_name_ar", currentUser.name.ar.trim())
+          .maybeSingle();
+        const b = String((data as any)?.branch || (data as any)?.helpdesk_branch || "").trim();
+        if (b) setLiveProfileBranch(b);
+      }
+    };
+    fetchProfBranch().catch(() => {});
+  }, [isAdmin, initialAssignedBranch, isBranchRole, currentUser.id, currentUser.email, currentUser.name?.ar]);
+
+  const userAssignedBranch = initialAssignedBranch || liveProfileBranch || (isBranchRole ? "korba" : "");
+  const isBranchRestricted = !isAdmin && (Boolean(userAssignedBranch) || isBranchRole);
 
   // Active View Tab (Shifts, Hourly Report, Product Report, Branch Report)
   const [activeTab, setActiveTab] = useState<PosViewTab>("shifts");
@@ -775,15 +815,19 @@ export function AdminPosShiftsView() {
 
       // 2. Branch Filter (ID, Name or Slug)
       if (effectiveBranch !== "all") {
-        const matchesId = s.branchId === effectiveBranch;
+        const resolvedEffective = resolveBranchName(effectiveBranch, dynamicBranchMap);
+        const effLow = effectiveBranch.toLowerCase();
+        const matchesId = s.branchId === effectiveBranch || s.branchId.toLowerCase() === effLow;
         const matchesName =
-          s.branchName.ar.toLowerCase().includes(effectiveBranch.toLowerCase()) ||
-          s.branchName.en.toLowerCase().includes(effectiveBranch.toLowerCase());
+          s.branchName.ar.toLowerCase().includes(effLow) ||
+          s.branchName.en.toLowerCase().includes(effLow) ||
+          s.branchName.ar === resolvedEffective.ar ||
+          s.branchName.en === resolvedEffective.en;
         const matchesKnownSlug =
-          (effectiveBranch === "korba" && (s.branchName.ar.includes("الكوربة") || s.branchId.includes("korba") || s.branchId.endsWith("01"))) ||
-          (effectiveBranch === "maadi" && (s.branchName.ar.includes("المعادي") || s.branchId.includes("maadi") || s.branchId.endsWith("02"))) ||
-          (effectiveBranch === "tagamoa" && (s.branchName.ar.includes("التجمع") || s.branchId.includes("tagamoa") || s.branchId.endsWith("03"))) ||
-          (effectiveBranch === "kitchen" && (s.branchName.ar.includes("المطبخ") || s.branchId.includes("27e6e065") || s.branchId.endsWith("04")));
+          (effLow === "korba" && (s.branchName.ar.includes("الكوربة") || s.branchId.toLowerCase().includes("korba") || s.branchId.endsWith("01"))) ||
+          (effLow === "maadi" && (s.branchName.ar.includes("المعادي") || s.branchId.toLowerCase().includes("maadi") || s.branchId.endsWith("02"))) ||
+          (effLow === "tagamoa" && (s.branchName.ar.includes("التجمع") || s.branchId.toLowerCase().includes("tagamoa") || s.branchId.endsWith("03"))) ||
+          (effLow === "kitchen" && (s.branchName.ar.includes("المطبخ") || s.branchId.includes("27e6e065") || s.branchId.endsWith("04")));
         if (!matchesId && !matchesName && !matchesKnownSlug) {
           return false;
         }
