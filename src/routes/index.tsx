@@ -514,7 +514,7 @@ function Dashboard() {
 
       <div className="grid gap-6 lg:grid-cols-3 mt-6">
         {/* Dynamic 7-Day Trend Chart */}
-        <Panel title={t("salesTrend")} className="lg:col-span-2">
+        <Panel title={t("salesTrend")} className={isBranchScoped ? "lg:col-span-3" : "lg:col-span-2"}>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData}>
@@ -530,14 +530,18 @@ function Dashboard() {
                   }}
                 />
                 <Bar dataKey="sales" fill="var(--primary)" radius={[3, 3, 0, 0]} name={pick("المبيعات", "Sales")} />
-                <Bar dataKey="purchases" fill="var(--brand)" radius={[3, 3, 0, 0]} name={pick("المشتريات", "Purchases")} />
+                {!isBranchScoped && (
+                  <Bar dataKey="purchases" fill="var(--brand)" radius={[3, 3, 0, 0]} name={pick("المشتريات", "Purchases")} />
+                )}
               </BarChart>
             </ResponsiveContainer>
           </div>
           <div className="mt-4 grid grid-cols-3 gap-3 border-t border-border/70 pt-4 text-center">
             <div>
               <p className="num text-xl font-bold">{n(totalOrdersCount)}</p>
-              <p className="text-[11px] uppercase text-muted-foreground">{t("recentInvoices")}</p>
+              <p className="text-[11px] uppercase text-muted-foreground">
+                {isBranchScoped ? pick("طلبات اليوم", "Today's Orders") : t("recentInvoices")}
+              </p>
             </div>
             <div>
               <p className="num text-xl font-bold">{n(posOrders.length)}</p>
@@ -550,25 +554,28 @@ function Dashboard() {
           </div>
         </Panel>
 
-        {/* Dynamic Live AI Insights Panel */}
-        <Panel title={t("aiInsights")} tone="ink" aside={<Sparkles className="size-4" />}>
-          <p className="text-xs text-ink-foreground/80">{t("aiInsightsSub")}</p>
-          <ul className="mt-4 space-y-3">
-            {dynamicAiInsights.map((i, idx) => (
-              <li
-                key={idx}
-                className="rounded-xl border border-border/80 bg-card p-3.5 text-sm font-semibold text-card-foreground shadow-sm leading-relaxed"
-              >
-                {pick(i.ar, i.en)}
-              </li>
-            ))}
-          </ul>
-          <div className="mt-4 rounded-xl bg-amber-500/20 border border-amber-400/40 p-3 text-sm font-bold text-amber-300">
-            {pick(`${dynamicIssues.length} تنبيهات وملاحظات تشغيلية تحتاج متابعتك اليوم.`, `${dynamicIssues.length} operational items need your attention today.`)}
-          </div>
-        </Panel>
+        {/* Dynamic Live AI Insights Panel (Admin / Executive Only) */}
+        {!isBranchScoped && (
+          <Panel title={t("aiInsights")} tone="ink" aside={<Sparkles className="size-4" />}>
+            <p className="text-xs text-ink-foreground/80">{t("aiInsightsSub")}</p>
+            <ul className="mt-4 space-y-3">
+              {dynamicAiInsights.map((i, idx) => (
+                <li
+                  key={idx}
+                  className="rounded-xl border border-border/80 bg-card p-3.5 text-sm font-semibold text-card-foreground shadow-sm leading-relaxed"
+                >
+                  {pick(i.ar, i.en)}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-4 rounded-xl bg-amber-500/20 border border-amber-400/40 p-3 text-sm font-bold text-amber-300">
+              {pick(`${dynamicIssues.length} تنبيهات وملاحظات تشغيلية تحتاج متابعتك اليوم.`, `${dynamicIssues.length} operational items need your attention today.`)}
+            </div>
+          </Panel>
+        )}
       </div>
 
+      {!isBranchScoped && (
       <div className="grid gap-6 lg:grid-cols-3 mt-6">
         {/* Dynamic Live Problems & Alerts Panel */}
         <Panel title={t("problems")}>
@@ -637,8 +644,10 @@ function Dashboard() {
           </div>
         </Panel>
       </div>
+      )}
 
-      {/* Live Operations Stat Bar */}
+      {/* Live Operations Stat Bar (Admin / Executive Only) */}
+      {!isBranchScoped && (
       <div className="grid gap-6 lg:grid-cols-3 my-6">
         <Panel title={pick("إحصاء العمليات المباشرة", "Live Operations Telemetry")} className="lg:col-span-3">
           <div className="grid gap-4 sm:grid-cols-3 text-center">
@@ -660,15 +669,23 @@ function Dashboard() {
           </div>
         </Panel>
       </div>
+      )}
 
-      <div className="grid gap-6 lg:grid-cols-2 mb-6">
+      <div className={isBranchScoped ? "grid gap-6 mt-6 mb-6" : "grid gap-6 lg:grid-cols-2 mb-6"}>
         {/* Live POS Orders Panel */}
         <Panel
           title={pick("آخر طلبات نقاط البيع (Live POS Orders)", "Live POS Terminal Orders")}
           aside={
-            <Link to="/sales" className="text-xs font-bold uppercase text-primary hover:underline flex items-center gap-1">
+            <Link
+              to={isBranchScoped ? "/branch-manager" : "/sales"}
+              className="text-xs font-bold uppercase text-primary hover:underline flex items-center gap-1"
+            >
               <Store className="w-3.5 h-3.5 text-amber-500" />
-              <span>{pick("عرض الكل في المبيعات", "View in Sales")}</span>
+              <span>
+                {isBranchScoped
+                  ? pick("عرض الكل في لوحة الفرع", "View in Branch Panel")
+                  : pick("عرض الكل في المبيعات", "View in Sales")}
+              </span>
             </Link>
           }
         >
@@ -716,6 +733,8 @@ function Dashboard() {
         </Panel>
 
         {/* Live Commercial Sales Invoices Panel */}
+        {/* Recent Commercial Invoices (Admin / Executive Only) */}
+        {!isBranchScoped && (
         <Panel
           title={t("recentInvoices")}
           aside={
@@ -767,6 +786,7 @@ function Dashboard() {
             </div>
           )}
         </Panel>
+        )}
       </div>
     </>
   );
