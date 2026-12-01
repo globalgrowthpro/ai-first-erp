@@ -1603,8 +1603,24 @@ export function PosPage() {
   const [paymentMethod, setPaymentMethod] = useState<string>("cash");
   const [tenderAmount, setTenderAmount] = useState<number>(0);
 
-  // Dynamic Payment Methods list
-  const [paymentMethods, setPaymentMethods] = useState<PosPaymentMethodConfig[]>(DEFAULT_PAYMENT_METHODS);
+  // Dynamic Payment Methods list (synced with localStorage)
+  const [paymentMethods, setPaymentMethods] = useState<PosPaymentMethodConfig[]>(() => {
+    try {
+      const raw = localStorage.getItem("wazeer_pos_payment_methods");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const existingIds = new Set(parsed.map((m: any) => m.id));
+          const merged = [
+            ...parsed,
+            ...DEFAULT_PAYMENT_METHODS.filter((d) => !existingIds.has(d.id)),
+          ];
+          return merged;
+        }
+      }
+    } catch {}
+    return DEFAULT_PAYMENT_METHODS;
+  });
 
   // Add Custom Payment Method Modal State
   const [showAddPaymentModal, setShowAddPaymentModal] = useState(false);
@@ -1710,6 +1726,9 @@ export function PosPage() {
 
     const updated = [...paymentMethods, newMethod];
     setPaymentMethods(updated);
+    try {
+      localStorage.setItem("wazeer_pos_payment_methods", JSON.stringify(updated));
+    } catch {}
 
     setPaymentMethod(newId);
     setShowAddPaymentModal(false);
@@ -3285,89 +3304,60 @@ export function PosPage() {
               </div>
             </div>
 
-            {/* Row 2: Sleek Payment Methods Row (Top 5 + More Modal Trigger) */}
+            {/* Row 2: Dynamic Quick Payment Methods Row (Top 5 + More Modal Trigger) */}
             <div className="grid grid-cols-6 gap-1">
-              {/* 1. Cash */}
-              <button
-                type="button"
-                onClick={() => {
-                  setPaymentMethod("cash");
-                  if (!tenderAmount || tenderAmount < finalTotal) setTenderAmount(finalTotal);
-                }}
-                className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${
-                  paymentMethod === "cash"
-                    ? "bg-emerald-500/15 border-emerald-500/50 text-emerald-800 dark:text-emerald-300 font-black shadow-xs ring-1 ring-emerald-500/30"
-                    : "border-border/70 bg-card hover:bg-muted text-muted-foreground"
-                }`}
-              >
-                <span>💵</span>
-                <span className="text-[10px] truncate">{lang === "ar" ? "كاش (F4)" : "Cash"}</span>
-              </button>
-
-              {/* 2. Visa / Card */}
-              <button
-                type="button"
-                onClick={() => setPaymentMethod("card")}
-                className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${
-                  paymentMethod === "card"
-                    ? "bg-blue-500/15 border-blue-500/50 text-blue-800 dark:text-blue-300 font-black shadow-xs ring-1 ring-blue-500/30"
-                    : "border-border/70 bg-card hover:bg-muted text-muted-foreground"
-                }`}
-              >
-                <span>💳</span>
-                <span className="text-[10px] truncate">{lang === "ar" ? "فيزا (F5)" : "Card"}</span>
-              </button>
-
-              {/* 3. Instapay / Wallet */}
-              <button
-                type="button"
-                onClick={() => setPaymentMethod("wallet")}
-                className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${
-                  paymentMethod === "wallet"
-                    ? "bg-purple-500/15 border-purple-500/50 text-purple-800 dark:text-purple-300 font-black shadow-xs ring-1 ring-purple-500/30"
-                    : "border-border/70 bg-card hover:bg-muted text-muted-foreground"
-                }`}
-              >
-                <span>📱</span>
-                <span className="text-[10px] truncate">{lang === "ar" ? "محفظة (F6)" : "Wallet"}</span>
-              </button>
-
-              {/* 4. Waffarha Voucher */}
-              <button
-                type="button"
-                onClick={() => setPaymentMethod("waffarha_voucher")}
-                className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${
-                  paymentMethod === "waffarha_voucher"
-                    ? "bg-rose-500/15 border-rose-500/50 text-rose-800 dark:text-rose-300 font-black shadow-xs ring-1 ring-rose-500/30"
-                    : "border-border/70 bg-card hover:bg-muted text-muted-foreground"
-                }`}
-              >
-                <span>🎟️</span>
-                <span className="text-[10px] truncate">{lang === "ar" ? "وفرها (F7)" : "Voucher"}</span>
-              </button>
-
-              {/* 5. Talabat App */}
-              <button
-                type="button"
-                onClick={() => {
-                  setPaymentMethod("talabat");
-                  if (orderPlatform !== "talabat") handleSelectPlatform("talabat");
-                }}
-                className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${
-                  paymentMethod === "talabat"
-                    ? "bg-orange-500/15 border-orange-500/50 text-orange-800 dark:text-orange-300 font-black shadow-xs ring-1 ring-orange-500/30"
-                    : "border-border/70 bg-card hover:bg-muted text-muted-foreground"
-                }`}
-              >
-                <span>🛵</span>
-                <span className="text-[10px] truncate">{lang === "ar" ? "طلبات" : "Talabat"}</span>
-              </button>
+              {paymentMethods.slice(0, 5).map((pm) => {
+                const isSelected = paymentMethod === pm.id;
+                const shortLabel =
+                  pm.id === "cash"
+                    ? lang === "ar" ? "كاش (F4)" : "Cash"
+                    : pm.id === "card"
+                    ? lang === "ar" ? "فيزا (F5)" : "Card"
+                    : pm.id === "wallet"
+                    ? lang === "ar" ? "محفظة (F6)" : "Wallet"
+                    : pm.id === "waffarha_voucher"
+                    ? lang === "ar" ? "وفرها (F7)" : "Voucher"
+                    : pm.id === "talabat"
+                    ? lang === "ar" ? "طلبات" : "Talabat"
+                    : lang === "ar"
+                    ? `${pm.name.ar}${pm.shortcut ? ` (${pm.shortcut})` : ""}`
+                    : pm.name.en;
+                return (
+                  <button
+                    key={pm.id}
+                    type="button"
+                    onClick={() => {
+                      setPaymentMethod(pm.id);
+                      if (pm.id === "cash" && (!tenderAmount || tenderAmount < finalTotal)) {
+                        setTenderAmount(finalTotal);
+                      } else if (pm.id === "talabat" && orderPlatform !== "talabat") {
+                        handleSelectPlatform("talabat");
+                      } else if (pm.id === "waffarha_voucher" && orderPlatform !== "waffarha") {
+                        handleSelectPlatform("waffarha");
+                      }
+                    }}
+                    className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${
+                      isSelected
+                        ? `${pm.badgeClass} font-black shadow-xs ring-1 ring-current/25`
+                        : "border-border/70 bg-card hover:bg-muted text-muted-foreground"
+                    }`}
+                    title={lang === "ar" ? pm.name.ar : pm.name.en}
+                  >
+                    <span>{pm.icon}</span>
+                    <span className="text-[10px] truncate">{shortLabel}</span>
+                  </button>
+                );
+              })}
 
               {/* 6. More Payment Methods & Split / Calculator Trigger */}
               <button
                 type="button"
                 onClick={() => setShowPaymentModal(true)}
-                className="py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border border-dashed border-border/80 bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground transition-all cursor-pointer"
+                className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${
+                  !paymentMethods.slice(0, 5).some((m) => m.id === paymentMethod)
+                    ? "border-primary bg-primary/10 text-primary font-black ring-1 ring-primary/30"
+                    : "border-dashed border-border/80 bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground"
+                }`}
                 title={lang === "ar" ? "عرض جميع طرق الدفع والحاسبة" : "More methods / Calculator"}
               >
                 <span>⋯</span>
