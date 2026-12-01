@@ -96,6 +96,8 @@ export const PAYMENT_METHOD_NAMES_MAP: Record<string, { ar: string; en: string; 
   card: { ar: "فيزا / شبكة", en: "Card POS", icon: "💳" },
   wallet: { ar: "إنستاباي / محفظة", en: "InstaPay / Wallet", icon: "📱" },
   waffarha_voucher: { ar: "قسيمة وفرها", en: "Waffarha Voucher", icon: "🎟️" },
+  talabat: { ar: "تطبيق طلبات", en: "Talabat App", icon: "🛵" },
+  talabat: { ar: "تطبيق طلبات", en: "Talabat App", icon: "🛵" },
   split: { ar: "دفع مجزأ", en: "Split Payment", icon: "🔄" },
   fawry: { ar: "فوري / أمان", en: "Fawry Pay", icon: "⚡" },
   credit: { ar: "آجل / حساب عميل", en: "Customer Credit", icon: "🏢" },

@@ -656,8 +656,8 @@
           </div>
         </div>
 
-        <!-- Row 2: Sleek Payment Methods Row (5 pills) -->
-        <div class="grid grid-cols-5 gap-1">
+        <!-- Row 2: Sleek Payment Methods Row (6 pills) -->
+        <div class="grid grid-cols-6 gap-1">
           <!-- 1. Cash -->
           <button type="button" onclick="selectPaymentMethod('cash')" id="pay-cash-btn" class="pay-method-btn active py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer bg-emerald-500/15 border-emerald-500/50 text-emerald-800 font-black shadow-xs ring-1 ring-emerald-500/30">
             <span>💵</span>
@@ -678,7 +678,12 @@
             <span>🎟️</span>
             <span class="text-[10px] truncate" data-i18n="payVoucher">وفرها (F7)</span>
           </button>
-          <!-- 5. More -->
+          <!-- 5. Talabat -->
+          <button type="button" onclick="selectTalabatPayment()" id="pay-talabat-btn" class="pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-all cursor-pointer">
+            <span>🛵</span>
+            <span class="text-[10px] truncate" data-i18n="payTalabat">طلبات</span>
+          </button>
+          <!-- 6. More -->
           <button type="button" onclick="openMorePaymentsModal()" id="pay-more-btn" class="pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border border-dashed border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-500 transition-all cursor-pointer">
             <span>⋯</span>
             <span class="text-[10px]" data-i18n="payMore">المزيد</span>
@@ -5433,6 +5438,7 @@
         payCard: "فيزا (F5)",
         payWallet: "محفظة (F6)",
         payVoucher: "وفرها (F7)",
+        payTalabat: "طلبات",
         payMore: "المزيد",
         morePayTitle: "طرق دفع إضافية",
         tenderedLabel: "المستلم:",
@@ -5497,6 +5503,7 @@
         payCard: "Card (F5)",
         payWallet: "Wallet (F6)",
         payVoucher: "Waffarha (F7)",
+        payTalabat: "Talabat",
         payMore: "More",
         morePayTitle: "More Payment Methods",
         tenderedLabel: "Tendered:",
@@ -7298,6 +7305,7 @@
     function normalizePaymentMethod(method) {
       if (!method) return "cash";
       if (method === "voucher" || method === "waffarha") return "waffarha_voucher";
+      if (method === "talabat_app") return "talabat";
       return method;
     }
 
@@ -7310,6 +7318,7 @@
       if (pm === "fawry") return "فوري 📲";
       if (pm === "bank_transfer") return "تحويل بنكي 🏦";
       if (pm === "waffarha_voucher") return "وفرها 🎟️";
+      if (pm === "talabat") return "طلبات 🛵";
       return pm;
     }
 
@@ -7323,6 +7332,7 @@
       if (pm === "fawry") return isAr ? "فوري" : "Fawry";
       if (pm === "bank_transfer") return isAr ? "تحويل بنكي" : "Bank Transfer";
       if (pm === "waffarha_voucher") return isAr ? "قسيمة وفرها" : "Waffarha Voucher";
+      if (pm === "talabat") return isAr ? "تطبيق طلبات" : "Talabat App";
       return pm;
     }
 
@@ -7332,6 +7342,7 @@
       if (pm === "card" || pm === "valu" || pm === "bank_transfer") return "bg-blue-100 text-blue-800";
       if (pm === "wallet" || pm === "fawry") return "bg-purple-100 text-purple-800";
       if (pm === "waffarha_voucher") return "bg-rose-100 text-rose-800";
+      if (pm === "talabat") return "bg-orange-100 text-orange-800";
       return "bg-slate-100 text-slate-800";
     }
 
@@ -7349,9 +7360,18 @@
       if (sel && sel.value !== orderPlatform) sel.value = orderPlatform;
       if (orderPlatform === "waffarha") {
         selectPaymentMethod("waffarha_voucher");
-      } else if (normalizePaymentMethod(paymentMethod) === "waffarha_voucher") {
+      } else if (orderPlatform === "talabat") {
+        selectPaymentMethod("talabat");
+      } else if (normalizePaymentMethod(paymentMethod) === "waffarha_voucher" || normalizePaymentMethod(paymentMethod) === "talabat") {
         selectPaymentMethod("cash");
       }
+    }
+
+    function selectTalabatPayment() {
+      orderPlatform = "talabat";
+      const sel = document.getElementById("pos-platform-select");
+      if (sel && sel.value !== "talabat") sel.value = "talabat";
+      selectPaymentMethod("talabat");
     }
 
     function setOrderType(type) {
@@ -7370,13 +7390,22 @@
     function selectPaymentMethod(method) {
       const normalized = normalizePaymentMethod(method);
       paymentMethod = normalized;
+      if (normalized === "talabat") {
+        orderPlatform = "talabat";
+        const sel = document.getElementById("pos-platform-select");
+        if (sel && sel.value !== "talabat") sel.value = "talabat";
+      }
       document.querySelectorAll(".pay-method-btn").forEach(btn => {
         btn.className = "pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-all cursor-pointer";
       });
 
       const activeBtn = document.getElementById("pay-" + normalized + "-btn") || document.getElementById("pay-" + method + "-btn");
       if (activeBtn) {
-        activeBtn.className = "pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer bg-emerald-500/15 border-emerald-500/50 text-emerald-800 font-black shadow-xs ring-1 ring-emerald-500/30";
+        if (normalized === "talabat") {
+          activeBtn.className = "pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer bg-orange-500/15 border-orange-500/50 text-orange-800 font-black shadow-xs ring-1 ring-orange-500/30";
+        } else {
+          activeBtn.className = "pay-method-btn py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer bg-emerald-500/15 border-emerald-500/50 text-emerald-800 font-black shadow-xs ring-1 ring-emerald-500/30";
+        }
       }
 
       const tenderBar = document.getElementById("cash-tender-bar");

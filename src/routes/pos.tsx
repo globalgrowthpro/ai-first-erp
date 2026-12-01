@@ -460,6 +460,22 @@ export const DEFAULT_PAYMENT_METHODS: PosPaymentMethodConfig[] = [
     description: { ar: "كوبون أو قسيمة خصم وفرها", en: "Waffarha promotional coupon" },
   },
   {
+    id: "talabat",
+    name: { ar: "تطبيق طلبات", en: "Talabat App" },
+    icon: "🛵",
+    badgeClass: "bg-orange-500/15 border-orange-500/40 text-orange-700 dark:text-orange-300",
+    category: "wallet",
+    description: { ar: "تحصيل وسداد عبر تطبيق طلبات", en: "Talabat delivery app payment" },
+  },
+  {
+    id: "talabat",
+    name: { ar: "تطبيق طلبات", en: "Talabat App" },
+    icon: "🛵",
+    badgeClass: "bg-orange-500/15 border-orange-500/40 text-orange-700 dark:text-orange-300",
+    category: "wallet",
+    description: { ar: "طلب مسدد عبر تطبيق طلبات", en: "Order settled via Talabat app" },
+  },
+  {
     id: "split",
     name: { ar: "دفع مجزأ", en: "Split Pay" },
     icon: "🔄",
@@ -1882,12 +1898,14 @@ export function PosPage() {
       }
       if (platId === "waffarha") {
         setPaymentMethod("waffarha_voucher");
+      } else if (platId === "talabat") {
+        setPaymentMethod("talabat");
       }
       if (plat?.prefix && !orderRefNumber) {
         setOrderRefNumber(plat.prefix);
       }
     } else {
-      if (paymentMethod === "waffarha_voucher") {
+      if (paymentMethod === "waffarha_voucher" || paymentMethod === "talabat") {
         setPaymentMethod("cash");
       }
       if (
@@ -3267,8 +3285,8 @@ export function PosPage() {
               </div>
             </div>
 
-            {/* Row 2: Sleek Payment Methods Row (Top 4 + More Modal Trigger) */}
-            <div className="grid grid-cols-5 gap-1">
+            {/* Row 2: Sleek Payment Methods Row (Top 5 + More Modal Trigger) */}
+            <div className="grid grid-cols-6 gap-1">
               {/* 1. Cash */}
               <button
                 type="button"
@@ -3328,7 +3346,24 @@ export function PosPage() {
                 <span className="text-[10px] truncate">{lang === "ar" ? "وفرها (F7)" : "Voucher"}</span>
               </button>
 
-              {/* 5. More Payment Methods & Split / Calculator Trigger */}
+              {/* 5. Talabat App */}
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentMethod("talabat");
+                  if (orderPlatform !== "talabat") handleSelectPlatform("talabat");
+                }}
+                className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${
+                  paymentMethod === "talabat"
+                    ? "bg-orange-500/15 border-orange-500/50 text-orange-800 dark:text-orange-300 font-black shadow-xs ring-1 ring-orange-500/30"
+                    : "border-border/70 bg-card hover:bg-muted text-muted-foreground"
+                }`}
+              >
+                <span>🛵</span>
+                <span className="text-[10px] truncate">{lang === "ar" ? "طلبات" : "Talabat"}</span>
+              </button>
+
+              {/* 6. More Payment Methods & Split / Calculator Trigger */}
               <button
                 type="button"
                 onClick={() => setShowPaymentModal(true)}
