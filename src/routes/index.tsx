@@ -48,12 +48,13 @@ function Dashboard() {
   const { settings: companySettings } = useCompanySettings();
   const { currentUser } = useAuthStore();
   const isAdmin = currentUser.role === "admin";
-  const rawAssignedBranch = !isAdmin
+  const initialBranch = !isAdmin
     ? (currentUser.branch || currentUser.branchCode || currentUser.helpdeskBranch || "").trim()
     : "";
   const isBranchRole = currentUser.role === "branch_manager" || currentUser.role === "pos_cashier";
-  const isBranchScoped = Boolean(rawAssignedBranch) || isBranchRole;
+  const isBranchScoped = Boolean(initialBranch) || isBranchRole;
 
+  const [liveProfileBranch, setLiveProfileBranch] = useState<string>("");
   const [dbBranches, setDbBranches] = useState<Array<{ id: string; code: string; ar: string; en: string }>>([]);
 
   useEffect(() => {
@@ -73,7 +74,19 @@ function Dashboard() {
           );
         }
       });
-  }, [isBranchScoped]);
+
+    if (!initialBranch && (currentUser.id || currentUser.email)) {
+      const query = currentUser.id
+        ? supabase.from("profiles").select("branch, helpdesk_branch").eq("id", currentUser.id).maybeSingle()
+        : supabase.from("profiles").select("branch, helpdesk_branch").eq("email", currentUser.email).maybeSingle();
+      query.then(({ data }: any) => {
+        const b = String(data?.branch || data?.helpdesk_branch || "").trim();
+        if (b) setLiveProfileBranch(b);
+      });
+    }
+  }, [isBranchScoped, initialBranch, currentUser.id, currentUser.email]);
+
+  const rawAssignedBranch = initialBranch || liveProfileBranch;
 
   const assignedBranchInfo = useMemo(() => {
     if (!rawAssignedBranch) return null;
@@ -83,7 +96,9 @@ function Dashboard() {
         b.id.toLowerCase() === low ||
         b.code === low ||
         b.ar.toLowerCase() === low ||
-        b.en.toLowerCase() === low
+        b.en.toLowerCase() === low ||
+        b.ar.toLowerCase().includes(low) ||
+        low.includes(b.code)
     );
     if (dbMatch) return dbMatch;
     const mapped = BRANCH_NAMES_MAP[rawAssignedBranch] || BRANCH_NAMES_MAP[low];
@@ -99,15 +114,22 @@ function Dashboard() {
     const rawLower = rawAssignedBranch.toLowerCase();
     const codeLower = (assignedBranchInfo?.code || "").toLowerCase();
     const uuidLower = (assignedBranchInfo?.id || "").toLowerCase();
+    const targetAr = (assignedBranchInfo?.ar || "").replace("فرع ", "").split("—")[0]?.trim().toLowerCase() || "";
+    const targetEn = (assignedBranchInfo?.en || "").replace(" Branch", "").split("—")[0]?.trim().toLowerCase() || "";
     return allPosOrders.filter((o) => {
       const bId = (o.branchId || "").toLowerCase();
+      const bAr = (o.branchName?.ar || "").toLowerCase();
+      const bEn = (o.branchName?.en || "").toLowerCase();
       return (
         o.branchId === rawAssignedBranch ||
         bId === rawLower ||
+        bId.includes(rawLower) ||
         (codeLower && (bId === codeLower || bId.includes(codeLower))) ||
         (uuidLower && bId === uuidLower) ||
         (assignedBranchInfo &&
-          (o.branchName?.ar === assignedBranchInfo.ar || o.branchName?.en === assignedBranchInfo.en))
+          (o.branchName?.ar === assignedBranchInfo.ar || o.branchName?.en === assignedBranchInfo.en)) ||
+        (targetAr && (bAr.includes(targetAr) || bId.includes(targetAr))) ||
+        (targetEn && (bEn.includes(targetEn) || bId.includes(targetEn)))
       );
     });
   }, [allPosOrders, isBranchScoped, rawAssignedBranch, assignedBranchInfo]);
@@ -143,7 +165,7 @@ function Dashboard() {
       clearInterval(intervalId);
       try {
         supabase.removeChannel(channel);
-      } catch {}
+      } catch { }
     };
   }, [refreshPosOrders]);
 
@@ -288,14 +310,14 @@ function Dashboard() {
       const dayInv = isBranchScoped
         ? 0
         : salesInvoices
-            .filter((inv) => toCairoYmd(inv.date) === dateStr)
-            .reduce((sum, inv) => sum + Number(inv.amount || 0), 0);
+          .filter((inv) => toCairoYmd(inv.date) === dateStr)
+          .reduce((sum, inv) => sum + Number(inv.amount || 0), 0);
 
       const dayPurchases = isBranchScoped
         ? 0
         : purchaseBills
-            .filter((p) => toCairoYmd(p.date) === dateStr)
-            .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+          .filter((p) => toCairoYmd(p.date) === dateStr)
+          .reduce((sum, p) => sum + Number(p.amount || 0), 0);
 
       days.push({
         key: dateStr,
@@ -320,8 +342,8 @@ function Dashboard() {
         o.paymentMethod === "talabat" || o.orderPlatform === "talabat"
           ? "talabat"
           : o.paymentMethod === "waffarha_voucher" || o.orderPlatform === "waffarha"
-          ? "waffarha_voucher"
-          : o.paymentMethod || "cash";
+            ? "waffarha_voucher"
+            : o.paymentMethod || "cash";
       const found = buckets.find((b) => b.key === key);
       if (found) {
         found.count += 1;
@@ -576,99 +598,99 @@ function Dashboard() {
       </div>
 
       {!isBranchScoped && (
-      <div className="grid gap-6 lg:grid-cols-3 mt-6">
-        {/* Dynamic Live Problems & Alerts Panel */}
-        <Panel title={t("problems")}>
-          <ul className="space-y-3 text-sm">
-            {dynamicIssues.map((i, idx) => (
-              <li key={idx} className="flex gap-2">
-                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-primary" />
-                <span>{pick(i.ar, i.en)}</span>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-
-        {/* Dynamic Live Pending Approvals Panel */}
-        <Panel title={t("pendingApprovals")}>
-          {dynamicApprovals.length > 0 ? (
-            <ul className="space-y-3">
-              {dynamicApprovals.map((a) => (
-                <li key={a.id} className="surface-flat rounded-md p-3">
-                  <p className="text-sm font-semibold">{pick(a.title.ar, a.title.en)}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{pick(a.by.ar, a.by.en)}</p>
-                  <div className="mt-2 flex gap-2">
-                    <Btn
-                      variant="solid"
-                      className="px-2 py-1 text-[11px]"
-                      onClick={() => {
-                        if (a.type === "leave") approveLeaveRequest(a.id, "Hafez Rahim");
-                      }}
-                    >
-                      <CheckCircle2 className="size-3.5" />
-                      {t("confirm")}
-                    </Btn>
-                  </div>
+        <div className="grid gap-6 lg:grid-cols-3 mt-6">
+          {/* Dynamic Live Problems & Alerts Panel */}
+          <Panel title={t("problems")}>
+            <ul className="space-y-3 text-sm">
+              {dynamicIssues.map((i, idx) => (
+                <li key={idx} className="flex gap-2">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-primary" />
+                  <span>{pick(i.ar, i.en)}</span>
                 </li>
               ))}
             </ul>
-          ) : (
-            <div className="p-6 text-center text-muted-foreground text-xs">
-              <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-500 mb-2 opacity-80" />
-              <p>{pick("لا توجد موافقات معلقة حالياً", "No pending approvals")}</p>
-            </div>
-          )}
-        </Panel>
+          </Panel>
 
-        {/* Dynamic Cash Flow Sparkline Panel */}
-        <Panel title={t("kpi_cash")}>
-          <div className="h-40">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData}>
-                <CartesianGrid stroke="var(--border)" vertical={false} />
-                <XAxis dataKey="name" tick={{ fontSize: 10 }} stroke="var(--muted-foreground)" />
-                <Tooltip
-                  contentStyle={{
-                    background: "var(--card)",
-                    border: "2px solid var(--ink)",
-                    borderRadius: 6,
-                    fontSize: 12,
-                  }}
-                />
-                <Line type="monotone" dataKey="sales" stroke="var(--crimson)" strokeWidth={3} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="mt-2 text-center text-xs text-muted-foreground font-semibold">
-            {pick("حركة تدفق الإيرادات اليومية المباشرة", "Direct live cash flow telemetry")}
-          </div>
-        </Panel>
-      </div>
+          {/* Dynamic Live Pending Approvals Panel */}
+          <Panel title={t("pendingApprovals")}>
+            {dynamicApprovals.length > 0 ? (
+              <ul className="space-y-3">
+                {dynamicApprovals.map((a) => (
+                  <li key={a.id} className="surface-flat rounded-md p-3">
+                    <p className="text-sm font-semibold">{pick(a.title.ar, a.title.en)}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{pick(a.by.ar, a.by.en)}</p>
+                    <div className="mt-2 flex gap-2">
+                      <Btn
+                        variant="solid"
+                        className="px-2 py-1 text-[11px]"
+                        onClick={() => {
+                          if (a.type === "leave") approveLeaveRequest(a.id, "Hafez Rahim");
+                        }}
+                      >
+                        <CheckCircle2 className="size-3.5" />
+                        {t("confirm")}
+                      </Btn>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="p-6 text-center text-muted-foreground text-xs">
+                <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-500 mb-2 opacity-80" />
+                <p>{pick("لا توجد موافقات معلقة حالياً", "No pending approvals")}</p>
+              </div>
+            )}
+          </Panel>
+
+          {/* Dynamic Cash Flow Sparkline Panel */}
+          <Panel title={t("kpi_cash")}>
+            <div className="h-40">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={chartData}>
+                  <CartesianGrid stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="name" tick={{ fontSize: 10 }} stroke="var(--muted-foreground)" />
+                  <Tooltip
+                    contentStyle={{
+                      background: "var(--card)",
+                      border: "2px solid var(--ink)",
+                      borderRadius: 6,
+                      fontSize: 12,
+                    }}
+                  />
+                  <Line type="monotone" dataKey="sales" stroke="var(--crimson)" strokeWidth={3} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="mt-2 text-center text-xs text-muted-foreground font-semibold">
+              {pick("حركة تدفق الإيرادات اليومية المباشرة", "Direct live cash flow telemetry")}
+            </div>
+          </Panel>
+        </div>
       )}
 
       {/* Live Operations Stat Bar (Admin / Executive Only) */}
       {!isBranchScoped && (
-      <div className="grid gap-6 lg:grid-cols-3 my-6">
-        <Panel title={pick("إحصاء العمليات المباشرة", "Live Operations Telemetry")} className="lg:col-span-3">
-          <div className="grid gap-4 sm:grid-cols-3 text-center">
-            <div className="surface-flat rounded-xl p-4 border border-border/60">
-              <p className="text-sm font-semibold text-muted-foreground">{pick("طلبات نقاط البيع المباشرة", "Live POS Orders")}</p>
-              <p className="mt-2 text-2xl font-bold text-primary">{n(posOrders.length)} <span className="text-sm font-normal text-muted-foreground">{pick("طلب مسجل", "orders")}</span></p>
-              <p className="mt-1 text-xs text-emerald-600 font-bold">{money(livePosSales)}</p>
+        <div className="grid gap-6 lg:grid-cols-3 my-6">
+          <Panel title={pick("إحصاء العمليات المباشرة", "Live Operations Telemetry")} className="lg:col-span-3">
+            <div className="grid gap-4 sm:grid-cols-3 text-center">
+              <div className="surface-flat rounded-xl p-4 border border-border/60">
+                <p className="text-sm font-semibold text-muted-foreground">{pick("طلبات نقاط البيع المباشرة", "Live POS Orders")}</p>
+                <p className="mt-2 text-2xl font-bold text-primary">{n(posOrders.length)} <span className="text-sm font-normal text-muted-foreground">{pick("طلب مسجل", "orders")}</span></p>
+                <p className="mt-1 text-xs text-emerald-600 font-bold">{money(livePosSales)}</p>
+              </div>
+              <div className="surface-flat rounded-xl p-4 border border-border/60">
+                <p className="text-sm font-semibold text-muted-foreground">{pick("أوامر التصنيع النشطة", "Active Manufacturing Orders")}</p>
+                <p className="mt-2 text-2xl font-bold text-brand">{n(workOrders.length)} <span className="text-sm font-normal text-muted-foreground">{pick("أمر تشغيل", "orders")}</span></p>
+                <p className="mt-1 text-xs text-emerald-600 font-bold">{workOrders.filter(w => w.status === 'completed').length} {pick("مكتملة", "completed")}</p>
+              </div>
+              <div className="surface-flat rounded-xl p-4 border border-border/60">
+                <p className="text-sm font-semibold text-muted-foreground">{pick("أصناف المخزون المسجلة", "Catalog Products")}</p>
+                <p className="mt-2 text-2xl font-bold text-amber-600">{n(products.length)} <span className="text-sm font-normal text-muted-foreground">{pick("صنف", "items")}</span></p>
+                <p className="mt-1 text-xs text-primary font-bold">{money(liveStockValuation)}</p>
+              </div>
             </div>
-            <div className="surface-flat rounded-xl p-4 border border-border/60">
-              <p className="text-sm font-semibold text-muted-foreground">{pick("أوامر التصنيع النشطة", "Active Manufacturing Orders")}</p>
-              <p className="mt-2 text-2xl font-bold text-brand">{n(workOrders.length)} <span className="text-sm font-normal text-muted-foreground">{pick("أمر تشغيل", "orders")}</span></p>
-              <p className="mt-1 text-xs text-emerald-600 font-bold">{workOrders.filter(w => w.status === 'completed').length} {pick("مكتملة", "completed")}</p>
-            </div>
-            <div className="surface-flat rounded-xl p-4 border border-border/60">
-              <p className="text-sm font-semibold text-muted-foreground">{pick("أصناف المخزون المسجلة", "Catalog Products")}</p>
-              <p className="mt-2 text-2xl font-bold text-amber-600">{n(products.length)} <span className="text-sm font-normal text-muted-foreground">{pick("صنف", "items")}</span></p>
-              <p className="mt-1 text-xs text-primary font-bold">{money(liveStockValuation)}</p>
-            </div>
-          </div>
-        </Panel>
-      </div>
+          </Panel>
+        </div>
       )}
 
       <div className={isBranchScoped ? "grid gap-6 mt-6 mb-6" : "grid gap-6 lg:grid-cols-2 mb-6"}>
@@ -735,57 +757,57 @@ function Dashboard() {
         {/* Live Commercial Sales Invoices Panel */}
         {/* Recent Commercial Invoices (Admin / Executive Only) */}
         {!isBranchScoped && (
-        <Panel
-          title={t("recentInvoices")}
-          aside={
-            <Link to="/sales" className="text-xs font-bold uppercase text-primary hover:underline">
-              {t("viewAll")}
-            </Link>
-          }
-        >
-          {salesInvoices.length > 0 ? (
-            <DataTable head={[t("invoice"), t("customer"), t("amount"), t("status")]}>
-              {salesInvoices.slice(0, 5).map((inv) => (
-                <tr
-                  key={inv.id}
-                  className="hover:bg-secondary/70 transition-colors group cursor-pointer"
-                >
-                  <Td className="num font-bold">
-                    <Link
-                      to="/sales/$invoiceId"
-                      params={{ invoiceId: inv.id }}
-                      className="font-bold text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 group-hover:underline text-primary"
-                      title={pick("عرض تفاصيل وبنود الفاتورة", "View invoice details & items")}
-                    >
-                      <span>{inv.id}</span>
-                      <ExternalLink className="size-3 text-primary opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
-                    </Link>
-                  </Td>
-                  <Td>
-                    <Link
-                      to="/sales/$invoiceId"
-                      params={{ invoiceId: inv.id }}
-                      className="font-bold text-foreground hover:text-primary transition-colors inline-flex items-center gap-1.5 group hover:underline cursor-pointer"
-                      title={pick("عرض تفاصيل وبنود الفاتورة", "View invoice details & items")}
-                    >
-                      <Building2 className="size-3.5 text-muted-foreground group-hover:text-primary transition-colors shrink-0" />
-                      <span className="truncate max-w-[120px] block">{pick(inv.party.ar, inv.party.en)}</span>
-                    </Link>
-                  </Td>
-                  <Td className="num font-semibold">{money(inv.amount)}</Td>
-                  <Td>
-                    <StatusPill status={inv.status} />
-                  </Td>
-                </tr>
-              ))}
-            </DataTable>
-          ) : (
-            <div className="p-6 text-center text-muted-foreground text-xs">
-              <Receipt className="w-8 h-8 mx-auto opacity-30 mb-1" />
-              <p>{pick("لا توجد فواتير مبيعات تجارية مسجلة", "No commercial sales invoices")}</p>
-            </div>
-          )}
-        </Panel>
+          <Panel
+            title={t("recentInvoices")}
+            aside={
+              <Link to="/sales" className="text-xs font-bold uppercase text-primary hover:underline">
+                {t("viewAll")}
+              </Link>
+            }
+          >
+            {salesInvoices.length > 0 ? (
+              <DataTable head={[t("invoice"), t("customer"), t("amount"), t("status")]}>
+                {salesInvoices.slice(0, 5).map((inv) => (
+                  <tr
+                    key={inv.id}
+                    className="hover:bg-secondary/70 transition-colors group cursor-pointer"
+                  >
+                    <Td className="num font-bold">
+                      <Link
+                        to="/sales/$invoiceId"
+                        params={{ invoiceId: inv.id }}
+                        className="font-bold text-foreground hover:text-primary transition-colors inline-flex items-center gap-1 group-hover:underline text-primary"
+                        title={pick("عرض تفاصيل وبنود الفاتورة", "View invoice details & items")}
+                      >
+                        <span>{inv.id}</span>
+                        <ExternalLink className="size-3 text-primary opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                      </Link>
+                    </Td>
+                    <Td>
+                      <Link
+                        to="/sales/$invoiceId"
+                        params={{ invoiceId: inv.id }}
+                        className="font-bold text-foreground hover:text-primary transition-colors inline-flex items-center gap-1.5 group hover:underline cursor-pointer"
+                        title={pick("عرض تفاصيل وبنود الفاتورة", "View invoice details & items")}
+                      >
+                        <Building2 className="size-3.5 text-muted-foreground group-hover:text-primary transition-colors shrink-0" />
+                        <span className="truncate max-w-[120px] block">{pick(inv.party.ar, inv.party.en)}</span>
+                      </Link>
+                    </Td>
+                    <Td className="num font-semibold">{money(inv.amount)}</Td>
+                    <Td>
+                      <StatusPill status={inv.status} />
+                    </Td>
+                  </tr>
+                ))}
+              </DataTable>
+            ) : (
+              <div className="p-6 text-center text-muted-foreground text-xs">
+                <Receipt className="w-8 h-8 mx-auto opacity-30 mb-1" />
+                <p>{pick("لا توجد فواتير مبيعات تجارية مسجلة", "No commercial sales invoices")}</p>
+              </div>
+            )}
+          </Panel>
         )}
       </div>
     </>
