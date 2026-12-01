@@ -171,6 +171,8 @@ function BranchManagerPage() {
   const [selectedCashierFilter, setSelectedCashierFilter] = useState("all");
   const [selectedChannelFilter, setSelectedChannelFilter] = useState("all");
   const [selectedPaymentFilter, setSelectedPaymentFilter] = useState("all");
+  const [ordersPage, setOrdersPage] = useState(1);
+  const ORDERS_PER_PAGE = 30;
   const [reportPeriod, setReportPeriod] = useState<"today" | "7d" | "all">("today");
   const [activeTab, setActiveTab] = useState<"report" | "orders" | "shifts">("report");
   const [viewingOrder, setViewingOrder] = useState<AdminPosOrder | null>(null);
@@ -488,19 +490,28 @@ function BranchManagerPage() {
 
   const filteredBranchOrders = useMemo(() => {
     const q = orderSearch.trim().toLowerCase();
-    return branchOrders
-      .filter((o) => {
-        if (q) {
-          const hay = `${o.orderNumber} ${o.cashierName} ${o.customerName} ${o.customerPhone || ""}`.toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        if (selectedCashierFilter !== "all" && o.cashierName !== selectedCashierFilter) return false;
-        if (selectedChannelFilter !== "all" && o.orderPlatform !== selectedChannelFilter) return false;
-        if (selectedPaymentFilter !== "all" && o.paymentMethod !== selectedPaymentFilter) return false;
-        return true;
-      })
-      .slice(0, 50);
+    return branchOrders.filter((o) => {
+      if (q) {
+        const hay = `${o.orderNumber} ${o.cashierName} ${o.customerName} ${o.customerPhone || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (selectedCashierFilter !== "all" && o.cashierName !== selectedCashierFilter) return false;
+      if (selectedChannelFilter !== "all" && o.orderPlatform !== selectedChannelFilter) return false;
+      if (selectedPaymentFilter !== "all" && o.paymentMethod !== selectedPaymentFilter) return false;
+      return true;
+    });
   }, [branchOrders, orderSearch, selectedCashierFilter, selectedChannelFilter, selectedPaymentFilter]);
+
+  useEffect(() => {
+    setOrdersPage(1);
+  }, [selectedBranchId, orderSearch, selectedCashierFilter, selectedChannelFilter, selectedPaymentFilter]);
+
+  const totalOrdersPages = Math.max(1, Math.ceil(filteredBranchOrders.length / ORDERS_PER_PAGE));
+  const safeOrdersPage = Math.min(ordersPage, totalOrdersPages);
+  const paginatedBranchOrders = useMemo(() => {
+    const start = (safeOrdersPage - 1) * ORDERS_PER_PAGE;
+    return filteredBranchOrders.slice(start, start + ORDERS_PER_PAGE);
+  }, [filteredBranchOrders, safeOrdersPage]);
 
   // --- Branch Related Orders Report (Payment Methods, Cashiers, Items) ---
   const reportOrders = useMemo(() => {
@@ -851,61 +862,103 @@ function BranchManagerPage() {
         </div>
       </div>
 
-      {/* 4 KPI Cards */}
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-        <div className="surface-panel rounded-2xl p-4 border border-border/70 border-t-2 border-t-primary shadow-xs">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span className="font-semibold">{pick("مبيعات الفرع اليوم", "Today's Branch Sales")}</span>
-            <span className="p-1.5 rounded-lg bg-primary/10 text-primary">
-              <DollarSign className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="text-xl sm:text-2xl font-mono font-black mt-1.5 text-foreground">{money(kpis.todaySales)}</div>
-          <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
-            {pick(`كاش اليوم: ${money(kpis.todayCash)}`, `Today's Cash: ${money(kpis.todayCash)}`)}
-          </span>
-        </div>
+      {/* 4 KPI Cards (matching soft gradient + wave UI/UX) */}
+      <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          {
+            key: "sales",
+            title: pick("مبيعات الفرع اليوم", "Today's Branch Sales"),
+            value: money(kpis.todaySales),
+            badge: pick(`كاش اليوم: ${money(kpis.todayCash)}`, `Cash: ${money(kpis.todayCash)}`),
+            cardCls:
+              "border-rose-200/90 dark:border-rose-800/60 bg-gradient-to-br from-rose-50/90 via-white to-rose-100/70 dark:from-rose-950/30 dark:via-card dark:to-rose-900/20",
+            titleCls: "text-rose-700 dark:text-rose-300",
+            pillCls: "border-rose-200/90 text-rose-700 dark:text-rose-300 dark:border-rose-700/60",
+            iconBoxCls: "bg-rose-100/90 text-rose-600 dark:bg-rose-900/40 dark:text-rose-300",
+            waveColor: "#fb7185",
+            IconComp: DollarSign,
+          },
+          {
+            key: "drawer",
+            title: pick("النقدية بالدرج (مفتوحة)", "Cash in Open Drawers"),
+            value: money(kpis.drawerCash),
+            badge: pick(`${openShifts.length} وردية مفتوحة`, `${openShifts.length} open shifts`),
+            cardCls:
+              "border-emerald-200/90 dark:border-emerald-800/60 bg-gradient-to-br from-emerald-50/90 via-white to-emerald-100/70 dark:from-emerald-950/30 dark:via-card dark:to-emerald-900/20",
+            titleCls: "text-emerald-700 dark:text-emerald-300",
+            pillCls: "border-emerald-200/90 text-emerald-700 dark:text-emerald-300 dark:border-emerald-700/60",
+            iconBoxCls: "bg-emerald-100/90 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-300",
+            waveColor: "#34d399",
+            IconComp: Wallet,
+          },
+          {
+            key: "staff",
+            title: pick("طاقم عمل الفرع", "Branch Staff"),
+            value: `${n(kpis.onShiftCount)} / ${n(kpis.totalStaff)}`,
+            badge: pick("في الوردية الآن", "On shift now"),
+            cardCls:
+              "border-indigo-200/90 dark:border-indigo-800/60 bg-gradient-to-br from-indigo-50/90 via-white to-indigo-100/70 dark:from-indigo-950/30 dark:via-card dark:to-indigo-900/20",
+            titleCls: "text-indigo-700 dark:text-indigo-300",
+            pillCls: "border-indigo-200/90 text-indigo-700 dark:text-indigo-300 dark:border-indigo-700/60",
+            iconBoxCls: "bg-indigo-100/90 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-300",
+            waveColor: "#818cf8",
+            IconComp: Users,
+          },
+          {
+            key: "orders",
+            title: pick("طلبات الفرع اليوم", "Today's Branch Orders"),
+            value: n(kpis.todayOrdersCount),
+            badge: pick(`السجل: ${n(branchOrders.length)} طلب`, `Total: ${n(branchOrders.length)}`),
+            cardCls:
+              "border-amber-200/90 dark:border-amber-800/60 bg-gradient-to-br from-amber-50/90 via-white to-amber-100/70 dark:from-amber-950/30 dark:via-card dark:to-amber-900/20",
+            titleCls: "text-amber-700 dark:text-amber-300",
+            pillCls: "border-amber-200/90 text-amber-700 dark:text-amber-300 dark:border-amber-700/60",
+            iconBoxCls: "bg-amber-100/90 text-amber-600 dark:bg-amber-900/40 dark:text-amber-300",
+            waveColor: "#fbbf24",
+            IconComp: ShoppingBag,
+          },
+        ].map((kpi) => {
+          const IconComp = kpi.IconComp;
+          return (
+            <div
+              key={kpi.key}
+              className={`relative overflow-hidden rounded-2xl border p-3.5 shadow-xs transition-all hover:shadow-sm ${kpi.cardCls}`}
+            >
+              <div className="flex justify-end">
+                <span
+                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full border bg-white/95 dark:bg-card/90 font-mono text-[11px] font-bold shadow-2xs ${kpi.pillCls}`}
+                >
+                  {kpi.badge}
+                </span>
+              </div>
 
-        <div className="surface-panel rounded-2xl p-4 border border-border/70 border-t-2 border-t-emerald-500 shadow-xs">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span className="font-semibold">{pick("النقدية بالدرج (مفتوحة)", "Cash in Open Drawers")}</span>
-            <span className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600">
-              <Wallet className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="text-xl sm:text-2xl font-mono font-black mt-1.5 text-emerald-600 dark:text-emerald-400">{money(kpis.drawerCash)}</div>
-          <span className="text-[11px] text-muted-foreground">
-            {pick(`${openShifts.length} وردية مفتوحة حالياً`, `${openShifts.length} active shifts`)}
-          </span>
-        </div>
+              <div className="mt-2 flex items-center justify-between gap-2 relative z-10">
+                <div className="min-w-0">
+                  <div className={`text-xs font-black truncate ${kpi.titleCls}`}>{kpi.title}</div>
+                  <div className="mt-1 font-mono font-black text-xl sm:text-2xl text-foreground">
+                    {kpi.value}
+                  </div>
+                </div>
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${kpi.iconBoxCls}`}>
+                  <IconComp className="w-5 h-5" />
+                </div>
+              </div>
 
-        <div className="surface-panel rounded-2xl p-4 border border-border/70 border-t-2 border-t-indigo-500 shadow-xs">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span className="font-semibold">{pick("طاقم عمل الفرع", "Branch Staff")}</span>
-            <span className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-600">
-              <Users className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="text-xl sm:text-2xl font-mono font-black mt-1.5 text-foreground">
-            {kpis.onShiftCount} / {kpis.totalStaff}
-          </div>
-          <span className="text-[11px] text-muted-foreground">
-            {pick("في الوردية الآن", "Currently on shift")}
-          </span>
-        </div>
-
-        <div className="surface-panel rounded-2xl p-4 border border-border/70 border-t-2 border-t-amber-500 shadow-xs">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span className="font-semibold">{pick("طلبات الفرع اليوم", "Today's Branch Orders")}</span>
-            <span className="p-1.5 rounded-lg bg-amber-500/10 text-amber-600">
-              <ShoppingBag className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="text-xl sm:text-2xl font-mono font-black mt-1.5 text-foreground">{n(kpis.todayOrdersCount)}</div>
-          <span className="text-[11px] text-muted-foreground">
-            {pick(`إجمالي السجل: ${n(branchOrders.length)} طلب`, `Total history: ${n(branchOrders.length)}`)}
-          </span>
-        </div>
+              <svg
+                viewBox="0 0 120 48"
+                fill="none"
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-0 end-0 w-24 h-10 opacity-70"
+              >
+                <path
+                  d="M0 48 C 35 44, 52 20, 82 18 C 102 16, 112 6, 120 0 L 120 48 Z"
+                  fill={kpi.waveColor}
+                  fillOpacity="0.35"
+                />
+              </svg>
+            </div>
+          );
+        })}
       </div>
 
       {/* Section Navigation Tabs */}
@@ -1313,7 +1366,7 @@ function BranchManagerPage() {
                     pick("عرض", "View"),
                   ]}
                 >
-                  {filteredBranchOrders.map((ord) => (
+                  {paginatedBranchOrders.map((ord) => (
                     <tr key={ord.id} className="border-b border-border/50 hover:bg-muted/30">
                       <Td className="font-mono text-xs font-bold text-primary">{ord.orderNumber}</Td>
                       <Td className="text-xs font-semibold">{ord.cashierName}</Td>
@@ -1358,6 +1411,38 @@ function BranchManagerPage() {
                     </tr>
                   ))}
                 </DataTable>
+              </div>
+            )}
+
+            {filteredBranchOrders.length > ORDERS_PER_PAGE && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border/60 text-xs">
+                <span className="text-muted-foreground font-semibold">
+                  {pick(
+                    `عرض ${n((safeOrdersPage - 1) * ORDERS_PER_PAGE + 1)}–${n(Math.min(safeOrdersPage * ORDERS_PER_PAGE, filteredBranchOrders.length))} من ${n(filteredBranchOrders.length)} طلب`,
+                    `Showing ${n((safeOrdersPage - 1) * ORDERS_PER_PAGE + 1)}–${n(Math.min(safeOrdersPage * ORDERS_PER_PAGE, filteredBranchOrders.length))} of ${n(filteredBranchOrders.length)} orders`
+                  )}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safeOrdersPage <= 1}
+                    onClick={() => setOrdersPage((p) => Math.max(1, p - 1))}
+                    className="px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed font-bold cursor-pointer"
+                  >
+                    {pick("السابق", "Previous")}
+                  </button>
+                  <span className="px-2.5 py-1 font-mono font-bold text-foreground">
+                    {n(safeOrdersPage)} / {n(totalOrdersPages)}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safeOrdersPage >= totalOrdersPages}
+                    onClick={() => setOrdersPage((p) => Math.min(totalOrdersPages, p + 1))}
+                    className="px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed font-bold cursor-pointer"
+                  >
+                    {pick("التالي", "Next")}
+                  </button>
+                </div>
               </div>
             )}
           </div>
