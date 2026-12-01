@@ -5998,6 +5998,7 @@
     function updatePosCashierUI(cashier) {
       if (!cashier) return;
       activeCashier = cashier;
+      if (typeof cloudOrdersTotalCount !== "undefined") cloudOrdersTotalCount = null;
       try {
         localStorage.setItem("wazeer_pos_active_cashier", cashier.username || cashier.email || "");
         const safeObj = { ...cashier };
@@ -6025,6 +6026,7 @@
     function updatePosBranchUI(branchName, branchCode) {
       if (!branchName) return;
       currentBranchName = branchName;
+      if (typeof cloudOrdersTotalCount !== "undefined") cloudOrdersTotalCount = null;
       localStorage.setItem("wazeer_pos_branch_name", branchName);
       if (branchCode) {
         currentBranchCode = branchCode;
@@ -6128,12 +6130,25 @@
 
     let cloudOrdersTotalCount = null;
 
+    function getCurrentCashierIds() {
+      if (!activeCashier) return [];
+      return [...new Set([
+        activeCashier.id,
+        activeCashier.username,
+        activeCashier.code
+      ].map(v => String(v || "").trim()).filter(Boolean))];
+    }
+
     async function refreshOrdersFromCloud() {
       if (!isOnline) return;
       try {
         const branchId = resolveBranchId();
+        const cashierIds = getCurrentCashierIds();
+        const cashierFilter = cashierIds.length > 0
+          ? `&cashier_id=in.(${cashierIds.map(id => encodeURIComponent(id)).join(",")})`
+          : "";
         const tok = (await getSupabaseAuthToken(false)) || SUPABASE_CONFIG.anonKey;
-        const url = `${SUPABASE_CONFIG.url}/rest/v1/pos_orders?branch_id=eq.${encodeURIComponent(branchId)}&select=*,pos_order_items(*)&order=created_at.desc&limit=1000`;
+        const url = `${SUPABASE_CONFIG.url}/rest/v1/pos_orders?branch_id=eq.${encodeURIComponent(branchId)}${cashierFilter}&select=*,pos_order_items(*)&order=created_at.desc&limit=1000`;
         const res = await fetch(url, {
           headers: {
             "apikey": SUPABASE_CONFIG.anonKey,
@@ -7797,8 +7812,18 @@
       const tbody = document.getElementById("my-orders-table-body");
       if (!tbody) return;
 
+      const branchId = resolveBranchId();
+      const cashierIds = getCurrentCashierIds();
+      const myCashierOrders = MY_ORDERS.filter(o => {
+        if (o.branchId && branchId && o.branchId !== branchId) return false;
+        if (cashierIds.length > 0 && o.cashierId) {
+          return cashierIds.includes(String(o.cashierId).trim());
+        }
+        return true;
+      });
+
       const q = filterQuery.trim().toLowerCase();
-      const filtered = MY_ORDERS.filter(o => {
+      const filtered = myCashierOrders.filter(o => {
         if (!q) return true;
         return o.id.toLowerCase().includes(q) ||
                o.itemsSummary.toLowerCase().includes(q) ||
@@ -7811,10 +7836,10 @@
       const kpiCount = document.getElementById("kpi-orders-count");
       const filterCountEl = document.getElementById("orders-filter-count");
 
-      const pendingLocalCount = MY_ORDERS.filter(o => !o.isSynced).length;
+      const pendingLocalCount = myCashierOrders.filter(o => !o.isSynced).length;
       const realTotalCount = (cloudOrdersTotalCount !== null)
-        ? Math.max(MY_ORDERS.length, cloudOrdersTotalCount + pendingLocalCount)
-        : MY_ORDERS.length;
+        ? Math.max(myCashierOrders.length, cloudOrdersTotalCount + pendingLocalCount)
+        : myCashierOrders.length;
       const displayFilteredCount = (!q && cloudOrdersTotalCount !== null)
         ? realTotalCount
         : filtered.length;
