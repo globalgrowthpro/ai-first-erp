@@ -21,6 +21,7 @@ import { useAccountsStore } from "@/lib/accounting-store";
 import { useInventoryStore } from "@/lib/inventory-store";
 import { useHrStore } from "@/lib/hr-store";
 import { useManufacturingStore } from "@/lib/manufacturing-store";
+import { useCompanySettings } from "@/lib/settings-store";
 import { BRANCH_NAMES_MAP, usePosOrdersStore, formatOrderDateTimeEnglish } from "@/lib/pos-orders-store";
 
 export const Route = createFileRoute("/")({
@@ -44,6 +45,7 @@ export const Route = createFileRoute("/")({
 
 function Dashboard() {
   const { t, pick, money, n, lang } = useI18n();
+  const { settings: companySettings } = useCompanySettings();
   const { currentUser } = useAuthStore();
   const isAdmin = currentUser.role === "admin";
   const rawAssignedBranch = !isAdmin
@@ -434,7 +436,7 @@ function Dashboard() {
         subtitle={
           isBranchScoped && assignedBranchInfo
             ? `${pick("عرض مخصص لمدير الفرع", "Branch-Scoped View")} · ${pick(assignedBranchInfo.ar, assignedBranchInfo.en)} (${todayStr})`
-            : `${t("company")} · ${t("today")} (${todayStr})`
+            : `${pick(companySettings.nameAr, companySettings.nameEn) || t("company")} · ${t("today")} (${todayStr})`
         }
         actions={
           <div className="hidden md:flex items-center gap-2">

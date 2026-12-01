@@ -55,7 +55,7 @@ export const dict: Dict = {
   group_control: { ar: "الرقابة", en: "Control" },
   askAi: { ar: "اسأل الذكاء", en: "Ask AI" },
   lang: { ar: "English", en: "عربي" },
-  company: { ar: "مجموعة النيل التجارية", en: "Nile Trading Group" },
+  company: { ar: "وزير الحلو", en: "Wazeer El-Helw" },
   role_manager: { ar: "مدير عام", en: "General Manager" },
   today: { ar: "اليوم", en: "Today" },
   vsYesterday: { ar: "مقارنة بالأمس", en: "vs yesterday" },
