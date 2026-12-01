@@ -46,27 +46,69 @@ function Dashboard() {
   const { t, pick, money, n, lang } = useI18n();
   const { currentUser } = useAuthStore();
   const isAdmin = currentUser.role === "admin";
-  const assignedBranchCode = !isAdmin ? (currentUser.branchCode || currentUser.helpdeskBranch || "") : "";
-  const isBranchScoped = Boolean(assignedBranchCode);
+  const rawAssignedBranch = !isAdmin
+    ? (currentUser.branch || currentUser.branchCode || currentUser.helpdeskBranch || "").trim()
+    : "";
+  const isBranchRole = currentUser.role === "branch_manager" || currentUser.role === "pos_cashier";
+  const isBranchScoped = Boolean(rawAssignedBranch) || isBranchRole;
+
+  const [dbBranches, setDbBranches] = useState<Array<{ id: string; code: string; ar: string; en: string }>>([]);
+
+  useEffect(() => {
+    if (!isBranchScoped) return;
+    supabase
+      .from("branches")
+      .select("id, code, name_ar, name_en")
+      .then(({ data }) => {
+        if (Array.isArray(data)) {
+          setDbBranches(
+            data.map((b: any) => ({
+              id: String(b.id),
+              code: String(b.code || "").toLowerCase(),
+              ar: String(b.name_ar || b.code || ""),
+              en: String(b.name_en || b.code || ""),
+            }))
+          );
+        }
+      });
+  }, [isBranchScoped]);
+
   const assignedBranchInfo = useMemo(() => {
-    if (!assignedBranchCode) return null;
-    return BRANCH_NAMES_MAP[assignedBranchCode] || { ar: assignedBranchCode, en: assignedBranchCode };
-  }, [assignedBranchCode]);
+    if (!rawAssignedBranch) return null;
+    const low = rawAssignedBranch.toLowerCase();
+    const dbMatch = dbBranches.find(
+      (b) =>
+        b.id.toLowerCase() === low ||
+        b.code === low ||
+        b.ar.toLowerCase() === low ||
+        b.en.toLowerCase() === low
+    );
+    if (dbMatch) return dbMatch;
+    const mapped = BRANCH_NAMES_MAP[rawAssignedBranch] || BRANCH_NAMES_MAP[low];
+    return mapped
+      ? { id: rawAssignedBranch, code: low, ar: mapped.ar, en: mapped.en }
+      : { id: rawAssignedBranch, code: low, ar: rawAssignedBranch, en: rawAssignedBranch };
+  }, [rawAssignedBranch, dbBranches]);
 
   const { orders: allPosOrders, refresh: refreshPosOrders } = usePosOrdersStore();
   const posOrders = useMemo(() => {
     if (!isBranchScoped) return allPosOrders;
-    const codeLower = assignedBranchCode.toLowerCase();
+    if (!rawAssignedBranch) return [];
+    const rawLower = rawAssignedBranch.toLowerCase();
+    const codeLower = (assignedBranchInfo?.code || "").toLowerCase();
+    const uuidLower = (assignedBranchInfo?.id || "").toLowerCase();
     return allPosOrders.filter((o) => {
       const bId = (o.branchId || "").toLowerCase();
       return (
-        o.branchId === assignedBranchCode ||
-        bId.includes(codeLower) ||
+        o.branchId === rawAssignedBranch ||
+        bId === rawLower ||
+        (codeLower && (bId === codeLower || bId.includes(codeLower))) ||
+        (uuidLower && bId === uuidLower) ||
         (assignedBranchInfo &&
           (o.branchName?.ar === assignedBranchInfo.ar || o.branchName?.en === assignedBranchInfo.en))
       );
     });
-  }, [allPosOrders, isBranchScoped, assignedBranchCode, assignedBranchInfo]);
+  }, [allPosOrders, isBranchScoped, rawAssignedBranch, assignedBranchInfo]);
 
   const { documents: salesInvoices } = useSalesStore();
   const { documents: purchaseBills } = usePurchasesStore();

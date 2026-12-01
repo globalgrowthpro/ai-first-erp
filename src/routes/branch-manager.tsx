@@ -154,7 +154,7 @@ function BranchManagerPage() {
     }));
   }, [dbBranches]);
 
-  const userAssignedBranch = currentUser.branchCode || currentUser.helpdeskBranch;
+  const userAssignedBranch = currentUser.branch || currentUser.branchCode || currentUser.helpdeskBranch;
   const [selectedBranchId, setSelectedBranchId] = useState<string>(() => {
     return userAssignedBranch || "korba";
   });
