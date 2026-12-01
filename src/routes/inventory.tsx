@@ -288,116 +288,130 @@ function InventoryPage() {
         </div>
       </div>
 
-      {/* Global Inventory KPIs */}
+      {/* Global Inventory KPIs (matching pastel gradient + corner wave UI/UX) */}
       <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
-        {/* Total Stock Value */}
-        <div className="surface-panel rounded-xl p-4 shadow-sm space-y-1">
-          <span className="text-[11px] font-medium text-muted-foreground block">
-            {pick({ ar: "قيمة المخزون (بالتكلفة)", en: "Total Stock Valuation" })}
-          </span>
-          <div className="text-lg font-mono font-bold text-foreground">
-            {money(totalValuation)}
-          </div>
-          <span className="text-[10px] text-muted-foreground block">
-            {n(products.reduce((sum, p) => sum + p.qty, 0))}{" "}
-            {pick({ ar: "قطعة / وحدة إجمالاً", en: "total units in stock" })}
-          </span>
-        </div>
-
-        {/* Stock Movements Card (Clickable to switch tab) */}
-        <button
-          type="button"
-          onClick={() => handleTabChange("stock_movements")}
-          className={cn(
-            "surface-panel rounded-xl p-4 shadow-sm space-y-1 text-start transition-all cursor-pointer border",
-            activeTab === "stock_movements"
-              ? "border-primary bg-primary/5 ring-2 ring-primary/20"
-              : "border-border/60 hover:border-primary/40 hover:bg-muted/40"
-          )}
-        >
-          <span className="text-[11px] font-semibold text-primary flex items-center justify-between">
-            <span>{pick({ ar: "حركات المخزون", en: "Stock Movements" })}</span>
-            <ArrowLeftRight className="w-3.5 h-3.5 text-primary shrink-0" />
-          </span>
-          <div className="text-lg font-mono font-bold text-foreground">
-            {n(stockMoves.length)}
-          </div>
-          <span className="text-[10px] text-muted-foreground block">
-            {pick({ ar: "انقر لفتح سجل التحويلات والأذون", en: "Click to open movement ledger" })}
-          </span>
-        </button>
-
-        {/* Branch Products */}
-        <div className="surface-panel rounded-xl p-4 shadow-sm space-y-1">
-          <span className="text-[11px] font-medium text-muted-foreground block">
-            {pick({ ar: "منتجات الفروع", en: "Branch Products" })}
-          </span>
-          <div className="text-lg font-mono font-bold text-primary">
-            {n(finishedProductsCount)}
-          </div>
-          <span className="text-[10px] text-muted-foreground block">
-            {pick({ ar: "أصناف جاهزة للبيع المباشر", en: "Ready for retail sale" })}
-          </span>
-        </div>
-
-        {/* Factory Products */}
-        <div className="surface-panel rounded-xl p-4 shadow-sm space-y-1">
-          <span className="text-[11px] font-medium text-muted-foreground block">
-            {pick({ ar: "منتجات المصنع", en: "Factory Products" })}
-          </span>
-          <div className="text-lg font-mono font-bold text-foreground">
-            {n(rawMaterialsCount)}
-          </div>
-          <span className="text-[10px] text-muted-foreground block">
-            {pick({ ar: "خامات وتصنيع المطبخ المركزي", en: "Factory & kitchen supplies" })}
-          </span>
-        </div>
-
-        {/* Low Stock Warning */}
-        <div
-          className={cn(
-            "surface-panel rounded-xl p-4 shadow-sm space-y-1",
-            lowStockItems.length > 0
-              ? "bg-rose-500/5 dark:bg-rose-950/20 border-rose-500/20"
-              : ""
-          )}
-        >
-          <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
-            {lowStockItems.length > 0 && (
-              <AlertTriangle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-            )}
-            <span>{pick({ ar: "نواقص المخزون", en: "Low Stock Items" })}</span>
-          </span>
-          <div
-            className={cn(
-              "text-lg font-mono font-bold",
+        {[
+          {
+            key: "valuation",
+            title: pick({ ar: "قيمة المخزون (بالتكلفة)", en: "Total Stock Valuation" }),
+            value: money(totalValuation),
+            sub: `${n(products.reduce((sum, p) => sum + p.qty, 0))} ${pick({ ar: "قطعة / وحدة", en: "total units" })}`,
+            cardCls:
+              "border-emerald-200/90 dark:border-emerald-800/60 bg-gradient-to-br from-emerald-50/90 via-white to-emerald-100/70 dark:from-emerald-950/30 dark:via-card dark:to-emerald-900/20",
+            titleCls: "text-emerald-700 dark:text-emerald-300",
+            iconBoxCls: "bg-emerald-100/90 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-300",
+            waveColor: "#34d399",
+            IconComp: Layers,
+          },
+          {
+            key: "movements",
+            title: pick({ ar: "حركات المخزون", en: "Stock Movements" }),
+            value: n(stockMoves.length),
+            sub: pick({ ar: "انقر لفتح السجل", en: "Open movement ledger" }),
+            cardCls: cn(
+              "border-blue-200/90 dark:border-blue-800/60 bg-gradient-to-br from-blue-50/90 via-white to-blue-100/70 dark:from-blue-950/30 dark:via-card dark:to-blue-900/20 cursor-pointer",
+              activeTab === "stock_movements" && "ring-2 ring-blue-500/35"
+            ),
+            titleCls: "text-blue-700 dark:text-blue-300",
+            iconBoxCls: "bg-blue-100/90 text-blue-600 dark:bg-blue-900/40 dark:text-blue-300",
+            waveColor: "#60a5fa",
+            IconComp: ArrowLeftRight,
+            onClick: () => handleTabChange("stock_movements"),
+          },
+          {
+            key: "branch_products",
+            title: pick({ ar: "منتجات الفروع", en: "Branch Products" }),
+            value: n(finishedProductsCount),
+            sub: pick({ ar: "أصناف جاهزة للبيع", en: "Ready for retail sale" }),
+            cardCls:
+              "border-purple-200/90 dark:border-purple-800/60 bg-gradient-to-br from-purple-50/90 via-white to-purple-100/70 dark:from-purple-950/30 dark:via-card dark:to-purple-900/20",
+            titleCls: "text-purple-700 dark:text-purple-300",
+            iconBoxCls: "bg-purple-100/90 text-purple-600 dark:bg-purple-900/40 dark:text-purple-300",
+            waveColor: "#a855f7",
+            IconComp: Store,
+          },
+          {
+            key: "factory_products",
+            title: pick({ ar: "منتجات المصنع", en: "Factory Products" }),
+            value: n(rawMaterialsCount),
+            sub: pick({ ar: "خامات وتصنيع", en: "Factory & kitchen" }),
+            cardCls:
+              "border-amber-200/90 dark:border-amber-800/60 bg-gradient-to-br from-amber-50/90 via-white to-amber-100/70 dark:from-amber-950/30 dark:via-card dark:to-amber-900/20",
+            titleCls: "text-amber-700 dark:text-amber-300",
+            iconBoxCls: "bg-amber-100/90 text-amber-600 dark:bg-amber-900/40 dark:text-amber-300",
+            waveColor: "#fbbf24",
+            IconComp: Package,
+          },
+          {
+            key: "low_stock",
+            title: pick({ ar: "نواقص المخزون", en: "Low Stock Items" }),
+            value: n(lowStockItems.length),
+            sub:
               lowStockItems.length > 0
-                ? "text-rose-600 dark:text-rose-400"
-                : "text-foreground"
-            )}
-          >
-            {n(lowStockItems.length)}
-          </div>
-          <span className="text-[10px] text-muted-foreground block">
-            {lowStockItems.length > 0
-              ? pick({ ar: "تحت الحد الأدنى للطلب", en: "below reorder threshold" })
-              : pick({ ar: "جميع الأرصدة كافية", en: "all stocks healthy" })}
-          </span>
-        </div>
-
-        {/* Active BOM Recipes */}
-        <div className="surface-panel rounded-xl p-4 shadow-sm space-y-1">
-          <span className="text-[11px] font-medium text-muted-foreground block">
-            {pick({ ar: "وصفات التصنيع (BOM)", en: "Active BOM Recipes" })}
-          </span>
-          <div className="text-lg font-mono font-bold text-primary">
-            {n(boms.length)}
-          </div>
-          <span className="text-[10px] text-muted-foreground block">
-            {n(warehouses.length)}{" "}
-            {pick({ ar: "فروع ومطابخ مركزية", en: "operating facilities" })}
-          </span>
-        </div>
+                ? pick({ ar: "تحت الحد الأدنى", en: "below threshold" })
+                : pick({ ar: "جميع الأرصدة كافية", en: "all stocks healthy" }),
+            cardCls:
+              "border-rose-200/90 dark:border-rose-800/60 bg-gradient-to-br from-rose-50/90 via-white to-rose-100/70 dark:from-rose-950/30 dark:via-card dark:to-rose-900/20",
+            titleCls: "text-rose-700 dark:text-rose-300",
+            iconBoxCls: "bg-rose-100/90 text-rose-600 dark:bg-rose-900/40 dark:text-rose-300",
+            waveColor: "#fb7185",
+            IconComp: AlertTriangle,
+          },
+          {
+            key: "boms",
+            title: pick({ ar: "وصفات التصنيع (BOM)", en: "Active BOM Recipes" }),
+            value: n(boms.length),
+            sub: `${n(warehouses.length)} ${pick({ ar: "فروع ومطابخ", en: "facilities" })}`,
+            cardCls:
+              "border-indigo-200/90 dark:border-indigo-800/60 bg-gradient-to-br from-indigo-50/90 via-white to-indigo-100/70 dark:from-indigo-950/30 dark:via-card dark:to-indigo-900/20",
+            titleCls: "text-indigo-700 dark:text-indigo-300",
+            iconBoxCls: "bg-indigo-100/90 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-300",
+            waveColor: "#818cf8",
+            IconComp: ChefHat,
+          },
+        ].map((card) => {
+          const IconComp = card.IconComp;
+          const Tag = card.onClick ? "button" : "div";
+          return (
+            <Tag
+              key={card.key}
+              {...(card.onClick ? { type: "button" as const, onClick: card.onClick } : {})}
+              className={cn(
+                "relative overflow-hidden rounded-2xl border p-3.5 shadow-xs transition-all hover:shadow-sm text-start flex flex-col justify-between",
+                card.cardCls
+              )}
+            >
+              <div className="flex items-start justify-between gap-2 relative z-10">
+                <div className="min-w-0">
+                  <span className={cn("text-[11px] font-black block truncate", card.titleCls)}>
+                    {card.title}
+                  </span>
+                  <div className="mt-1 text-lg sm:text-xl font-mono font-black text-foreground truncate">
+                    {card.value}
+                  </div>
+                </div>
+                <div className={cn("w-8 h-8 rounded-xl flex items-center justify-center shrink-0", card.iconBoxCls)}>
+                  <IconComp className="w-4 h-4" />
+                </div>
+              </div>
+              <span className="mt-1.5 text-[10px] font-semibold text-muted-foreground block truncate relative z-10">
+                {card.sub}
+              </span>
+              <svg
+                viewBox="0 0 120 48"
+                fill="none"
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-0 end-0 w-20 h-9 opacity-70"
+              >
+                <path
+                  d="M0 48 C 35 44, 52 20, 82 18 C 102 16, 112 6, 120 0 L 120 48 Z"
+                  fill={card.waveColor}
+                  fillOpacity="0.35"
+                />
+              </svg>
+            </Tag>
+          );
+        })}
       </div>
 
       {/* Sub-module Tabs Strip - Single Clean Row (No 2nd Line) */}
