@@ -1,6 +1,6 @@
 import { useMemo, useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { AlertTriangle, CheckCircle2, Sparkles, Building2, ExternalLink, Store, Receipt, Radio, MapPin } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Sparkles, Building2, ExternalLink, Store, Receipt, Radio, MapPin, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   Bar,
@@ -159,7 +159,7 @@ function Dashboard() {
       : { id: rawAssignedBranch, code: low, ar: rawAssignedBranch, en: rawAssignedBranch };
   }, [rawAssignedBranch, dbBranches]);
 
-  const { orders: allPosOrders, refresh: refreshPosOrders } = usePosOrdersStore();
+  const { orders: allPosOrders, loading: ordersLoading, refreshing: ordersRefreshing, refresh: refreshPosOrders } = usePosOrdersStore();
   const posOrders = useMemo(() => {
     if (!isBranchScoped) return allPosOrders;
     if (!rawAssignedBranch) return [];
@@ -194,8 +194,9 @@ function Dashboard() {
   const { orders: workOrders } = useManufacturingStore();
   const [lastRealtimeUpdate, setLastRealtimeUpdate] = useState<Date>(() => new Date());
 
-  // Subscribe to realtime POS & sales changes + periodic background refresh
+  // Subscribe to realtime POS & sales changes + immediate refresh on login/mount + periodic background refresh
   useEffect(() => {
+    refreshPosOrders();
     const channel = supabase
       .channel(`dashboard_live_${Math.random().toString(36).slice(2, 8)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "pos_orders" }, () => {
@@ -513,7 +514,7 @@ function Dashboard() {
             : `${pick(companySettings.nameAr, companySettings.nameEn) || t("company")} · ${t("today")} (${todayStr})`
         }
         actions={
-          <div className="hidden md:flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {isBranchScoped && assignedBranchInfo && (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary">
                 <MapPin className="size-3" />
@@ -523,14 +524,29 @@ function Dashboard() {
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
               <Radio className="size-3 animate-pulse" />
               <span>
-                {pick("مباشر", "LIVE")} ·{" "}
-                {lastRealtimeUpdate.toLocaleTimeString("en-US", {
-                  timeZone: "Africa/Cairo",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
+                {ordersLoading || ordersRefreshing
+                  ? pick("جاري جلب البيانات...", "Fetching data...")
+                  : `${pick("مباشر", "LIVE")} · ${lastRealtimeUpdate.toLocaleTimeString("en-US", {
+                      timeZone: "Africa/Cairo",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}`}
               </span>
             </span>
+            {isBranchScoped && (
+              <Btn
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  refreshPosOrders();
+                  setLastRealtimeUpdate(new Date());
+                }}
+                className="gap-1.5 text-xs rounded-xl"
+              >
+                <RefreshCw className={`size-3.5 ${ordersLoading || ordersRefreshing ? "animate-spin" : ""}`} />
+                <span>{pick("تحديث", "Refresh")}</span>
+              </Btn>
+            )}
             {!isBranchScoped && (
               <>
                 <Link to="/reports">
