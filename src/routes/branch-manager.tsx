@@ -225,20 +225,47 @@ function BranchManagerPage() {
       }
 
       const selLower = selectedBranchId.toLowerCase();
+      const selCodeLower = (selectedBranchInfo.id || "").toLowerCase();
+      const selUuidLower = (selectedBranchInfo.uuid || "").toLowerCase();
       const targetAr = selectedBranchInfo.ar.replace("فرع ", "").split("—")[0]?.trim().toLowerCase() || "";
+      const targetEn = selectedBranchInfo.en.replace(" Branch", "").split("—")[0]?.trim().toLowerCase() || "";
+
+      const branchUserIds = new Set(
+        dbUsers
+          .filter((u) => {
+            const b = (u.branch || "").trim().toLowerCase();
+            return (
+              b === selLower ||
+              (selCodeLower && b === selCodeLower) ||
+              (selUuidLower && b === selUuidLower) ||
+              (targetAr && b.includes(targetAr))
+            );
+          })
+          .map((u) => u.id)
+      );
 
       const matchingRows = (data || []).filter((row: any) => {
         const rawBr = String(row.branch_id || "").trim();
         const rawBrLower = rawBr.toLowerCase();
         const shiftNumLower = String(row.shift_number || "").toLowerCase();
-        if (rawBr === selectedBranchId || rawBrLower.includes(selLower) || shiftNumLower.includes(selLower)) {
+        if (
+          rawBr === selectedBranchId ||
+          rawBrLower === selLower ||
+          (selCodeLower && (rawBrLower === selCodeLower || rawBrLower.includes(selCodeLower) || shiftNumLower.includes(selCodeLower))) ||
+          (selUuidLower && rawBrLower === selUuidLower) ||
+          (targetAr && rawBrLower.includes(targetAr)) ||
+          (targetEn && rawBrLower.includes(targetEn)) ||
+          shiftNumLower.includes(selLower) ||
+          (row.cashier_id && branchUserIds.has(String(row.cashier_id)))
+        ) {
           return true;
         }
         const resolved = resolveBranchName(rawBr, bMap);
         return Boolean(
           resolved.ar === selectedBranchInfo.ar ||
             resolved.en === selectedBranchInfo.en ||
-            (targetAr && resolved.ar.toLowerCase().includes(targetAr))
+            (targetAr && resolved.ar.toLowerCase().includes(targetAr)) ||
+            (targetEn && resolved.en.toLowerCase().includes(targetEn))
         );
       });
 
@@ -262,7 +289,7 @@ function BranchManagerPage() {
     } finally {
       setShiftsLoading(false);
     }
-  }, [selectedBranchId, selectedBranchInfo]);
+  }, [selectedBranchId, selectedBranchInfo, dbUsers]);
 
   useEffect(() => {
     fetchBranchShifts();
@@ -277,7 +304,7 @@ function BranchManagerPage() {
         supabase.removeChannel(channel);
       } catch {}
     };
-  }, [fetchBranchShifts, selectedBranchId]);
+  }, [fetchBranchShifts, selectedBranchId, selectedBranchInfo, dbUsers]);
 
   // Orders scoped to this branch
   const todayKey = useMemo(() => getCairoDateKey(new Date()), []);
