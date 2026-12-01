@@ -220,7 +220,7 @@ function Dashboard() {
         supabase.removeChannel(channel);
       } catch { }
     };
-  }, [refreshPosOrders]);
+  }, [refreshPosOrders, currentUser.id]);
 
   // --- Dynamic Live Financial Computations (Strictly Africa/Cairo Timezone, Zero Fake Fallbacks) ---
   const toCairoYmd = (input?: string | number | Date): string => {
