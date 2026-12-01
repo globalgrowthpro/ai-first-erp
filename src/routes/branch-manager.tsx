@@ -88,13 +88,41 @@ function BranchManagerPage() {
   const { employees } = useHrStore();
   const { users: orgUsers } = useOrgStore();
 
+  const [dbBranches, setDbBranches] = useState<Array<{ uuid: string; id: string; ar: string; en: string }>>([]);
+
+  const fetchBranches = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from("branches")
+        .select("id, code, name_ar, name_en, is_active")
+        .eq("is_active", true)
+        .order("created_at", { ascending: true });
+      if (!error && Array.isArray(data) && data.length > 0) {
+        setDbBranches(
+          data.map((b: any) => ({
+            uuid: String(b.id),
+            id: String(b.code || b.id).toLowerCase(),
+            ar: String(b.name_ar || b.code || "فرع"),
+            en: String(b.name_en || b.code || "Branch"),
+          }))
+        );
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    fetchBranches();
+  }, [fetchBranches]);
+
   const branchOptions = useMemo(() => {
+    if (dbBranches.length > 0) return dbBranches;
     return Object.entries(BRANCH_NAMES_MAP).map(([id, names]) => ({
+      uuid: id,
       id,
       ar: names.ar,
       en: names.en,
     }));
-  }, []);
+  }, [dbBranches]);
 
   const userAssignedBranch = currentUser.branchCode || currentUser.helpdeskBranch;
   const [selectedBranchId, setSelectedBranchId] = useState<string>(() => {
@@ -133,8 +161,15 @@ function BranchManagerPage() {
   const [submittingClose, setSubmittingClose] = useState(false);
 
   const selectedBranchInfo = useMemo(() => {
-    return BRANCH_NAMES_MAP[selectedBranchId] || { ar: selectedBranchId, en: selectedBranchId };
-  }, [selectedBranchId]);
+    const matched = branchOptions.find(
+      (b) => b.id === selectedBranchId || b.uuid === selectedBranchId
+    );
+    if (matched) return matched;
+    const mapped = BRANCH_NAMES_MAP[selectedBranchId];
+    return mapped
+      ? { uuid: selectedBranchId, id: selectedBranchId, ar: mapped.ar, en: mapped.en }
+      : { uuid: selectedBranchId, id: selectedBranchId, ar: selectedBranchId, en: selectedBranchId };
+  }, [branchOptions, selectedBranchId]);
 
   const fetchBranchShifts = useCallback(async () => {
     setShiftsLoading(true);
@@ -272,16 +307,23 @@ function BranchManagerPage() {
 
   const openShifts = useMemo(() => enrichedShifts.filter((s) => s.status === "open"), [enrichedShifts]);
 
-  // Branch staff (from HR employees matching branch + active shift cashiers)
+  // Branch staff (strictly real active staff assigned to this branch)
   const branchStaff = useMemo(() => {
     const branchNeedleAr = selectedBranchInfo.ar.replace("فرع ", "").split("—")[0]?.trim() || "";
     const branchNeedleEn = selectedBranchInfo.en.replace(" Branch", "").split("—")[0]?.trim().toLowerCase() || "";
+    const normalizePerson = (name: string) =>
+      name.replace(/^كاشير\s+/, "").replace(/\s*\(\d+\)\s*$/, "").trim();
 
     const matchedHr = (employees || []).filter((emp) => {
-      const hay = `${emp.departmentName?.ar || ""} ${emp.departmentName?.en || ""} ${emp.positionName?.ar || ""}`.toLowerCase();
+      if (emp.status !== "active") return false;
+      const empBranchAr = (emp.branchName?.ar || "").toLowerCase();
+      const empBranchEn = (emp.branchName?.en || "").toLowerCase();
+      const empDeptHay = `${emp.departmentName?.ar || ""} ${emp.departmentName?.en || ""}`.toLowerCase();
       return (
-        (branchNeedleAr && hay.includes(branchNeedleAr.toLowerCase())) ||
-        (branchNeedleEn && hay.includes(branchNeedleEn))
+        emp.branchId === selectedBranchInfo.uuid ||
+        emp.branchId === selectedBranchId ||
+        (branchNeedleAr && (empBranchAr.includes(branchNeedleAr.toLowerCase()) || empDeptHay.includes(branchNeedleAr.toLowerCase()))) ||
+        (branchNeedleEn && (empBranchEn.includes(branchNeedleEn) || empDeptHay.includes(branchNeedleEn)))
       );
     });
 
@@ -292,11 +334,20 @@ function BranchManagerPage() {
 
     for (const emp of matchedHr) {
       const empName = lang === "en" ? emp.name.en : emp.name.ar;
+      const coreAr = normalizePerson(emp.name.ar);
       const activeShift = openShifts.find(
-        (s) => s.cashierId === emp.code || s.cashierId === emp.id || s.cashierName.includes(emp.name.ar)
+        (s) =>
+          s.cashierId === emp.code ||
+          s.cashierId === emp.id ||
+          normalizePerson(s.cashierName).includes(coreAr) ||
+          coreAr.includes(normalizePerson(s.cashierName))
       );
       const ordCount = todayBranchOrders.filter(
-        (o) => o.cashierId === emp.code || o.cashierName.includes(emp.name.ar)
+        (o) =>
+          o.cashierId === emp.code ||
+          o.cashierId === emp.id ||
+          normalizePerson(o.cashierName).includes(coreAr) ||
+          coreAr.includes(normalizePerson(o.cashierName))
       ).length;
       staffMap.set(emp.id, {
         id: emp.code || emp.id,
@@ -308,20 +359,27 @@ function BranchManagerPage() {
       });
     }
 
-    // Include users assigned to this branch in profiles/orgStore
+    // Include active users explicitly assigned to this branch in profiles/orgStore
     for (const u of orgUsers || []) {
-      const uBranch = u.branch || u.helpdeskBranch;
-      if (uBranch !== selectedBranchId) continue;
+      if (u.status === "inactive") continue;
+      const uBranch = u.branch;
+      if (!uBranch || (uBranch !== selectedBranchId && uBranch !== selectedBranchInfo.uuid)) continue;
       const uName = lang === "en" ? u.name.en || u.name.ar : u.name.ar || u.name.en;
+      if (!uName || uName === "User" || uName === "HR") continue;
+      const coreU = normalizePerson(uName);
       const existing = Array.from(staffMap.values()).find(
-        (x) => x.id === u.id || (uName && x.name.includes(uName))
+        (x) =>
+          x.id === u.id ||
+          normalizePerson(x.name) === coreU ||
+          normalizePerson(x.name).includes(coreU) ||
+          coreU.includes(normalizePerson(x.name))
       );
       if (!existing) {
         const activeShift = openShifts.find(
-          (s) => s.cashierId === u.id || (uName && s.cashierName.includes(uName))
+          (s) => s.cashierId === u.id || (coreU && normalizePerson(s.cashierName).includes(coreU))
         );
         const ordCount = todayBranchOrders.filter(
-          (o) => o.cashierId === u.id || (uName && o.cashierName.includes(uName))
+          (o) => o.cashierId === u.id || (coreU && normalizePerson(o.cashierName).includes(coreU))
         ).length;
         staffMap.set(u.id, {
           id: u.id,
@@ -339,14 +397,19 @@ function BranchManagerPage() {
       }
     }
 
-    // Also include any cashiers seen in branch shifts or today's orders
+    // Also include any active/recent shift cashiers not yet in staffMap
     for (const s of enrichedShifts) {
+      const coreS = normalizePerson(s.cashierName);
       const existing = Array.from(staffMap.values()).find(
-        (x) => x.id === s.cashierId || x.name.includes(s.cashierName) || s.cashierName.includes(x.name)
+        (x) =>
+          x.id === s.cashierId ||
+          normalizePerson(x.name) === coreS ||
+          normalizePerson(x.name).includes(coreS) ||
+          coreS.includes(normalizePerson(x.name))
       );
       if (!existing) {
         const ordCount = todayBranchOrders.filter(
-          (o) => o.cashierId === s.cashierId || o.cashierName.includes(s.cashierName)
+          (o) => o.cashierId === s.cashierId || normalizePerson(o.cashierName).includes(coreS)
         ).length;
         staffMap.set(s.cashierId || s.cashierName, {
           id: s.cashierId || s.cashierName,
