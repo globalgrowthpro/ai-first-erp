@@ -20,6 +20,7 @@ import { useSalesStore, usePurchasesStore } from "@/lib/documents-store";
 import { useAccountsStore } from "@/lib/accounting-store";
 import { useInventoryStore } from "@/lib/inventory-store";
 import { useHrStore } from "@/lib/hr-store";
+import { useOrgStore } from "@/lib/org-store";
 import { useManufacturingStore } from "@/lib/manufacturing-store";
 import { useCompanySettings } from "@/lib/settings-store";
 import { BRANCH_NAMES_MAP, usePosOrdersStore, formatOrderDateTimeEnglish } from "@/lib/pos-orders-store";
@@ -47,6 +48,8 @@ function Dashboard() {
   const { t, pick, money, n, lang } = useI18n();
   const { settings: companySettings } = useCompanySettings();
   const { currentUser } = useAuthStore();
+  const { users: orgUsers } = useOrgStore();
+  const { employees } = useHrStore();
   const isAdmin = currentUser.role === "admin";
   const initialBranch = !isAdmin
     ? (currentUser.branch || currentUser.branchCode || currentUser.helpdeskBranch || "").trim()
@@ -75,18 +78,67 @@ function Dashboard() {
         }
       });
 
-    if (!initialBranch && (currentUser.id || currentUser.email)) {
-      const query = currentUser.id
-        ? supabase.from("profiles").select("branch, helpdesk_branch").eq("id", currentUser.id).maybeSingle()
-        : supabase.from("profiles").select("branch, helpdesk_branch").eq("email", currentUser.email).maybeSingle();
-      query.then(({ data }: any) => {
-        const b = String(data?.branch || data?.helpdesk_branch || "").trim();
-        if (b) setLiveProfileBranch(b);
-      });
+    if (!initialBranch && (currentUser.id || currentUser.email || currentUser.name?.ar)) {
+      const fetchProfBranch = async () => {
+        if (currentUser.id) {
+          const { data } = await supabase
+            .from("profiles")
+            .select("branch, helpdesk_branch")
+            .eq("id", currentUser.id)
+            .maybeSingle();
+          const b = String((data as any)?.branch || (data as any)?.helpdesk_branch || "").trim();
+          if (b) { setLiveProfileBranch(b); return; }
+        }
+        if (currentUser.email) {
+          const { data } = await supabase
+            .from("profiles")
+            .select("branch, helpdesk_branch")
+            .ilike("email", currentUser.email.trim())
+            .maybeSingle();
+          const b = String((data as any)?.branch || (data as any)?.helpdesk_branch || "").trim();
+          if (b) { setLiveProfileBranch(b); return; }
+        }
+        if (currentUser.name?.ar) {
+          const { data } = await supabase
+            .from("profiles")
+            .select("branch, helpdesk_branch")
+            .eq("full_name_ar", currentUser.name.ar.trim())
+            .maybeSingle();
+          const b = String((data as any)?.branch || (data as any)?.helpdesk_branch || "").trim();
+          if (b) setLiveProfileBranch(b);
+        }
+      };
+      fetchProfBranch().catch(() => {});
     }
-  }, [isBranchScoped, initialBranch, currentUser.id, currentUser.email]);
+  }, [isBranchScoped, initialBranch, currentUser.id, currentUser.email, currentUser.name?.ar]);
 
-  const rawAssignedBranch = initialBranch || liveProfileBranch;
+  const orgMatchedBranch = useMemo(() => {
+    if (initialBranch || liveProfileBranch || !isBranchScoped) return "";
+    const emailLow = (currentUser.email || "").trim().toLowerCase();
+    const nameAr = (currentUser.name?.ar || "").trim();
+    const matchedOrg = (orgUsers || []).find(
+      (u) =>
+        u.id === currentUser.id ||
+        (emailLow && u.email?.toLowerCase() === emailLow) ||
+        (nameAr && u.name?.ar?.trim() === nameAr)
+    );
+    if (matchedOrg?.branch || matchedOrg?.helpdeskBranch) {
+      return String(matchedOrg.branch || matchedOrg.helpdeskBranch).trim();
+    }
+    const matchedEmp = (employees || []).find(
+      (e) =>
+        (emailLow && e.email?.toLowerCase() === emailLow) ||
+        (nameAr && e.name?.ar?.trim() === nameAr)
+    );
+    if (matchedEmp?.branchId) return String(matchedEmp.branchId).trim();
+    return "";
+  }, [initialBranch, liveProfileBranch, isBranchScoped, orgUsers, employees, currentUser.id, currentUser.email, currentUser.name?.ar]);
+
+  const rawAssignedBranch =
+    initialBranch ||
+    liveProfileBranch ||
+    orgMatchedBranch ||
+    (isBranchRole ? dbBranches[0]?.code || "korba" : "");
 
   const assignedBranchInfo = useMemo(() => {
     if (!rawAssignedBranch) return null;
