@@ -126,82 +126,107 @@ export type KpiColor =
   | "yellow"
   | "slate";
 
-const KPI_COLOR_MAP: Record<KpiColor, { bg: string; bar: string; label: string }> = {
+const KPI_COLOR_MAP: Record<
+  KpiColor,
+  { bg: string; bar: string; label: string; wave: string }
+> = {
   rose: {
-    bg: "bg-gradient-to-r from-pink-500 via-rose-500 to-rose-600 text-white shadow-md shadow-rose-500/25 border-transparent",
-    bar: "bg-white/80 shadow-xs shadow-white/50",
-    label: "text-white/90 font-semibold",
+    bg: "border-rose-200/90 dark:border-rose-800/60 bg-gradient-to-br from-rose-50/90 via-white to-rose-100/70 dark:from-rose-950/30 dark:via-card dark:to-rose-900/20",
+    bar: "bg-rose-500",
+    label: "text-rose-700 dark:text-rose-300 font-black",
+    wave: "#fb7185",
   },
   blue: {
-    bg: "bg-gradient-to-r from-blue-500 via-indigo-500 to-blue-600 text-white shadow-md shadow-blue-500/25 border-transparent",
-    bar: "bg-white/80 shadow-xs shadow-white/50",
-    label: "text-white/90 font-semibold",
+    bg: "border-blue-200/90 dark:border-blue-800/60 bg-gradient-to-br from-blue-50/90 via-white to-blue-100/70 dark:from-blue-950/30 dark:via-card dark:to-blue-900/20",
+    bar: "bg-blue-500",
+    label: "text-blue-700 dark:text-blue-300 font-black",
+    wave: "#60a5fa",
   },
   amber: {
-    bg: "bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 text-white shadow-md shadow-amber-500/25 border-transparent",
-    bar: "bg-white/80 shadow-xs shadow-white/50",
-    label: "text-white/90 font-semibold",
+    bg: "border-amber-200/90 dark:border-amber-800/60 bg-gradient-to-br from-amber-50/90 via-white to-amber-100/70 dark:from-amber-950/30 dark:via-card dark:to-amber-900/20",
+    bar: "bg-amber-500",
+    label: "text-amber-700 dark:text-amber-300 font-black",
+    wave: "#fbbf24",
   },
   emerald: {
-    bg: "bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 text-white shadow-md shadow-emerald-500/25 border-transparent",
-    bar: "bg-white/80 shadow-xs shadow-white/50",
-    label: "text-white/90 font-semibold",
+    bg: "border-emerald-200/90 dark:border-emerald-800/60 bg-gradient-to-br from-emerald-50/90 via-white to-emerald-100/70 dark:from-emerald-950/30 dark:via-card dark:to-emerald-900/20",
+    bar: "bg-emerald-500",
+    label: "text-emerald-700 dark:text-emerald-300 font-black",
+    wave: "#34d399",
   },
   indigo: {
-    bg: "bg-gradient-to-r from-indigo-500 via-purple-600 to-indigo-600 text-white shadow-md shadow-indigo-500/25 border-transparent",
-    bar: "bg-white/80 shadow-xs shadow-white/50",
-    label: "text-white/90 font-semibold",
+    bg: "border-indigo-200/90 dark:border-indigo-800/60 bg-gradient-to-br from-indigo-50/90 via-white to-indigo-100/70 dark:from-indigo-950/30 dark:via-card dark:to-indigo-900/20",
+    bar: "bg-indigo-500",
+    label: "text-indigo-700 dark:text-indigo-300 font-black",
+    wave: "#818cf8",
   },
   purple: {
-    bg: "bg-gradient-to-r from-purple-500 via-violet-600 to-purple-600 text-white shadow-md shadow-purple-500/25 border-transparent",
-    bar: "bg-white/80 shadow-xs shadow-white/50",
-    label: "text-white/90 font-semibold",
+    bg: "border-purple-200/90 dark:border-purple-800/60 bg-gradient-to-br from-purple-50/90 via-white to-purple-100/70 dark:from-purple-950/30 dark:via-card dark:to-purple-900/20",
+    bar: "bg-purple-500",
+    label: "text-purple-700 dark:text-purple-300 font-black",
+    wave: "#a855f7",
   },
   cyan: {
-    bg: "bg-gradient-to-r from-cyan-500 via-teal-500 to-cyan-600 text-white shadow-md shadow-cyan-500/25 border-transparent",
-    bar: "bg-white/80 shadow-xs shadow-white/50",
-    label: "text-white/90 font-semibold",
+    bg: "border-cyan-200/90 dark:border-cyan-800/60 bg-gradient-to-br from-cyan-50/90 via-white to-cyan-100/70 dark:from-cyan-950/30 dark:via-card dark:to-cyan-900/20",
+    bar: "bg-cyan-500",
+    label: "text-cyan-700 dark:text-cyan-300 font-black",
+    wave: "#22d3ee",
   },
   orange: {
-    bg: "bg-gradient-to-r from-amber-500 via-orange-500 to-orange-600 text-white shadow-md shadow-orange-500/25 border-transparent",
-    bar: "bg-white/80 shadow-xs shadow-white/50",
-    label: "text-white/90 font-semibold",
+    bg: "border-orange-200/90 dark:border-orange-800/60 bg-gradient-to-br from-orange-50/90 via-white to-orange-100/70 dark:from-orange-950/30 dark:via-card dark:to-orange-900/20",
+    bar: "bg-orange-500",
+    label: "text-orange-700 dark:text-orange-300 font-black",
+    wave: "#fb923c",
   },
   fuchsia: {
-    bg: "bg-gradient-to-r from-fuchsia-500 via-pink-600 to-rose-500 text-white shadow-md shadow-fuchsia-500/25 border-transparent",
-    bar: "bg-white/80 shadow-xs shadow-white/50",
-    label: "text-white/90 font-semibold",
+    bg: "border-fuchsia-200/90 dark:border-fuchsia-800/60 bg-gradient-to-br from-fuchsia-50/90 via-white to-fuchsia-100/70 dark:from-fuchsia-950/30 dark:via-card dark:to-fuchsia-900/20",
+    bar: "bg-fuchsia-500",
+    label: "text-fuchsia-700 dark:text-fuchsia-300 font-black",
+    wave: "#e879f9",
   },
   teal: {
-    bg: "bg-gradient-to-r from-teal-500 via-emerald-500 to-teal-600 text-white shadow-md shadow-teal-500/25 border-transparent",
-    bar: "bg-white/80 shadow-xs shadow-white/50",
-    label: "text-white/90 font-semibold",
+    bg: "border-teal-200/90 dark:border-teal-800/60 bg-gradient-to-br from-teal-50/90 via-white to-teal-100/70 dark:from-teal-950/30 dark:via-card dark:to-teal-900/20",
+    bar: "bg-teal-500",
+    label: "text-teal-700 dark:text-teal-300 font-black",
+    wave: "#2dd4bf",
   },
   lime: {
-    bg: "bg-gradient-to-r from-lime-500 via-green-500 to-emerald-600 text-white shadow-md shadow-lime-500/25 border-transparent",
-    bar: "bg-white/80 shadow-xs shadow-white/50",
-    label: "text-white/90 font-semibold",
+    bg: "border-lime-200/90 dark:border-lime-800/60 bg-gradient-to-br from-lime-50/90 via-white to-lime-100/70 dark:from-lime-950/30 dark:via-card dark:to-lime-900/20",
+    bar: "bg-lime-500",
+    label: "text-lime-700 dark:text-lime-300 font-black",
+    wave: "#a3e635",
   },
   violet: {
-    bg: "bg-gradient-to-r from-violet-600 via-purple-600 to-indigo-600 text-white shadow-md shadow-violet-500/25 border-transparent",
-    bar: "bg-white/80 shadow-xs shadow-white/50",
-    label: "text-white/90 font-semibold",
+    bg: "border-violet-200/90 dark:border-violet-800/60 bg-gradient-to-br from-violet-50/90 via-white to-violet-100/70 dark:from-violet-950/30 dark:via-card dark:to-violet-900/20",
+    bar: "bg-violet-500",
+    label: "text-violet-700 dark:text-violet-300 font-black",
+    wave: "#a78bfa",
   },
   sky: {
-    bg: "bg-gradient-to-r from-sky-400 via-blue-500 to-indigo-500 text-white shadow-md shadow-sky-500/25 border-transparent",
-    bar: "bg-white/80 shadow-xs shadow-white/50",
-    label: "text-white/90 font-semibold",
+    bg: "border-sky-200/90 dark:border-sky-800/60 bg-gradient-to-br from-sky-50/90 via-white to-sky-100/70 dark:from-sky-950/30 dark:via-card dark:to-sky-900/20",
+    bar: "bg-sky-500",
+    label: "text-sky-700 dark:text-sky-300 font-black",
+    wave: "#38bdf8",
   },
   yellow: {
-    bg: "bg-gradient-to-r from-amber-400 via-orange-500 to-amber-500 text-white shadow-md shadow-amber-500/25 border-transparent",
-    bar: "bg-white/80 shadow-xs shadow-white/50",
-    label: "text-white/90 font-semibold",
+    bg: "border-amber-200/90 dark:border-amber-800/60 bg-gradient-to-br from-amber-50/90 via-white to-amber-100/70 dark:from-amber-950/30 dark:via-card dark:to-amber-900/20",
+    bar: "bg-amber-500",
+    label: "text-amber-700 dark:text-amber-300 font-black",
+    wave: "#facc15",
   },
   slate: {
-    bg: "bg-gradient-to-r from-slate-600 via-slate-700 to-zinc-800 text-white shadow-md shadow-slate-700/25 border-transparent",
-    bar: "bg-white/80 shadow-xs shadow-white/50",
-    label: "text-white/90 font-semibold",
+    bg: "border-slate-200/90 dark:border-slate-700/60 bg-gradient-to-br from-slate-50/90 via-white to-slate-100/70 dark:from-slate-900/40 dark:via-card dark:to-slate-800/25",
+    bar: "bg-slate-600",
+    label: "text-slate-700 dark:text-slate-300 font-black",
+    wave: "#94a3b8",
   },
+};
+
+const ACCENT_TO_COLOR: Record<"brand" | "primary" | "gold" | "ink", KpiColor> = {
+  brand: "sky",
+  primary: "rose",
+  gold: "amber",
+  ink: "slate",
 };
 
 export function KpiCard({
@@ -222,32 +247,23 @@ export function KpiCard({
   className?: string;
 }) {
   const { t } = useI18n();
-  const theme = color ? KPI_COLOR_MAP[color] : null;
+  const resolvedColor = color || ACCENT_TO_COLOR[accent] || "sky";
+  const theme = KPI_COLOR_MAP[resolvedColor];
 
   return (
     <div
       className={cn(
-        "rounded-2xl p-3 sm:p-5 border transition-all hover:scale-[1.01] hover:shadow-lg flex flex-col justify-between",
-        theme ? theme.bg : "surface-panel border-border/70",
+        "relative overflow-hidden rounded-2xl p-3 sm:p-4 border shadow-xs transition-all hover:shadow-sm flex flex-col justify-between",
+        theme.bg,
         className
       )}
     >
-      <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-        {!theme && (
-          <span
-            className={cn(
-              "h-3.5 sm:h-4 w-1 sm:w-1.5 rounded-full shrink-0",
-              accent === "brand" && "bg-brand",
-              accent === "primary" && "bg-primary",
-              accent === "gold" && "bg-gold",
-              accent === "ink" && "bg-ink"
-            )}
-          />
-        )}
+      <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 relative z-10">
+        <span className={cn("h-3.5 sm:h-4 w-1 sm:w-1.5 rounded-full shrink-0", theme.bar)} />
         <p
           className={cn(
             "text-[10px] sm:text-[11px] font-bold uppercase tracking-wide truncate",
-            theme ? theme.label : "text-muted-foreground"
+            theme.label
           )}
           title={label}
         >
@@ -255,10 +271,7 @@ export function KpiCard({
         </p>
       </div>
       <p
-        className={cn(
-          "num mt-1.5 sm:mt-3 text-base sm:text-xl md:text-2xl font-black tracking-tight leading-tight truncate",
-          theme ? "text-white" : "text-foreground"
-        )}
+        className="num mt-1.5 sm:mt-2.5 text-base sm:text-xl md:text-2xl font-black tracking-tight leading-tight truncate text-foreground relative z-10"
         title={value}
       >
         {value}
@@ -266,25 +279,36 @@ export function KpiCard({
       {typeof delta === "number" && !hideDelta ? (
         <p
           className={cn(
-            "mt-1 sm:mt-1.5 text-[10px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5",
-            theme ? "text-white/90" : delta >= 0 ? "text-emerald-500" : "text-rose-500"
+            "mt-1 sm:mt-1.5 text-[10px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 relative z-10",
+            delta >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
           )}
         >
           <span
             className={cn(
               "px-1 sm:px-1.5 py-0.2 sm:py-0.5 rounded-md text-[10px] sm:text-[11px] font-bold",
-              theme
-                ? "bg-white/20 text-white"
-                : delta >= 0
-                ? "bg-emerald-500/10 text-emerald-600"
-                : "bg-rose-500/10 text-rose-600"
+              delta >= 0
+                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                : "bg-rose-500/10 text-rose-600 dark:text-rose-400"
             )}
           >
             {delta >= 0 ? "▲" : "▼"} {Math.abs(delta)}%
           </span>
-          <span className={theme ? "text-white/75" : "text-muted-foreground"}>· {t("vsYesterday")}</span>
+          <span className="text-muted-foreground">· {t("vsYesterday")}</span>
         </p>
       ) : null}
+
+      <svg
+        viewBox="0 0 120 48"
+        fill="none"
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-0 end-0 w-24 h-10 opacity-70"
+      >
+        <path
+          d="M0 48 C 35 44, 52 20, 82 18 C 102 16, 112 6, 120 0 L 120 48 Z"
+          fill={theme.wave}
+          fillOpacity="0.35"
+        />
+      </svg>
     </div>
   );
 }
