@@ -908,7 +908,7 @@ export function PosPage() {
         .from("pos_orders")
         .select("*, pos_order_items(*)")
         .order("created_at", { ascending: false })
-        .limit(100);
+        .limit(1000);
 
       if (!ordersErr && ordersData && ordersData.length > 0) {
         const mappedOrders: PosCompletedOrder[] = ordersData.map((o: any) => {
