@@ -1,6 +1,6 @@
 import { useMemo, useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { AlertTriangle, CheckCircle2, Sparkles, Building2, ExternalLink, Store, Receipt, Radio } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Sparkles, Building2, ExternalLink, Store, Receipt, Radio, MapPin } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   Bar,
@@ -14,13 +14,14 @@ import {
   YAxis,
 } from "recharts";
 import { useI18n } from "@/lib/i18n";
+import { useAuthStore } from "@/lib/auth-store";
 import { DataTable, KpiCard, PageHeader, Panel, StatusPill, Td, Btn } from "@/components/kit";
 import { useSalesStore, usePurchasesStore } from "@/lib/documents-store";
 import { useAccountsStore } from "@/lib/accounting-store";
 import { useInventoryStore } from "@/lib/inventory-store";
 import { useHrStore } from "@/lib/hr-store";
 import { useManufacturingStore } from "@/lib/manufacturing-store";
-import { usePosOrdersStore, formatOrderDateTimeEnglish } from "@/lib/pos-orders-store";
+import { BRANCH_NAMES_MAP, usePosOrdersStore, formatOrderDateTimeEnglish } from "@/lib/pos-orders-store";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -43,7 +44,30 @@ export const Route = createFileRoute("/")({
 
 function Dashboard() {
   const { t, pick, money, n, lang } = useI18n();
-  const { orders: posOrders, refresh: refreshPosOrders } = usePosOrdersStore();
+  const { currentUser } = useAuthStore();
+  const isAdmin = currentUser.role === "admin";
+  const assignedBranchCode = !isAdmin ? (currentUser.branchCode || currentUser.helpdeskBranch || "") : "";
+  const isBranchScoped = Boolean(assignedBranchCode);
+  const assignedBranchInfo = useMemo(() => {
+    if (!assignedBranchCode) return null;
+    return BRANCH_NAMES_MAP[assignedBranchCode] || { ar: assignedBranchCode, en: assignedBranchCode };
+  }, [assignedBranchCode]);
+
+  const { orders: allPosOrders, refresh: refreshPosOrders } = usePosOrdersStore();
+  const posOrders = useMemo(() => {
+    if (!isBranchScoped) return allPosOrders;
+    const codeLower = assignedBranchCode.toLowerCase();
+    return allPosOrders.filter((o) => {
+      const bId = (o.branchId || "").toLowerCase();
+      return (
+        o.branchId === assignedBranchCode ||
+        bId.includes(codeLower) ||
+        (assignedBranchInfo &&
+          (o.branchName?.ar === assignedBranchInfo.ar || o.branchName?.en === assignedBranchInfo.en))
+      );
+    });
+  }, [allPosOrders, isBranchScoped, assignedBranchCode, assignedBranchInfo]);
+
   const { documents: salesInvoices } = useSalesStore();
   const { documents: purchaseBills } = usePurchasesStore();
   const { accounts } = useAccountsStore();
@@ -121,8 +145,8 @@ function Dashboard() {
 
   // Daily Gross Sales across branches and corporate catering (strictly today's real sales)
   const liveTotalSales = useMemo(
-    () => todayPosSales + todayInvoiceSales,
-    [todayPosSales, todayInvoiceSales]
+    () => todayPosSales + (isBranchScoped ? 0 : todayInvoiceSales),
+    [todayPosSales, todayInvoiceSales, isBranchScoped]
   );
 
   // Today's Raw Material & Supplier Purchases (strictly today's real purchases)
@@ -151,17 +175,18 @@ function Dashboard() {
     return acc ? Number(acc.balance) || 0 : 0;
   }, [purchaseBills, accounts]);
 
-  // Cash Position: Main Safe + Bank Accounts + Branch Safes + Today's Cash POS
+  // Cash Position: Main Safe + Bank Accounts + Branch Safes + Today's Cash POS (Branch-only cash when scoped)
   const liveCash = useMemo(() => {
+    const todayCashFromPos = todayPosOrders
+      .filter((o) => o.paymentMethod === "cash")
+      .reduce((s, o) => s + (Number(o.total) || 0), 0);
+    if (isBranchScoped) return todayCashFromPos;
     const cashAccs = accounts.filter(
       (a) => a.code.startsWith("111") && !a.isParent
     );
     const balanceFromAccounts = cashAccs.reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
-    const todayCashFromPos = todayPosOrders
-      .filter((o) => o.paymentMethod === "cash")
-      .reduce((s, o) => s + (Number(o.total) || 0), 0);
     return balanceFromAccounts + todayCashFromPos;
-  }, [accounts, todayPosOrders]);
+  }, [accounts, todayPosOrders, isBranchScoped]);
 
   const liveStockValuation = useMemo(
     () =>
@@ -193,8 +218,8 @@ function Dashboard() {
   }, [liveTotalSales, liveTotalPurchases, dailyOperatingExpenses]);
 
   const totalOrdersCount = useMemo(
-    () => todayPosOrders.length + todaySalesInvoices.length,
-    [todayPosOrders.length, todaySalesInvoices.length]
+    () => todayPosOrders.length + (isBranchScoped ? 0 : todaySalesInvoices.length),
+    [todayPosOrders.length, todaySalesInvoices.length, isBranchScoped]
   );
 
   const avgTicket = totalOrdersCount > 0 ? Math.round(liveTotalSales / totalOrdersCount) : 0;
@@ -216,13 +241,17 @@ function Dashboard() {
         .filter((o) => toCairoYmd(o.createdAt) === dateStr)
         .reduce((sum, o) => sum + Number(o.total || 0), 0);
 
-      const dayInv = salesInvoices
-        .filter((inv) => toCairoYmd(inv.date) === dateStr)
-        .reduce((sum, inv) => sum + Number(inv.amount || 0), 0);
+      const dayInv = isBranchScoped
+        ? 0
+        : salesInvoices
+            .filter((inv) => toCairoYmd(inv.date) === dateStr)
+            .reduce((sum, inv) => sum + Number(inv.amount || 0), 0);
 
-      const dayPurchases = purchaseBills
-        .filter((p) => toCairoYmd(p.date) === dateStr)
-        .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+      const dayPurchases = isBranchScoped
+        ? 0
+        : purchaseBills
+            .filter((p) => toCairoYmd(p.date) === dateStr)
+            .reduce((sum, p) => sum + Number(p.amount || 0), 0);
 
       days.push({
         key: dateStr,
@@ -232,7 +261,31 @@ function Dashboard() {
       });
     }
     return days;
-  }, [posOrders, salesInvoices, purchaseBills, lang]);
+  }, [posOrders, salesInvoices, purchaseBills, lang, isBranchScoped]);
+
+  const branchPaymentBreakdown = useMemo(() => {
+    const buckets = [
+      { key: "cash", ar: "كاش", en: "Cash", icon: "💵", count: 0, total: 0 },
+      { key: "card", ar: "فيزا", en: "Visa", icon: "💳", count: 0, total: 0 },
+      { key: "wallet", ar: "محفظة", en: "Wallet", icon: "📱", count: 0, total: 0 },
+      { key: "talabat", ar: "طلبات", en: "Talabat", icon: "🛵", count: 0, total: 0 },
+      { key: "waffarha_voucher", ar: "وفرها", en: "Waffarha", icon: "🎟️", count: 0, total: 0 },
+    ];
+    for (const o of todayPosOrders) {
+      const key =
+        o.paymentMethod === "talabat" || o.orderPlatform === "talabat"
+          ? "talabat"
+          : o.paymentMethod === "waffarha_voucher" || o.orderPlatform === "waffarha"
+          ? "waffarha_voucher"
+          : o.paymentMethod || "cash";
+      const found = buckets.find((b) => b.key === key);
+      if (found) {
+        found.count += 1;
+        found.total += Number(o.total) || 0;
+      }
+    }
+    return buckets;
+  }, [todayPosOrders]);
 
   // --- Dynamic Live Operational Issues ---
   const dynamicIssues = useMemo(() => {
@@ -336,9 +389,24 @@ function Dashboard() {
     <>
       <PageHeader
         title={t("nav_dashboard")}
-        subtitle={`${t("company")} · ${t("today")} (${todayStr})`}
+        subtitle={
+          isBranchScoped && assignedBranchInfo
+            ? `${pick("عرض مخصص لمدير الفرع", "Branch-Scoped View")} · ${pick(assignedBranchInfo.ar, assignedBranchInfo.en)} (${todayStr})`
+            : `${t("company")} · ${t("today")} (${todayStr})`
+        }
         actions={
           <div className="hidden md:flex items-center gap-2">
+            {isBranchScoped && assignedBranchInfo ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary">
+                <MapPin className="size-3" />
+                <span>{pick(assignedBranchInfo.ar, assignedBranchInfo.en)}</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-500/30 bg-slate-500/10 px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                <Building2 className="size-3" />
+                <span>{pick("كل الفروع (Admin)", "All Branches (Admin)")}</span>
+              </span>
+            )}
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
               <Radio className="size-3 animate-pulse" />
               <span>
@@ -350,9 +418,11 @@ function Dashboard() {
                 })}
               </span>
             </span>
-            <Link to="/reports">
-              <Btn variant="outline">{t("ceoReport")}</Btn>
-            </Link>
+            {!isBranchScoped && (
+              <Link to="/reports">
+                <Btn variant="outline">{t("ceoReport")}</Btn>
+              </Link>
+            )}
             <Link to="/ai">
               <Btn>
                 <Sparkles className="size-4" />
@@ -363,20 +433,45 @@ function Dashboard() {
         }
       />
 
-      {/* Top 10 Dynamic KPI Cards - Compact 2-cols on mobile, up to 5-cols on desktop */}
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
-        <KpiCard label={t("kpi_sales")} value={money(liveTotalSales)} color="rose" />
-        <KpiCard label={t("kpi_purchases")} value={money(liveTotalPurchases)} color="blue" />
-        <KpiCard label={t("kpi_netProfit")} value={money(liveNetProfit)} color="amber" />
-        <KpiCard label={t("kpi_cash")} value={money(liveCash)} color="emerald" />
-        <KpiCard label={t("kpi_operatingExpenses")} value={money(liveExpenses)} color="orange" />
+      {/* Top Dynamic KPI Cards: Scoped 4-card view for Branch Manager, Full 10-card view for Admin */}
+      {isBranchScoped ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+            <KpiCard label={pick("مبيعات الفرع اليوم", "Branch Today Sales")} value={money(todayPosSales)} color="rose" />
+            <KpiCard label={pick("عدد طلبات الفرع اليوم", "Branch Orders Today")} value={`${n(todayPosOrders.length)} ${pick("طلب", "Orders")}`} color="fuchsia" />
+            <KpiCard label={t("kpi_avgTicket")} value={money(avgTicket)} color="teal" />
+            <KpiCard label={pick("نقدية الفرع (كاش اليوم)", "Branch Cash Today")} value={money(liveCash)} color="emerald" />
+          </div>
 
-        <KpiCard label={t("kpi_receivables")} value={money(liveReceivables)} color="indigo" />
-        <KpiCard label={t("kpi_payables")} value={money(livePayables)} color="purple" />
-        <KpiCard label={t("kpi_stockValue")} value={money(liveStockValuation)} color="cyan" />
-        <KpiCard label={t("kpi_orders")} value={`${n(totalOrdersCount)} ${pick("طلب / فاتورة", "Orders")}`} color="fuchsia" />
-        <KpiCard label={t("kpi_avgTicket")} value={money(avgTicket)} color="teal" />
-      </div>
+          <Panel title={pick("توزيع طرق الدفع بالفرع اليوم", "Today's Branch Payment Breakdown")}>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {branchPaymentBreakdown.map((b) => (
+                <div key={b.key} className="surface-flat rounded-xl border border-border/70 p-3 flex flex-col gap-1">
+                  <div className="flex items-center justify-between text-xs font-bold text-muted-foreground">
+                    <span>{b.icon} {pick(b.ar, b.en)}</span>
+                    <span className="font-mono text-[11px] text-foreground">{n(b.count)}</span>
+                  </div>
+                  <div className="font-mono font-black text-sm text-foreground">{money(b.total)}</div>
+                </div>
+              ))}
+            </div>
+          </Panel>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+          <KpiCard label={t("kpi_sales")} value={money(liveTotalSales)} color="rose" />
+          <KpiCard label={t("kpi_purchases")} value={money(liveTotalPurchases)} color="blue" />
+          <KpiCard label={t("kpi_netProfit")} value={money(liveNetProfit)} color="amber" />
+          <KpiCard label={t("kpi_cash")} value={money(liveCash)} color="emerald" />
+          <KpiCard label={t("kpi_operatingExpenses")} value={money(liveExpenses)} color="orange" />
+
+          <KpiCard label={t("kpi_receivables")} value={money(liveReceivables)} color="indigo" />
+          <KpiCard label={t("kpi_payables")} value={money(livePayables)} color="purple" />
+          <KpiCard label={t("kpi_stockValue")} value={money(liveStockValuation)} color="cyan" />
+          <KpiCard label={t("kpi_orders")} value={`${n(totalOrdersCount)} ${pick("طلب / فاتورة", "Orders")}`} color="fuchsia" />
+          <KpiCard label={t("kpi_avgTicket")} value={money(avgTicket)} color="teal" />
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3 mt-6">
         {/* Dynamic 7-Day Trend Chart */}

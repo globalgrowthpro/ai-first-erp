@@ -111,6 +111,7 @@ function BranchManagerPage() {
   const [selectedCashierFilter, setSelectedCashierFilter] = useState("all");
   const [selectedChannelFilter, setSelectedChannelFilter] = useState("all");
   const [selectedPaymentFilter, setSelectedPaymentFilter] = useState("all");
+  const [reportPeriod, setReportPeriod] = useState<"today" | "7d" | "all">("today");
   const [viewingOrder, setViewingOrder] = useState<AdminPosOrder | null>(null);
 
   // Open Shift Modal
@@ -398,6 +399,104 @@ function BranchManagerPage() {
       })
       .slice(0, 50);
   }, [branchOrders, orderSearch, selectedCashierFilter, selectedChannelFilter, selectedPaymentFilter]);
+
+  // --- Branch Related Orders Report (Payment Methods, Cashiers, Items) ---
+  const reportOrders = useMemo(() => {
+    if (reportPeriod === "all") return branchOrders;
+    if (reportPeriod === "today") return todayBranchOrders;
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - 6);
+    const cutoffKey = getCairoDateKey(cutoff);
+    return branchOrders.filter((o) => getCairoDateKey(o.createdAt) >= cutoffKey);
+  }, [branchOrders, todayBranchOrders, reportPeriod]);
+
+  const getEffectiveOrderBucket = (o: AdminPosOrder): string => {
+    if (o.paymentMethod === "talabat" || o.orderPlatform === "talabat") return "talabat";
+    if (o.paymentMethod === "waffarha_voucher" || o.orderPlatform === "waffarha") return "waffarha_voucher";
+    return o.paymentMethod || "cash";
+  };
+
+  const paymentReport = useMemo(() => {
+    const defs = [
+      { key: "cash", ar: "كاش", en: "Cash", icon: "💵", cls: "border-emerald-500/30 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300" },
+      { key: "card", ar: "فيزا / شبكة", en: "Visa / Card", icon: "💳", cls: "border-blue-500/30 bg-blue-500/5 text-blue-700 dark:text-blue-300" },
+      { key: "wallet", ar: "محفظة / إنستاباي", en: "Wallet", icon: "📱", cls: "border-purple-500/30 bg-purple-500/5 text-purple-700 dark:text-purple-300" },
+      { key: "talabat", ar: "تطبيق طلبات", en: "Talabat", icon: "🛵", cls: "border-orange-500/30 bg-orange-500/5 text-orange-700 dark:text-orange-300" },
+      { key: "waffarha_voucher", ar: "قسيمة وفرها", en: "Waffarha", icon: "🎟️", cls: "border-rose-500/30 bg-rose-500/5 text-rose-700 dark:text-rose-300" },
+    ];
+    const counts = new Map<string, { count: number; total: number }>();
+    let otherCount = 0;
+    let otherTotal = 0;
+
+    for (const o of reportOrders) {
+      const bucket = getEffectiveOrderBucket(o);
+      const amt = Number(o.total) || 0;
+      if (defs.some((d) => d.key === bucket)) {
+        const cur = counts.get(bucket) || { count: 0, total: 0 };
+        cur.count += 1;
+        cur.total += amt;
+        counts.set(bucket, cur);
+      } else {
+        otherCount += 1;
+        otherTotal += amt;
+      }
+    }
+
+    const cards = defs.map((d) => ({
+      ...d,
+      count: counts.get(d.key)?.count || 0,
+      total: counts.get(d.key)?.total || 0,
+    }));
+    return { cards, otherCount, otherTotal, totalOrders: reportOrders.length };
+  }, [reportOrders]);
+
+  const cashierReport = useMemo(() => {
+    const map = new Map<
+      string,
+      { cashierName: string; ordersCount: number; totalSales: number; cashTotal: number; cardTotal: number; talabatTotal: number }
+    >();
+    for (const o of reportOrders) {
+      const name = o.cashierName || "كاشير";
+      const cur = map.get(name) || {
+        cashierName: name,
+        ordersCount: 0,
+        totalSales: 0,
+        cashTotal: 0,
+        cardTotal: 0,
+        talabatTotal: 0,
+      };
+      const amt = Number(o.total) || 0;
+      const bucket = getEffectiveOrderBucket(o);
+      cur.ordersCount += 1;
+      cur.totalSales += amt;
+      if (bucket === "cash") cur.cashTotal += amt;
+      else if (bucket === "card") cur.cardTotal += amt;
+      else if (bucket === "talabat") cur.talabatTotal += amt;
+      map.set(name, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.totalSales - a.totalSales);
+  }, [reportOrders]);
+
+  const itemsReport = useMemo(() => {
+    const map = new Map<string, { key: string; sku: string; nameAr: string; nameEn: string; qty: number; revenue: number }>();
+    for (const o of reportOrders) {
+      for (const it of o.items || []) {
+        const key = it.sku || it.name?.ar || it.id;
+        const cur = map.get(key) || {
+          key,
+          sku: it.sku || "-",
+          nameAr: it.name?.ar || it.sku || "صنف",
+          nameEn: it.name?.en || it.name?.ar || it.sku || "Item",
+          qty: 0,
+          revenue: 0,
+        };
+        cur.qty += Number(it.quantity) || 0;
+        cur.revenue += Number(it.totalPrice) || 0;
+        map.set(key, cur);
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.revenue - a.revenue);
+  }, [reportOrders]);
 
   const handleTriggerOpenShift = (presetStaff?: { id: string; name: string }) => {
     setOpenShiftCashierName(presetStaff?.name || "");
@@ -729,6 +828,153 @@ function BranchManagerPage() {
             )}
           </div>
 
+          {/* Branch Related Orders Report (Payment Methods, Cashiers, Items) */}
+          <div className="surface-panel rounded-2xl border border-border/80 p-4 space-y-4 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-black flex items-center gap-2">
+                  <CreditCard className="w-4 h-4 text-primary" />
+                  <span>
+                    {pick("تقرير الطلبات المرتبطة بالفرع", "Branch Related Orders Report")} —{" "}
+                    {pick(selectedBranchInfo.ar, selectedBranchInfo.en)}
+                  </span>
+                </h2>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  {pick(
+                    `إجمالي ${n(paymentReport.totalOrders)} طلب مصنّف حسب طريقة الدفع والكاشير والأصناف`,
+                    `${n(paymentReport.totalOrders)} orders broken down by payment method, cashiers, and items`
+                  )}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: "today", ar: "اليوم", en: "Today" },
+                    { id: "7d", ar: "آخر 7 أيام", en: "Last 7 Days" },
+                    { id: "all", ar: "الكل", en: "All Time" },
+                  ] as const
+                ).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setReportPeriod(p.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      reportPeriod === p.id
+                        ? "bg-primary text-primary-foreground shadow-xs"
+                        : "bg-muted/60 text-muted-foreground hover:bg-muted"
+                    }`}
+                  >
+                    {pick(p.ar, p.en)}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border hover:bg-muted text-xs font-bold cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>{pick("طباعة", "Print")}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Payment Methods & Apps Breakdown */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+              {paymentReport.cards.map((card) => (
+                <div key={card.key} className={`rounded-xl border p-3 ${card.cls}`}>
+                  <div className="flex items-center justify-between text-xs font-bold">
+                    <span>{card.icon} {pick(card.ar, card.en)}</span>
+                    <span className="font-mono text-[11px] px-1.5 py-0.5 rounded-md bg-background/70">
+                      {n(card.count)} {pick("طلب", "ord")}
+                    </span>
+                  </div>
+                  <div className="mt-2 font-mono font-black text-base">
+                    {money(card.total)}
+                  </div>
+                </div>
+              ))}
+            </div>
+            {paymentReport.otherCount > 0 && (
+              <div className="text-[11px] text-muted-foreground font-semibold">
+                {pick("طرق دفع أخرى (مجزأ / فوري / آجل):", "Other methods (Split / Fawry / Credit):")}{" "}
+                {n(paymentReport.otherCount)} {pick("طلب", "orders")} • {money(paymentReport.otherTotal)}
+              </div>
+            )}
+
+            {/* Side-by-Side: Report by Cashiers & Report by Items */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {/* By Cashiers */}
+              <div className="rounded-xl border border-border/70 p-3 space-y-2 bg-card">
+                <h3 className="text-xs font-black flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-primary" />
+                  <span>{pick("تقرير الكاشيرية", "Report by Cashiers")}</span>
+                </h3>
+                {cashierReport.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-muted-foreground">
+                    {pick("لا توجد مبيعات في هذه الفترة", "No sales in this period")}
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <DataTable
+                      head={[
+                        pick("الكاشير", "Cashier"),
+                        pick("الطلبات", "Orders"),
+                        pick("الإجمالي", "Total"),
+                        pick("كاش", "Cash"),
+                        pick("فيزا", "Visa"),
+                        pick("طلبات", "Talabat"),
+                      ]}
+                    >
+                      {cashierReport.map((row) => (
+                        <tr key={row.cashierName} className="border-b border-border/50 hover:bg-muted/30">
+                          <Td className="text-xs font-bold">{row.cashierName}</Td>
+                          <Td className="font-mono text-xs">{n(row.ordersCount)}</Td>
+                          <Td className="font-mono text-xs font-black text-primary">{money(row.totalSales)}</Td>
+                          <Td className="font-mono text-xs text-emerald-700 dark:text-emerald-400">{money(row.cashTotal)}</Td>
+                          <Td className="font-mono text-xs text-blue-700 dark:text-blue-400">{money(row.cardTotal)}</Td>
+                          <Td className="font-mono text-xs text-orange-700 dark:text-orange-400">{money(row.talabatTotal)}</Td>
+                        </tr>
+                      ))}
+                    </DataTable>
+                  </div>
+                )}
+              </div>
+
+              {/* By Items */}
+              <div className="rounded-xl border border-border/70 p-3 space-y-2 bg-card">
+                <h3 className="text-xs font-black flex items-center gap-1.5">
+                  <ShoppingBag className="w-3.5 h-3.5 text-primary" />
+                  <span>{pick("تقرير الأصناف المباعة", "Report by Sold Items")}</span>
+                </h3>
+                {itemsReport.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-muted-foreground">
+                    {pick("لا توجد أصناف مباعة في هذه الفترة", "No sold items in this period")}
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto max-h-72 overflow-y-auto">
+                    <DataTable
+                      head={[
+                        pick("الصنف", "Item"),
+                        "SKU",
+                        pick("الكمية", "Qty"),
+                        pick("الإيراد", "Revenue"),
+                      ]}
+                    >
+                      {itemsReport.map((it) => (
+                        <tr key={it.key} className="border-b border-border/50 hover:bg-muted/30">
+                          <Td className="text-xs font-bold">{pick(it.nameAr, it.nameEn)}</Td>
+                          <Td className="font-mono text-[11px] text-muted-foreground">{it.sku}</Td>
+                          <Td className="font-mono text-xs font-bold">{n(it.qty)}</Td>
+                          <Td className="font-mono text-xs font-black text-emerald-700 dark:text-emerald-400">{money(it.revenue)}</Td>
+                        </tr>
+                      ))}
+                    </DataTable>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
           {/* Related Branch Orders */}
           <div className="surface-panel rounded-2xl border border-border/80 p-4 space-y-3 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -777,6 +1023,8 @@ function BranchManagerPage() {
                   <option value="cash">{pick("نقدي", "Cash")}</option>
                   <option value="card">{pick("فيزا / شبكة", "Card")}</option>
                   <option value="wallet">{pick("محفظة", "Wallet")}</option>
+                  <option value="talabat">{pick("طلبات", "Talabat")}</option>
+                  <option value="waffarha_voucher">{pick("وفرها", "Waffarha")}</option>
                 </select>
               </div>
             </div>
