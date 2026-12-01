@@ -351,20 +351,30 @@ export let cachedLatestPosOrders: AdminPosOrder[] = [];
 
 export async function fetchLivePosOrders(): Promise<AdminPosOrder[]> {
   try {
-    const { data: dbOrders, error: dbErr } = await supabase
-      .from("pos_orders")
-      .select("*, pos_order_items(*)")
-      .order("created_at", { ascending: false })
-      .limit(500);
+    const PAGE_SIZE = 1000;
+    const MAX_ROWS = 50000;
+    const dbOrders: any[] = [];
 
-    if (dbErr) {
-      console.error("Supabase pos_orders query error:", dbErr);
-      return cachedLatestPosOrders;
+    for (let from = 0; from < MAX_ROWS; from += PAGE_SIZE) {
+      const { data: batch, error: dbErr } = await supabase
+        .from("pos_orders")
+        .select("*, pos_order_items(*)")
+        .order("created_at", { ascending: false })
+        .range(from, from + PAGE_SIZE - 1);
+
+      if (dbErr) {
+        console.error("Supabase pos_orders query error:", dbErr);
+        return cachedLatestPosOrders;
+      }
+
+      if (!Array.isArray(batch) || batch.length === 0) break;
+      dbOrders.push(...batch);
+      if (batch.length < PAGE_SIZE) break;
     }
 
     const mappedDbOrders: AdminPosOrder[] = [];
 
-    if (Array.isArray(dbOrders)) {
+    if (dbOrders.length > 0) {
       for (const row of dbOrders) {
         const brInfo = parseBranchInfo(row.branch_id);
 
