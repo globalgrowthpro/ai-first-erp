@@ -323,8 +323,8 @@
 
       <div class="h-6 w-px bg-slate-200 hidden md:block shrink-0"></div>
 
-      <!-- Branch Indicator (Dynamic & Clickable) -->
-      <div onclick="showBranchSwitchModal()" class="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-100/70 hover:bg-slate-200/80 cursor-pointer text-slate-800 text-xs font-semibold shrink-0 transition" title="انقر لتغيير أو مراجعة فرع نقطة البيع">
+      <!-- Branch Indicator (Locked to Assigned Branch) -->
+      <div class="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-100/70 text-slate-800 text-xs font-semibold shrink-0 select-none" title="فرع نقطة البيع المرتبط">
         <svg class="w-3.5 h-3.5 text-rose-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
         <div class="flex items-center gap-1 min-w-0">
           <svg class="size-3 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
@@ -6073,24 +6073,6 @@
       const ordersSub = document.getElementById("orders-modal-cashier-sub");
       if (ordersSub && activeCashier) {
         ordersSub.textContent = `${activeCashier.name} (${activeCashier.code || "POS"}) • 📍 ${branchName} • طلبات الكاشير الحالية`;
-      }
-    }
-
-    function showBranchSwitchModal() {
-      const selected = prompt(
-        "اختر أو اكتب اسم الفرع الحالي لمحطة نقطة البيع:\n\n" +
-        ALL_BRANCHES.map((b, i) => `${i + 1}. ${b}`).join("\n") +
-        "\n\nأدخل رقم الفرع (1 - 18) أو اسم الفرع:",
-        currentBranchName
-      );
-      if (!selected) return;
-      const num = parseInt(selected.trim(), 10);
-      if (!isNaN(num) && num >= 1 && num <= ALL_BRANCHES.length) {
-        updatePosBranchUI(ALL_BRANCHES[num - 1]);
-        if (typeof syncLiveCatalogFromCloud === "function") syncLiveCatalogFromCloud();
-      } else if (selected.trim().length > 2) {
-        updatePosBranchUI(selected.trim());
-        if (typeof syncLiveCatalogFromCloud === "function") syncLiveCatalogFromCloud();
       }
     }
 
