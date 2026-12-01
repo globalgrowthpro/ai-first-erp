@@ -65,12 +65,14 @@ function Dashboard() {
     supabase
       .from("branches")
       .select("id, code, name_ar, name_en")
+      .eq("is_active", true)
+      .order("created_at", { ascending: true })
       .then(({ data }) => {
         if (Array.isArray(data)) {
           setDbBranches(
             data.map((b: any) => ({
               id: String(b.id),
-              code: String(b.code || "").toLowerCase(),
+              code: String(b.code || "").trim().toLowerCase(),
               ar: String(b.name_ar || b.code || ""),
               en: String(b.name_en || b.code || ""),
             }))
@@ -138,7 +140,7 @@ function Dashboard() {
     initialBranch ||
     liveProfileBranch ||
     orgMatchedBranch ||
-    (isBranchRole ? dbBranches[0]?.code || "korba" : "");
+    (isBranchRole ? "korba" : "");
 
   const assignedBranchInfo = useMemo(() => {
     if (!rawAssignedBranch) return null;
@@ -146,11 +148,11 @@ function Dashboard() {
     const dbMatch = dbBranches.find(
       (b) =>
         b.id.toLowerCase() === low ||
-        b.code === low ||
-        b.ar.toLowerCase() === low ||
-        b.en.toLowerCase() === low ||
-        b.ar.toLowerCase().includes(low) ||
-        low.includes(b.code)
+        (b.code && b.code === low) ||
+        (b.ar && b.ar.toLowerCase() === low) ||
+        (b.en && b.en.toLowerCase() === low) ||
+        (b.ar && low.length >= 2 && b.ar.toLowerCase().includes(low)) ||
+        (b.code && b.code.length >= 2 && low.includes(b.code))
     );
     if (dbMatch) return dbMatch;
     const mapped = BRANCH_NAMES_MAP[rawAssignedBranch] || BRANCH_NAMES_MAP[low];
