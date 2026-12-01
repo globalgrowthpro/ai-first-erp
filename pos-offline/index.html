@@ -6126,19 +6126,30 @@
       }
     }
 
+    let cloudOrdersTotalCount = null;
+
     async function refreshOrdersFromCloud() {
       if (!isOnline) return;
       try {
         const branchId = resolveBranchId();
         const tok = (await getSupabaseAuthToken(false)) || SUPABASE_CONFIG.anonKey;
-        const url = `${SUPABASE_CONFIG.url}/rest/v1/pos_orders?branch_id=eq.${encodeURIComponent(branchId)}&select=*,pos_order_items(*)&order=created_at.desc&limit=100`;
+        const url = `${SUPABASE_CONFIG.url}/rest/v1/pos_orders?branch_id=eq.${encodeURIComponent(branchId)}&select=*,pos_order_items(*)&order=created_at.desc&limit=1000`;
         const res = await fetch(url, {
           headers: {
             "apikey": SUPABASE_CONFIG.anonKey,
-            "Authorization": `Bearer ${tok}`
+            "Authorization": `Bearer ${tok}`,
+            "Prefer": "count=exact"
           }
         });
         if (!res.ok) return;
+        const contentRange = res.headers.get("content-range");
+        if (contentRange && contentRange.includes("/")) {
+          const totalPart = contentRange.split("/")[1];
+          const parsedTotal = Number(totalPart);
+          if (Number.isFinite(parsedTotal)) {
+            cloudOrdersTotalCount = parsedTotal;
+          }
+        }
         const rows = await res.json();
         if (!Array.isArray(rows)) return;
 
@@ -7800,8 +7811,16 @@
       const kpiCount = document.getElementById("kpi-orders-count");
       const filterCountEl = document.getElementById("orders-filter-count");
 
-      if (kpiCount) kpiCount.textContent = MY_ORDERS.length + (isAr ? " طلب" : " orders");
-      if (filterCountEl) filterCountEl.textContent = filtered.length + (isAr ? " فاتورة" : " invoices");
+      const pendingLocalCount = MY_ORDERS.filter(o => !o.isSynced).length;
+      const realTotalCount = (cloudOrdersTotalCount !== null)
+        ? Math.max(MY_ORDERS.length, cloudOrdersTotalCount + pendingLocalCount)
+        : MY_ORDERS.length;
+      const displayFilteredCount = (!q && cloudOrdersTotalCount !== null)
+        ? realTotalCount
+        : filtered.length;
+
+      if (kpiCount) kpiCount.textContent = realTotalCount + (isAr ? " طلب" : " orders");
+      if (filterCountEl) filterCountEl.textContent = displayFilteredCount + (isAr ? " فاتورة" : " invoices");
 
       tbody.innerHTML = filtered.length === 0
         ? `<tr><td colspan="5" class="p-8 text-center text-slate-400 font-bold text-xs">${isAr ? "لا توجد فواتير مسجلة في هذه الوردية حتى الآن" : "No orders recorded in this shift yet"}</td></tr>`
