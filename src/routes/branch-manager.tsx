@@ -1140,57 +1140,61 @@ function BranchManagerPage() {
 
           {/* Related Branch Orders */}
           {activeTab === "orders" && (
-          <div className="surface-panel rounded-2xl border border-border/80 p-4 space-y-3 shadow-xs">
+          <div className="surface-panel rounded-2xl border border-border/80 p-4 space-y-4 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-black flex items-center gap-2">
                 <ShoppingBag className="w-4 h-4 text-primary" />
                 <span>{pick("سجل طلبات الفرع المرتبطة", "Branch Related Orders")}</span>
               </h2>
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-muted-foreground absolute start-2.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={orderSearch}
-                    onChange={(e) => setOrderSearch(e.target.value)}
-                    placeholder={pick("بحث برقم الفاتورة أو الكاشير...", "Search invoice or cashier...")}
-                    className="rounded-lg border border-border bg-background ps-8 pe-2.5 py-1.5 text-xs"
-                  />
-                </div>
-                <select
-                  value={selectedCashierFilter}
-                  onChange={(e) => setSelectedCashierFilter(e.target.value)}
-                  className="rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-semibold"
-                >
-                  <option value="all">{pick("كل الكاشيرية", "All Cashiers")}</option>
-                  {cashierFilterOptions.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-                <select
-                  value={selectedChannelFilter}
-                  onChange={(e) => setSelectedChannelFilter(e.target.value)}
-                  className="rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-semibold"
-                >
-                  <option value="all">{pick("كل القنوات", "All Channels")}</option>
-                  <option value="direct">{pick("مباشر / المعرض", "Direct")}</option>
-                  <option value="talabat">Talabat</option>
-                  <option value="elmenus">ElMenus</option>
-                  <option value="breadfast">Breadfast</option>
-                </select>
-                <select
-                  value={selectedPaymentFilter}
-                  onChange={(e) => setSelectedPaymentFilter(e.target.value)}
-                  className="rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-semibold"
-                >
-                  <option value="all">{pick("كل طرق الدفع", "All Payments")}</option>
-                  <option value="cash">{pick("نقدي", "Cash")}</option>
-                  <option value="card">{pick("فيزا / شبكة", "Card")}</option>
-                  <option value="wallet">{pick("محفظة", "Wallet")}</option>
-                  <option value="talabat">{pick("طلبات", "Talabat")}</option>
-                  <option value="waffarha_voucher">{pick("وفرها", "Waffarha")}</option>
-                </select>
+              <span className="text-[11px] font-mono text-muted-foreground">
+                {n(filteredBranchOrders.length)} / {n(branchOrders.length)} {pick("طلب", "orders")}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div className="relative">
+                <Search className="w-4 h-4 text-muted-foreground absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={orderSearch}
+                  onChange={(e) => setOrderSearch(e.target.value)}
+                  placeholder={pick("بحث برقم الفاتورة أو الكاشير...", "Search invoice or cashier...")}
+                  className="w-full h-9 rounded-xl border border-border bg-background ps-9 pe-3 text-xs focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary"
+                />
               </div>
+              <select
+                value={selectedCashierFilter}
+                onChange={(e) => setSelectedCashierFilter(e.target.value)}
+                className="w-full h-9 rounded-xl border border-border bg-background px-3 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary cursor-pointer"
+              >
+                <option value="all">{pick("كل الكاشيرية", "All Cashiers")}</option>
+                {cashierFilterOptions.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+              <select
+                value={selectedChannelFilter}
+                onChange={(e) => setSelectedChannelFilter(e.target.value)}
+                className="w-full h-9 rounded-xl border border-border bg-background px-3 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary cursor-pointer"
+              >
+                <option value="all">{pick("كل القنوات", "All Channels")}</option>
+                <option value="direct">{pick("مباشر / المعرض", "Direct")}</option>
+                <option value="talabat">Talabat</option>
+                <option value="elmenus">ElMenus</option>
+                <option value="breadfast">Breadfast</option>
+              </select>
+              <select
+                value={selectedPaymentFilter}
+                onChange={(e) => setSelectedPaymentFilter(e.target.value)}
+                className="w-full h-9 rounded-xl border border-border bg-background px-3 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary cursor-pointer"
+              >
+                <option value="all">{pick("كل طرق الدفع", "All Payments")}</option>
+                <option value="cash">{pick("نقدي", "Cash")}</option>
+                <option value="card">{pick("فيزا / شبكة", "Card")}</option>
+                <option value="wallet">{pick("محفظة", "Wallet")}</option>
+                <option value="talabat">{pick("طلبات", "Talabat")}</option>
+                <option value="waffarha_voucher">{pick("وفرها", "Waffarha")}</option>
+              </select>
             </div>
 
             {filteredBranchOrders.length === 0 ? (
