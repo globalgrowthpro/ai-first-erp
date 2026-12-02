@@ -399,6 +399,117 @@ export function SalesAnalysisReportView({
     payments.aggregatorVisa.percent = Number(((payments.aggregatorVisa.total / totalCollected) * 100).toFixed(2));
     payments.other.percent = Number(((payments.other.total / totalCollected) * 100).toFixed(2));
 
+    // Detailed breakdown across ALL POS payment methods (including custom methods)
+    const BASE_METHODS: Array<{
+      id: string;
+      ar: string;
+      en: string;
+      icon: string;
+      color: string;
+      dotClass: string;
+      cardCls: string;
+      iconBg: string;
+      pillCls: string;
+      valCls: string;
+      barCls: string;
+    }> = [
+      { id: "cash", ar: "نقدي (كاش)", en: "Cash", icon: "💵", color: "#10b981", dotClass: "bg-emerald-500", cardCls: "bg-emerald-500/5 border-emerald-500/30", iconBg: "bg-emerald-600 text-white", pillCls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", valCls: "text-emerald-700 dark:text-emerald-300", barCls: "bg-emerald-500/70" },
+      { id: "card", ar: "فيزا / بطاقات", en: "Card / Visa", icon: "💳", color: "#3b82f6", dotClass: "bg-blue-500", cardCls: "bg-blue-500/5 border-blue-500/30", iconBg: "bg-blue-600 text-white", pillCls: "bg-blue-500/15 text-blue-700 dark:text-blue-300", valCls: "text-blue-700 dark:text-blue-300", barCls: "bg-blue-500/70" },
+      { id: "wallet", ar: "محفظة / إنستاباي", en: "Wallet / InstaPay", icon: "📱", color: "#8b5cf6", dotClass: "bg-purple-500", cardCls: "bg-purple-500/5 border-purple-500/30", iconBg: "bg-purple-600 text-white", pillCls: "bg-purple-500/15 text-purple-700 dark:text-purple-300", valCls: "text-purple-700 dark:text-purple-300", barCls: "bg-purple-500/70" },
+      { id: "waffarha_voucher", ar: "وفرها (Waffarha)", en: "Waffarha", icon: "🎟️", color: "#ef4444", dotClass: "bg-rose-500", cardCls: "bg-rose-500/5 border-rose-500/30", iconBg: "bg-rose-600 text-white", pillCls: "bg-rose-500/15 text-rose-700 dark:text-rose-300", valCls: "text-rose-700 dark:text-rose-300", barCls: "bg-rose-500/70" },
+      { id: "talabat", ar: "طلبات (Talabat)", en: "Talabat", icon: "🛵", color: "#f97316", dotClass: "bg-orange-500", cardCls: "bg-orange-500/5 border-orange-500/30", iconBg: "bg-orange-600 text-white", pillCls: "bg-orange-500/15 text-orange-700 dark:text-orange-300", valCls: "text-orange-700 dark:text-orange-300", barCls: "bg-orange-500/70" },
+      { id: "fawry", ar: "فوري / أمان", en: "Fawry / Aman", icon: "⚡", color: "#eab308", dotClass: "bg-yellow-500", cardCls: "bg-yellow-500/5 border-yellow-500/30", iconBg: "bg-yellow-600 text-white", pillCls: "bg-yellow-500/15 text-yellow-700 dark:text-yellow-300", valCls: "text-yellow-700 dark:text-yellow-300", barCls: "bg-yellow-500/70" },
+      { id: "valu", ar: "تقسيط (ValU)", en: "ValU BNPL", icon: "🛍️", color: "#6366f1", dotClass: "bg-indigo-500", cardCls: "bg-indigo-500/5 border-indigo-500/30", iconBg: "bg-indigo-600 text-white", pillCls: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300", valCls: "text-indigo-700 dark:text-indigo-300", barCls: "bg-indigo-500/70" },
+      { id: "split", ar: "دفع مجزأ (Split)", en: "Split Pay", icon: "🔄", color: "#14b8a6", dotClass: "bg-teal-500", cardCls: "bg-teal-500/5 border-teal-500/30", iconBg: "bg-teal-600 text-white", pillCls: "bg-teal-500/15 text-teal-700 dark:text-teal-300", valCls: "text-teal-700 dark:text-teal-300", barCls: "bg-teal-500/70" },
+      { id: "credit", ar: "آجل / حساب عميل", en: "On Account", icon: "🏢", color: "#f59e0b", dotClass: "bg-amber-500", cardCls: "bg-amber-500/5 border-amber-500/30", iconBg: "bg-amber-600 text-white", pillCls: "bg-amber-500/15 text-amber-700 dark:text-amber-300", valCls: "text-amber-700 dark:text-amber-300", barCls: "bg-amber-500/70" },
+    ];
+
+    const methodMap = new Map<string, (typeof BASE_METHODS)[number] & { count: number; total: number; percent: number }>();
+    for (const bm of BASE_METHODS) {
+      methodMap.set(bm.id, { ...bm, count: 0, total: 0, percent: 0 });
+    }
+
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem("wazeer_pos_payment_methods");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            for (const cm of parsed) {
+              const cid = String(cm?.id || "").trim().toLowerCase();
+              if (cid && !methodMap.has(cid)) {
+                methodMap.set(cid, {
+                  id: cid,
+                  ar: cm?.name?.ar || cm?.nameAr || cid,
+                  en: cm?.name?.en || cm?.nameEn || cid,
+                  icon: cm?.icon || "💳",
+                  color: "#64748b",
+                  dotClass: "bg-slate-500",
+                  cardCls: "bg-secondary/40 border-border/70",
+                  iconBg: "bg-slate-600 text-white",
+                  pillCls: "bg-secondary text-muted-foreground",
+                  valCls: "text-foreground",
+                  barCls: "bg-slate-400/70",
+                  count: 0,
+                  total: 0,
+                  percent: 0,
+                });
+              }
+            }
+          }
+        }
+      } catch {
+        // ignore malformed localStorage
+      }
+    }
+
+    const normalizeMethodId = (rawMethod: string, rawPlat: string): string => {
+      const m = (rawMethod || "").trim().toLowerCase();
+      const plat = (rawPlat || "").trim().toLowerCase();
+      if (!m || m === "cash" || m === "نقداً" || m === "كاش") return "cash";
+      if (m === "visa" || m === "card" || m === "فيزا" || m.includes("card")) return "card";
+      if (m === "wallet" || m.includes("instapay") || m.includes("vodafone") || m.includes("محفظ")) return "wallet";
+      if (m === "waffarha" || m === "waffarha_voucher" || m.includes("وفرها")) return "waffarha_voucher";
+      if (m === "talabat" || plat === "talabat" || m.includes("طلبات")) return "talabat";
+      if (m === "fawry" || m.includes("فوري") || m.includes("أمان")) return "fawry";
+      if (m === "valu" || m.includes("فاليو")) return "valu";
+      if (m === "split" || m.includes("مجزأ")) return "split";
+      if (m === "credit" || m === "on_account" || m.includes("آجل")) return "credit";
+      return m;
+    };
+
+    matchingOrders.forEach((ord) => {
+      const amt = Number(ord.total) || 0;
+      const key = normalizeMethodId(ord.paymentMethod || "", ord.orderPlatform || "");
+      let entry = methodMap.get(key);
+      if (!entry) {
+        entry = {
+          id: key,
+          ar: ord.paymentMethodLabel || ord.paymentMethod || key,
+          en: ord.paymentMethodLabel || ord.paymentMethod || key,
+          icon: "💳",
+          color: "#64748b",
+          dotClass: "bg-slate-500",
+          cardCls: "bg-secondary/40 border-border/70",
+          iconBg: "bg-slate-600 text-white",
+          pillCls: "bg-secondary text-muted-foreground",
+          valCls: "text-foreground",
+          barCls: "bg-slate-400/70",
+          count: 0,
+          total: 0,
+          percent: 0,
+        };
+        methodMap.set(key, entry);
+      }
+      entry.count += 1;
+      entry.total += amt;
+    });
+
+    const paymentMethodsBreakdown = Array.from(methodMap.values()).map((entry) => ({
+      ...entry,
+      percent: Number(((entry.total / totalCollected) * 100).toFixed(2)),
+    }));
+
     return {
       grossSales,
       netSales,
@@ -417,6 +528,7 @@ export function SalesAnalysisReportView({
       returnsAmount,
       channels,
       payments,
+      paymentMethodsBreakdown,
     };
   }, [matchingOrders]);
 
@@ -676,11 +788,12 @@ export function SalesAnalysisReportView({
       // Sheet 4: طرق الدفع
       const paymentRows = [
         ["طريقة التحصيل والدفع", "عدد الحركات", "إجمالي المحصل (ج.م)", "النسبة %"],
-        ["كاش نقدي (Cash)", reportData.payments.cash.count, reportData.payments.cash.total, `${reportData.payments.cash.percent}%`],
-        ["فيزا وبطاقات (Visa)", reportData.payments.visa.count, reportData.payments.visa.total, `${reportData.payments.visa.percent}%`],
-        ["كاش المصادر (COD)", reportData.payments.aggregatorCash.count, reportData.payments.aggregatorCash.total, `${reportData.payments.aggregatorCash.percent}%`],
-        ["فيزا المصادر (Online)", reportData.payments.aggregatorVisa.count, reportData.payments.aggregatorVisa.total, `${reportData.payments.aggregatorVisa.percent}%`],
-        ["أخرى (Other)", reportData.payments.other.count, reportData.payments.other.total, `${reportData.payments.other.percent}%`],
+        ...reportData.paymentMethodsBreakdown.map((pm) => [
+          pm.ar,
+          pm.count,
+          pm.total,
+          `${pm.percent}%`,
+        ]),
       ];
       const wsPayments = XLSX.utils.aoa_to_sheet(paymentRows);
       XLSX.utils.book_append_sheet(wb, wsPayments, "طرق التحصيل");
@@ -1350,93 +1463,35 @@ export function SalesAnalysisReportView({
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-              <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2.5">
-                {[
-                  {
-                    key: "cash",
-                    title: lang === "ar" ? "نقدي (Cash)" : "Cash",
-                    data: reportData.payments.cash,
-                    unit: lang === "ar" ? "فاتورة" : "bills",
-                    cardCls: "bg-emerald-500/5 border-emerald-500/30",
-                    iconBg: "bg-emerald-600 text-white",
-                    pillCls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
-                    valCls: "text-emerald-700 dark:text-emerald-300",
-                    barCls: "bg-emerald-500/70",
-                    icon: <Banknote className="size-4" />,
-                  },
-                  {
-                    key: "visa",
-                    title: lang === "ar" ? "بطاقات (Visa)" : "Visa / Card",
-                    data: reportData.payments.visa,
-                    unit: lang === "ar" ? "عملية" : "tx",
-                    cardCls: "bg-blue-500/5 border-blue-500/30",
-                    iconBg: "bg-blue-600 text-white",
-                    pillCls: "bg-blue-500/15 text-blue-700 dark:text-blue-300",
-                    valCls: "text-blue-700 dark:text-blue-300",
-                    barCls: "bg-blue-500/70",
-                    icon: <CreditCard className="size-4" />,
-                  },
-                  {
-                    key: "cod",
-                    title: lang === "ar" ? "عند الاستلام (COD)" : "COD",
-                    data: reportData.payments.aggregatorCash,
-                    unit: lang === "ar" ? "فواتير" : "bills",
-                    cardCls: "bg-amber-500/5 border-amber-500/30",
-                    iconBg: "bg-amber-600 text-white",
-                    pillCls: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
-                    valCls: "text-amber-700 dark:text-amber-300",
-                    barCls: "bg-amber-500/70",
-                    icon: <span>🛵</span>,
-                  },
-                  {
-                    key: "online",
-                    title: lang === "ar" ? "أونلاين (Online)" : "Online",
-                    data: reportData.payments.aggregatorVisa,
-                    unit: lang === "ar" ? "فواتير" : "bills",
-                    cardCls: "bg-purple-500/5 border-purple-500/30",
-                    iconBg: "bg-purple-600 text-white",
-                    pillCls: "bg-purple-500/15 text-purple-700 dark:text-purple-300",
-                    valCls: "text-purple-700 dark:text-purple-300",
-                    barCls: "bg-purple-500/70",
-                    icon: <span>🌐</span>,
-                  },
-                  {
-                    key: "other",
-                    title: lang === "ar" ? "أخرى (Other)" : "Other",
-                    data: reportData.payments.other,
-                    unit: lang === "ar" ? "حركة" : "tx",
-                    cardCls: "bg-secondary/40 border-border/70",
-                    iconBg: "bg-slate-600 text-white",
-                    pillCls: "bg-secondary text-muted-foreground",
-                    valCls: "text-foreground",
-                    barCls: "bg-slate-400/70",
-                    icon: <span>⋯</span>,
-                  },
-                ].map((pm) => (
-                  <div key={pm.key} className={`rounded-2xl p-3.5 border flex flex-col justify-between ${pm.cardCls}`}>
+              <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                {reportData.paymentMethodsBreakdown.map((pm) => (
+                  <div key={pm.id} className={`rounded-2xl p-3.5 border flex flex-col justify-between ${pm.cardCls}`}>
                     <div className="flex items-center justify-between mb-2">
                       <div className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs ${pm.iconBg}`}>
-                        {pm.icon}
+                        <span>{pm.icon}</span>
                       </div>
                       <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${pm.pillCls}`}>
-                        {pm.data.percent}%
+                        {pm.percent}%
                       </span>
                     </div>
                     <div>
-                      <div className="text-[11px] font-bold text-muted-foreground truncate">{pm.title}</div>
+                      <div className="text-[11px] font-bold text-muted-foreground truncate">
+                        {lang === "ar" ? pm.ar : pm.en}
+                      </div>
                       <div className={`text-base font-black mt-1 font-mono ${pm.valCls}`}>
-                        {pm.data.total.toLocaleString("en-US", { minimumFractionDigits: 2 })}{" "}
+                        {pm.total.toLocaleString("en-US", { minimumFractionDigits: 2 })}{" "}
                         <span className="text-[10px] font-bold">ج.م</span>
                       </div>
                     </div>
                     <div className="flex items-end gap-1 h-4 my-2 opacity-60">
                       {[30, 60, 45, 80, 50, 90].map((h, idx) => (
-                        <span key={idx} className={`flex-1 rounded-t ${pm.barCls}`} style={{ height: pm.data.total > 0 ? `${h}%` : "15%" }} />
+                        <span key={idx} className={`flex-1 rounded-t ${pm.barCls}`} style={{ height: pm.total > 0 ? `${h}%` : "15%" }} />
                       ))}
                     </div>
                     <div className="text-[11px] text-muted-foreground font-semibold pt-2 border-t border-border/50">
                       {lang === "ar" ? "العدد: " : "Count: "}
-                      <strong className="text-foreground">{pm.data.count.toLocaleString("en-US")}</strong> {pm.unit}
+                      <strong className="text-foreground">{pm.count.toLocaleString("en-US")}</strong>{" "}
+                      {lang === "ar" ? "فاتورة" : "bills"}
                     </div>
                   </div>
                 ))}
@@ -1447,13 +1502,12 @@ export function SalesAnalysisReportView({
                   title={lang === "ar" ? "توزيع التحصيل المالي" : "Tender Distribution"}
                   centerLabel={lang === "ar" ? "إجمالي التحصيل" : "Collected"}
                   centerValue={reportData.netSales.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-                  segments={[
-                    { label: lang === "ar" ? "نقدي" : "Cash", percent: reportData.payments.cash.percent, color: "#10b981", dotClass: "bg-emerald-500" },
-                    { label: lang === "ar" ? "بطاقات" : "Cards", percent: reportData.payments.visa.percent, color: "#3b82f6", dotClass: "bg-blue-500" },
-                    { label: "COD", percent: reportData.payments.aggregatorCash.percent, color: "#f59e0b", dotClass: "bg-amber-500" },
-                    { label: "Online", percent: reportData.payments.aggregatorVisa.percent, color: "#8b5cf6", dotClass: "bg-purple-500" },
-                    { label: lang === "ar" ? "أخرى" : "Other", percent: reportData.payments.other.percent, color: "#64748b", dotClass: "bg-slate-500" },
-                  ]}
+                  segments={reportData.paymentMethodsBreakdown.map((pm) => ({
+                    label: lang === "ar" ? pm.ar : pm.en,
+                    percent: pm.percent,
+                    color: pm.color,
+                    dotClass: pm.dotClass,
+                  }))}
                 />
               </div>
             </div>
