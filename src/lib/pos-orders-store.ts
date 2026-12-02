@@ -544,6 +544,94 @@ export function usePosOrdersStore(options?: { autoRefresh?: boolean }) {
     };
   }, [orders]);
 
+  // Update payment method for an order (e.g., Cash -> Card/Visa) and adjust open shift breakdown if applicable
+  const updateOrderPaymentMethod = useCallback(
+    async (orderId: string, newMethod: string): Promise<{ ok: boolean; error?: string }> => {
+      const target = orders.find((o) => o.id === orderId);
+      const oldMethod = target?.paymentMethod || "";
+      if (!newMethod || oldMethod === newMethod) {
+        return { ok: true };
+      }
+
+      const { error: updateErr } = await supabase
+        .from("pos_orders")
+        .update({
+          payment_method: newMethod,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", orderId);
+
+      if (updateErr) {
+        console.error("Failed to update payment_method:", updateErr);
+        return { ok: false, error: updateErr.message };
+      }
+
+      // Optimistically update local state immediately
+      const newLabel = PAYMENT_METHOD_NAMES_MAP[newMethod]?.ar || newMethod;
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === orderId
+            ? { ...o, paymentMethod: newMethod, paymentMethodLabel: newLabel }
+            : o
+        )
+      );
+
+      // Best-effort adjust open shift cash/card/wallet breakdown when bucket changes
+      if (target && target.branchId && target.cashierId) {
+        try {
+          const toBucket = (m: string): "cash" | "card" | "wallet" | "other" => {
+            const x = m.toLowerCase();
+            if (x === "cash") return "cash";
+            if (x === "card" || x === "visa" || x === "valu") return "card";
+            if (x === "wallet" || x === "fawry") return "wallet";
+            return "other";
+          };
+          const oldB = toBucket(oldMethod);
+          const newB = toBucket(newMethod);
+          const amt = Number(target.total) || 0;
+          if (oldB !== newB && amt > 0) {
+            const { data: openShift } = await supabase
+              .from("pos_shifts")
+              .select("id, cash_sales, card_sales, wallet_sales")
+              .eq("branch_id", target.branchId)
+              .eq("cashier_id", target.cashierId)
+              .eq("status", "open")
+              .limit(1)
+              .maybeSingle();
+
+            if (openShift?.id) {
+              let cashSales = Number(openShift.cash_sales) || 0;
+              let cardSales = Number(openShift.card_sales) || 0;
+              let walletSales = Number(openShift.wallet_sales) || 0;
+              if (oldB === "cash") cashSales = Math.max(0, cashSales - amt);
+              else if (oldB === "card") cardSales = Math.max(0, cardSales - amt);
+              else if (oldB === "wallet") walletSales = Math.max(0, walletSales - amt);
+
+              if (newB === "cash") cashSales += amt;
+              else if (newB === "card") cardSales += amt;
+              else if (newB === "wallet") walletSales += amt;
+
+              await supabase
+                .from("pos_shifts")
+                .update({
+                  cash_sales: cashSales,
+                  card_sales: cardSales,
+                  wallet_sales: walletSales,
+                  updated_at: new Date().toISOString(),
+                })
+                .eq("id", openShift.id);
+            }
+          }
+        } catch (err) {
+          console.warn("Shift payment breakdown adjustment skipped:", err);
+        }
+      }
+
+      return { ok: true };
+    },
+    [orders]
+  );
+
   return {
     orders,
     loading,
@@ -552,5 +640,6 @@ export function usePosOrdersStore(options?: { autoRefresh?: boolean }) {
     error,
     metrics,
     refresh: () => fetchPosOrders(false),
+    updateOrderPaymentMethod,
   };
 }

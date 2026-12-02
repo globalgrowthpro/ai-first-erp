@@ -28,7 +28,7 @@ import { createPortal } from "react-dom";
 import { useI18n } from "@/lib/i18n";
 import { useAuthStore, usePermission } from "@/lib/auth-store";
 import { useOrgStore } from "@/lib/org-store";
-import { BRANCH_NAMES_MAP, usePosOrdersStore, type AdminPosOrder } from "@/lib/pos-orders-store";
+import { BRANCH_NAMES_MAP, PAYMENT_METHOD_NAMES_MAP, usePosOrdersStore, type AdminPosOrder } from "@/lib/pos-orders-store";
 import { resolveBranchName } from "@/components/pos/AdminPosShiftsView";
 import { useHrStore } from "@/lib/hr-store";
 import { supabase } from "@/integrations/supabase/client";
@@ -86,7 +86,19 @@ function BranchManagerPage() {
   const { canPerformAction } = usePermission();
   const canOpenShift = canPerformAction("pos.shift_open");
   const canCloseShift = canPerformAction("pos.shift_close");
-  const { orders, loading: ordersLoading, refreshing, refresh: refreshOrders } = usePosOrdersStore();
+  const { orders, loading: ordersLoading, refreshing, refresh: refreshOrders, updateOrderPaymentMethod } = usePosOrdersStore();
+  const [updatingPayOrderId, setUpdatingPayOrderId] = useState<string | null>(null);
+
+  const handlePaymentMethodChange = async (orderId: string, newMethod: string) => {
+    setUpdatingPayOrderId(orderId);
+    const res = await updateOrderPaymentMethod(orderId, newMethod);
+    setUpdatingPayOrderId(null);
+    if (res.ok) {
+      toast.success(pick("تم تحديث طريقة الدفع بنجاح", "Payment method updated"));
+    } else {
+      toast.error(pick("تعذر تحديث طريقة الدفع: ", "Failed to update payment method: ") + (res.error || ""));
+    }
+  };
   const { employees } = useHrStore();
   const { users: orgUsers } = useOrgStore();
 
@@ -1465,10 +1477,24 @@ function BranchManagerPage() {
                         <div className="text-[10px] text-muted-foreground">{ord.orderPlatformName} • {ord.orderType}</div>
                       </Td>
                       <Td className="text-xs">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted text-[11px] font-semibold">
-                          {ord.paymentMethod === "card" ? <CreditCard className="w-3 h-3" /> : <Wallet className="w-3 h-3" />}
-                          {ord.paymentMethodLabel}
-                        </span>
+                        <select
+                          value={ord.paymentMethod || "cash"}
+                          disabled={updatingPayOrderId === ord.id}
+                          onChange={(e) => handlePaymentMethodChange(ord.id, e.target.value)}
+                          aria-label={pick("تغيير طريقة الدفع", "Change payment method")}
+                          className="px-2 py-1 rounded-lg bg-muted hover:bg-muted/80 border border-border/70 text-[11px] font-bold text-foreground cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-50"
+                        >
+                          {Object.entries(PAYMENT_METHOD_NAMES_MAP).map(([key, meta]) => (
+                            <option key={key} value={key}>
+                              {meta.icon} {pick(meta.ar, meta.en)}
+                            </option>
+                          ))}
+                          {!PAYMENT_METHOD_NAMES_MAP[ord.paymentMethod] && ord.paymentMethod && (
+                            <option value={ord.paymentMethod}>
+                              {ord.paymentMethodLabel || ord.paymentMethod}
+                            </option>
+                          )}
+                        </select>
                       </Td>
                       <Td className="font-mono text-xs font-black text-emerald-600">{money(ord.total)}</Td>
                       <Td>
