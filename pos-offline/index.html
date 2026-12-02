@@ -641,7 +641,7 @@
         <div class="flex items-center justify-between text-xs text-slate-500 gap-2">
           <div class="flex items-center gap-2 flex-wrap">
             <span><span data-i18n="subtotalLabel">الفرعي:</span> <strong class="font-mono text-slate-900" id="cart-subtotal-val">0.00 ج.م</strong></span>
-            <span id="cart-vat-label" class="hidden"><span data-i18n="vat14Label">ضريبة 14%:</span> <strong class="font-mono text-slate-900" id="cart-vat-val">+0.00 ج.م</strong></span>
+            <span id="cart-vat-label"><span data-i18n="vat14Label">ضريبة 14%:</span> <strong class="font-mono text-slate-900" id="cart-vat-val">+0.00 ج.م</strong></span>
           </div>
 
           <div class="flex items-center gap-1 shrink-0">
@@ -650,8 +650,8 @@
               %خصم
             </button>
             <!-- VAT Toggle -->
-            <button type="button" onclick="toggleVat()" id="vat-toggle-btn" class="px-2 py-0.5 rounded-md text-[10px] font-bold border border-slate-200 bg-slate-100 text-slate-600 transition cursor-pointer">
-              بدون ضريبة
+            <button type="button" onclick="toggleVat()" id="vat-toggle-btn" class="px-2 py-0.5 rounded-md text-[10px] font-bold border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 transition cursor-pointer shadow-2xs">
+              ضريبة 14%
             </button>
           </div>
         </div>
@@ -5964,7 +5964,7 @@
     let orderType = "takeaway";
     let orderPlatform = "direct";
     let paymentMethod = "cash";
-    let applyVat = false;
+    let applyVat = true;
     let discountPercent = 0;
     let tenderAmount = 0;
     let pendingOrdersCount = 0;

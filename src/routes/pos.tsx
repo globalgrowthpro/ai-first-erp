@@ -1541,7 +1541,7 @@ export function PosPage() {
   const { findActiveVoucher, redeemVoucher } = useLoyaltyStore();
   const [voucherCodeInput, setVoucherCodeInput] = useState("");
   const [appliedVoucher, setAppliedVoucher] = useState<GiftVoucher | null>(null);
-  const [applyVat, setApplyVat] = useState<boolean>(false);
+  const [applyVat, setApplyVat] = useState<boolean>(true);
   const [deliveryFee, setDeliveryFee] = useState(0);
 
   // Auto-Clear Inactivity Cart Configuration (Default 60 seconds when no actions are performed)
