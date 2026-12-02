@@ -628,7 +628,21 @@ function BranchManagerPage() {
   const cashierReport = useMemo(() => {
     const map = new Map<
       string,
-      { cashierName: string; ordersCount: number; totalSales: number; cashTotal: number; cardTotal: number; talabatTotal: number }
+      {
+        cashierName: string;
+        ordersCount: number;
+        totalSales: number;
+        cashTotal: number;
+        cardTotal: number;
+        walletTotal: number;
+        waffarhaTotal: number;
+        talabatTotal: number;
+        fawryTotal: number;
+        valuTotal: number;
+        splitTotal: number;
+        creditTotal: number;
+        otherTotal: number;
+      }
     >();
     for (const o of reportOrders) {
       const name = o.cashierName || "كاشير";
@@ -638,15 +652,29 @@ function BranchManagerPage() {
         totalSales: 0,
         cashTotal: 0,
         cardTotal: 0,
+        walletTotal: 0,
+        waffarhaTotal: 0,
         talabatTotal: 0,
+        fawryTotal: 0,
+        valuTotal: 0,
+        splitTotal: 0,
+        creditTotal: 0,
+        otherTotal: 0,
       };
       const amt = Number(o.total) || 0;
       const bucket = getEffectiveOrderBucket(o);
       cur.ordersCount += 1;
       cur.totalSales += amt;
       if (bucket === "cash") cur.cashTotal += amt;
-      else if (bucket === "card") cur.cardTotal += amt;
+      else if (bucket === "card" || bucket === "visa") cur.cardTotal += amt;
+      else if (bucket === "wallet") cur.walletTotal += amt;
+      else if (bucket === "waffarha_voucher" || bucket === "waffarha") cur.waffarhaTotal += amt;
       else if (bucket === "talabat") cur.talabatTotal += amt;
+      else if (bucket === "fawry") cur.fawryTotal += amt;
+      else if (bucket === "valu") cur.valuTotal += amt;
+      else if (bucket === "split") cur.splitTotal += amt;
+      else if (bucket === "credit") cur.creditTotal += amt;
+      else cur.otherTotal += amt;
       map.set(name, cur);
     }
     return Array.from(map.values()).sort((a, b) => b.totalSales - a.totalSales);
@@ -1274,18 +1302,32 @@ function BranchManagerPage() {
                         pick("الطلبات", "Orders"),
                         pick("الإجمالي", "Total"),
                         pick("كاش", "Cash"),
-                        pick("فيزا", "Visa"),
+                        pick("فيزا", "Card"),
+                        pick("محفظة", "Wallet"),
+                        pick("وفرها", "Waffarha"),
                         pick("طلبات", "Talabat"),
+                        pick("فوري", "Fawry"),
+                        pick("فاليو", "ValU"),
+                        pick("مجزأ", "Split"),
+                        pick("آجل", "Credit"),
+                        pick("أخرى", "Other"),
                       ]}
                     >
                       {cashierReport.map((row) => (
                         <tr key={row.cashierName} className="border-b border-border/50 hover:bg-muted/30">
-                          <Td className="text-xs font-bold">{row.cashierName}</Td>
+                          <Td className="text-xs font-bold whitespace-nowrap">{row.cashierName}</Td>
                           <Td className="font-mono text-xs">{n(row.ordersCount)}</Td>
-                          <Td className="font-mono text-xs font-black text-primary">{money(row.totalSales)}</Td>
-                          <Td className="font-mono text-xs text-emerald-700 dark:text-emerald-400">{money(row.cashTotal)}</Td>
-                          <Td className="font-mono text-xs text-blue-700 dark:text-blue-400">{money(row.cardTotal)}</Td>
-                          <Td className="font-mono text-xs text-orange-700 dark:text-orange-400">{money(row.talabatTotal)}</Td>
+                          <Td className="font-mono text-xs font-black text-primary whitespace-nowrap">{money(row.totalSales)}</Td>
+                          <Td className="font-mono text-xs text-emerald-700 dark:text-emerald-400 whitespace-nowrap">{money(row.cashTotal)}</Td>
+                          <Td className="font-mono text-xs text-blue-700 dark:text-blue-400 whitespace-nowrap">{money(row.cardTotal)}</Td>
+                          <Td className="font-mono text-xs text-purple-700 dark:text-purple-400 whitespace-nowrap">{money(row.walletTotal)}</Td>
+                          <Td className="font-mono text-xs text-rose-700 dark:text-rose-400 whitespace-nowrap">{money(row.waffarhaTotal)}</Td>
+                          <Td className="font-mono text-xs text-orange-700 dark:text-orange-400 whitespace-nowrap">{money(row.talabatTotal)}</Td>
+                          <Td className="font-mono text-xs text-yellow-700 dark:text-yellow-400 whitespace-nowrap">{money(row.fawryTotal)}</Td>
+                          <Td className="font-mono text-xs text-indigo-700 dark:text-indigo-400 whitespace-nowrap">{money(row.valuTotal)}</Td>
+                          <Td className="font-mono text-xs text-teal-700 dark:text-teal-400 whitespace-nowrap">{money(row.splitTotal)}</Td>
+                          <Td className="font-mono text-xs text-amber-700 dark:text-amber-400 whitespace-nowrap">{money(row.creditTotal)}</Td>
+                          <Td className="font-mono text-xs text-muted-foreground whitespace-nowrap">{money(row.otherTotal)}</Td>
                         </tr>
                       ))}
                     </DataTable>
