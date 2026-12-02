@@ -1315,7 +1315,20 @@ function BranchManagerPage() {
                     >
                       {cashierReport.map((row) => (
                         <tr key={row.cashierName} className="border-b border-border/50 hover:bg-muted/30">
-                          <Td className="text-xs font-bold whitespace-nowrap">{row.cashierName}</Td>
+                          <Td className="text-xs font-bold leading-snug">
+                            {(() => {
+                              const words = String(row.cashierName || "").trim().split(/\s+/).filter(Boolean);
+                              const lines: string[] = [];
+                              for (let i = 0; i < words.length; i += 2) {
+                                lines.push(words.slice(i, i + 2).join(" "));
+                              }
+                              return lines.map((line, idx) => (
+                                <span key={idx} className="block whitespace-nowrap">
+                                  {line}
+                                </span>
+                              ));
+                            })()}
+                          </Td>
                           <Td className="font-mono text-xs">{n(row.ordersCount)}</Td>
                           <Td className="font-mono text-xs font-black text-primary whitespace-nowrap">{money(row.totalSales)}</Td>
                           <Td className="font-mono text-xs text-emerald-700 dark:text-emerald-400 whitespace-nowrap">{money(row.cashTotal)}</Td>
