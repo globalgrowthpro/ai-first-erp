@@ -1462,39 +1462,90 @@ export function SalesAnalysisReportView({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-              <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-                {reportData.paymentMethodsBreakdown.map((pm) => (
-                  <div key={pm.id} className={`rounded-2xl p-3.5 border flex flex-col justify-between ${pm.cardCls}`}>
-                    <div className="flex items-center justify-between mb-2">
-                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs ${pm.iconBg}`}>
-                        <span>{pm.icon}</span>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              <div className="lg:col-span-8 space-y-3">
+                {(() => {
+                  const sorted = [...reportData.paymentMethodsBreakdown].sort(
+                    (a, b) => b.total - a.total || b.count - a.count
+                  );
+                  const activeMethods = sorted.filter((pm) => pm.total > 0 || pm.count > 0);
+                  const inactiveMethods = sorted.filter((pm) => pm.total <= 0 && pm.count <= 0);
+                  const featured = activeMethods.length > 0 ? activeMethods : sorted;
+                  const secondary = activeMethods.length > 0 ? inactiveMethods : [];
+
+                  return (
+                    <>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {featured.map((pm) => (
+                          <div
+                            key={pm.id}
+                            className={`rounded-2xl p-4 border transition-all hover:shadow-xs flex flex-col justify-between gap-2.5 ${pm.cardCls}`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-sm shrink-0 shadow-2xs ${pm.iconBg}`}>
+                                  <span>{pm.icon}</span>
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="text-xs font-black text-foreground truncate">
+                                    {lang === "ar" ? pm.ar : pm.en}
+                                  </div>
+                                  <div className="text-[10px] text-muted-foreground font-semibold">
+                                    {pm.count.toLocaleString("en-US")} {lang === "ar" ? "فاتورة" : "bills"}
+                                  </div>
+                                </div>
+                              </div>
+                              <span className={`text-[11px] font-black px-2.5 py-0.5 rounded-full shrink-0 font-mono ${pm.pillCls}`}>
+                                {pm.percent}%
+                              </span>
+                            </div>
+
+                            <div className="flex items-baseline justify-between gap-2">
+                              <div className={`text-lg font-black font-mono ${pm.valCls}`}>
+                                {pm.total.toLocaleString("en-US", { minimumFractionDigits: 2 })}{" "}
+                                <span className="text-[11px] font-bold">ج.م</span>
+                              </div>
+                            </div>
+
+                            <div className="w-full h-1.5 rounded-full bg-border/50 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all ${pm.barCls}`}
+                                style={{ width: `${Math.min(100, Math.max(pm.total > 0 ? 4 : 0, pm.percent))}%` }}
+                              />
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                      <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${pm.pillCls}`}>
-                        {pm.percent}%
-                      </span>
-                    </div>
-                    <div>
-                      <div className="text-[11px] font-bold text-muted-foreground truncate">
-                        {lang === "ar" ? pm.ar : pm.en}
-                      </div>
-                      <div className={`text-base font-black mt-1 font-mono ${pm.valCls}`}>
-                        {pm.total.toLocaleString("en-US", { minimumFractionDigits: 2 })}{" "}
-                        <span className="text-[10px] font-bold">ج.م</span>
-                      </div>
-                    </div>
-                    <div className="flex items-end gap-1 h-4 my-2 opacity-60">
-                      {[30, 60, 45, 80, 50, 90].map((h, idx) => (
-                        <span key={idx} className={`flex-1 rounded-t ${pm.barCls}`} style={{ height: pm.total > 0 ? `${h}%` : "15%" }} />
-                      ))}
-                    </div>
-                    <div className="text-[11px] text-muted-foreground font-semibold pt-2 border-t border-border/50">
-                      {lang === "ar" ? "العدد: " : "Count: "}
-                      <strong className="text-foreground">{pm.count.toLocaleString("en-US")}</strong>{" "}
-                      {lang === "ar" ? "فاتورة" : "bills"}
-                    </div>
-                  </div>
-                ))}
+
+                      {secondary.length > 0 && (
+                        <div className="rounded-2xl border border-border/60 bg-secondary/20 p-3">
+                          <div className="text-[11px] font-bold text-muted-foreground mb-2 flex items-center justify-between">
+                            <span>{lang === "ar" ? "طرق دفع متاحة بدون حركات في هذه الفترة" : "Other Available Methods (No Activity)"}</span>
+                            <span className="font-mono text-[10px]">{secondary.length}</span>
+                          </div>
+                          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                            {secondary.map((pm) => (
+                              <div
+                                key={pm.id}
+                                className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-background/80 border border-border/60 text-[11px]"
+                              >
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="text-sm shrink-0">{pm.icon}</span>
+                                  <span className="font-bold text-muted-foreground truncate">
+                                    {lang === "ar" ? pm.ar : pm.en}
+                                  </span>
+                                </div>
+                                <span className="font-mono font-bold text-muted-foreground/70 text-[10px] shrink-0">
+                                  0.00
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
 
               <div className="lg:col-span-4">
@@ -1502,12 +1553,15 @@ export function SalesAnalysisReportView({
                   title={lang === "ar" ? "توزيع التحصيل المالي" : "Tender Distribution"}
                   centerLabel={lang === "ar" ? "إجمالي التحصيل" : "Collected"}
                   centerValue={reportData.netSales.toLocaleString("en-US", { minimumFractionDigits: 2 })}
-                  segments={reportData.paymentMethodsBreakdown.map((pm) => ({
-                    label: lang === "ar" ? pm.ar : pm.en,
-                    percent: pm.percent,
-                    color: pm.color,
-                    dotClass: pm.dotClass,
-                  }))}
+                  segments={[...reportData.paymentMethodsBreakdown]
+                    .sort((a, b) => b.total - a.total)
+                    .filter((pm, idx) => pm.total > 0 || idx < 5)
+                    .map((pm) => ({
+                      label: lang === "ar" ? pm.ar : pm.en,
+                      percent: pm.percent,
+                      color: pm.color,
+                      dotClass: pm.dotClass,
+                    }))}
                 />
               </div>
             </div>
