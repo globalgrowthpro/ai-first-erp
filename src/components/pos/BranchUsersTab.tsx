@@ -17,6 +17,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { saveProvisionedAccount, useAuthStore } from "@/lib/auth-store";
 import { BRANCH_NAMES_MAP } from "@/lib/pos-orders-store";
+import { useInventoryStore } from "@/lib/inventory-store";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Btn, DataTable, Td } from "@/components/kit";
@@ -80,15 +81,24 @@ export function BranchUsersTab({ selectedBranchId, onBranchChange }: BranchUsers
   const [newBranch, setNewBranch] = useState(selectedBranchId);
   const [creating, setCreating] = useState(false);
 
-  const branchOptions = useMemo(
-    () => Object.entries(BRANCH_NAMES_MAP).map(([id, names]) => ({ id, ar: names.ar, en: names.en })),
-    []
-  );
+  const { branches: dbBranches = [] } = useInventoryStore();
 
-  const currentBranchInfo = useMemo(
-    () => BRANCH_NAMES_MAP[selectedBranchId] || { ar: selectedBranchId, en: selectedBranchId },
-    [selectedBranchId]
-  );
+  const branchOptions = useMemo(() => {
+    if (dbBranches.length > 0) {
+      return dbBranches.map((b) => ({
+        id: b.code || b.id,
+        ar: b.name?.ar || b.code || b.id,
+        en: b.name?.en || b.name?.ar || b.code || b.id,
+      }));
+    }
+    return Object.entries(BRANCH_NAMES_MAP).map(([id, names]) => ({ id, ar: names.ar, en: names.en }));
+  }, [dbBranches]);
+
+  const currentBranchInfo = useMemo(() => {
+    const found = branchOptions.find((b) => b.id === selectedBranchId);
+    if (found) return { ar: found.ar, en: found.en };
+    return BRANCH_NAMES_MAP[selectedBranchId] || { ar: selectedBranchId, en: selectedBranchId };
+  }, [branchOptions, selectedBranchId]);
 
   const fetchBranchUsers = useCallback(async () => {
     setLoading(true);
