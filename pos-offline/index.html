@@ -6482,6 +6482,7 @@
 
           order.isSynced = true;
           syncedCount++;
+          saveOrdersToStorage();
         }
 
         saveOrdersToStorage();
@@ -7522,8 +7523,11 @@
       renderCart();
     }
 
+    let isCheckingOutOrder = false;
+
     // Checkout & Receipt Modal
     function checkoutOrder() {
+      if (isCheckingOutOrder) return;
       if (isTerminalLocked) {
         lockTerminal();
         return;
@@ -7539,6 +7543,7 @@
         return;
       }
 
+      isCheckingOutOrder = true;
       try {
         const branchId = typeof resolveBranchId === "function" ? resolveBranchId() : "korba";
         const orderNumber = `INV-${branchId.slice(0, 3).toUpperCase()}-${Date.now().toString().slice(-5)}${Math.floor(10 + Math.random() * 89)}`;
@@ -7639,6 +7644,8 @@
       } catch (err) {
         console.error("checkoutOrder error:", err);
         alert("حدث خطأ أثناء إتمام السداد: " + err.message);
+      } finally {
+        isCheckingOutOrder = false;
       }
     }
 

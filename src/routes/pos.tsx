@@ -1557,6 +1557,8 @@ export function PosPage() {
 
   const [idleSecondsRemaining, setIdleSecondsRemaining] = useState<number>(autoClearSeconds);
   const lastActionTimeRef = useRef<number>(Date.now());
+  const isSubmittingOrderRef = useRef<boolean>(false);
+  const [isSubmittingOrder, setIsSubmittingOrder] = useState<boolean>(false);
 
   const registerUserActivity = useCallback(() => {
     lastActionTimeRef.current = Date.now();
@@ -2028,7 +2030,7 @@ export function PosPage() {
       customerName: selectedCustomer.name,
       cashierId: activeCashier.id,
       cashierName: pick(activeCashier.name.ar, activeCashier.name.en),
-      items: [...cart],
+      items: [...cartSnapshot],
       orderType,
       subtotal,
       orderPlatform,
@@ -2064,66 +2066,73 @@ export function PosPage() {
 
   // Complete Payment & Generate Invoice
   const handleCompletePayment = async () => {
-    if (cart.length === 0) return;
+    if (cart.length === 0 || isSubmittingOrderRef.current) return;
+    isSubmittingOrderRef.current = true;
+    setIsSubmittingOrder(true);
 
-    const orderId = `INV-POS-${Date.now().toString().slice(-6)}`;
-    const changeAmount = Math.max(0, tenderAmount - finalTotal);
-    const selectedPlatObj = ORDER_PLATFORMS.find((p) => p.id === orderPlatform);
-    const platformLabel = selectedPlatObj ? pick(selectedPlatObj.name.ar, selectedPlatObj.name.en) : "";
+    const cartSnapshot = [...cart];
+    setShowPaymentModal(false);
+    setCart([]);
 
-    // Save as official BizDocument invoice in sales store
-    const invoiceItems: InvoiceItem[] = cart.map((ci, idx) => ({
-      id: `pos-item-${idx}-${ci.product.sku}`,
-      sku: ci.product.sku,
-      name: ci.product.name,
-      quantity: ci.quantity,
-      unit: ci.product.unit,
-      unitPrice: ci.unitPrice,
-      total: ci.quantity * ci.unitPrice,
-    }));
+    try {
+      const orderId = `INV-POS-${Date.now().toString().slice(-6)}${Math.floor(10 + Math.random() * 89)}`;
+      const changeAmount = Math.max(0, tenderAmount - finalTotal);
+      const selectedPlatObj = ORDER_PLATFORMS.find((p) => p.id === orderPlatform);
+      const platformLabel = selectedPlatObj ? pick(selectedPlatObj.name.ar, selectedPlatObj.name.en) : "";
 
-    const activeMethodConfig = paymentMethods.find((m) => m.id === paymentMethod);
-    const methodLabel = activeMethodConfig
-      ? pick(activeMethodConfig.name.ar, activeMethodConfig.name.en)
-      : paymentMethod;
+      // Save as official BizDocument invoice in sales store
+      const invoiceItems: InvoiceItem[] = cartSnapshot.map((ci, idx) => ({
+        id: `pos-item-${idx}-${ci.product.sku}`,
+        sku: ci.product.sku,
+        name: ci.product.name,
+        quantity: ci.quantity,
+        unit: ci.product.unit,
+        unitPrice: ci.unitPrice,
+        total: ci.quantity * ci.unitPrice,
+      }));
 
-    const splitNote =
-      paymentMethod === "split"
-        ? ` | Split: Cash ${splitCashAmount} EGP + Card ${splitCardAmount} EGP`
-        : "";
+      const activeMethodConfig = paymentMethods.find((m) => m.id === paymentMethod);
+      const methodLabel = activeMethodConfig
+        ? pick(activeMethodConfig.name.ar, activeMethodConfig.name.en)
+        : paymentMethod;
 
-    const newInvoice: BizDocument = {
-      id: orderId,
-      party: {
-        ar:
-          orderPlatform !== "direct"
-            ? `${selectedCustomer.name} (${selectedPlatObj?.name.ar || "تطبيق"} ${orderRefNumber ? `#${orderRefNumber}` : ""})`
-            : selectedCustomer.name,
-        en:
-          orderPlatform !== "direct"
-            ? `${selectedCustomer.name} (${selectedPlatObj?.name.en || "App"} ${orderRefNumber ? `#${orderRefNumber}` : ""})`
-            : selectedCustomer.name,
-      },
-      date: new Date().toISOString().split("T")[0]!,
-      amount: finalTotal,
-      balance: paymentMethod === "credit" ? finalTotal : 0,
-      status: paymentMethod === "credit" ? "partial" : "paid",
-      subtotal,
-      taxRate: applyVat ? 14 : 0,
-      taxAmount: vatAmount,
-      discount: discountAmount,
-      paymentMethod,
-      branch: { ar: selectedBranch.ar, en: selectedBranch.en },
-      notes: `${orderType.toUpperCase()} | Platform: ${platformLabel} ${orderRefNumber ? `[Ref: ${orderRefNumber}]` : ""} | Pay: ${methodLabel}${splitNote} | Cashier: ${pick(activeCashier.name.ar, activeCashier.name.en)} (${activeCashier.code}) | ${tableNumber ? "Table: " + tableNumber : ""}`,
-      items: invoiceItems,
-    };
+      const splitNote =
+        paymentMethod === "split"
+          ? ` | Split: Cash ${splitCashAmount} EGP + Card ${splitCardAmount} EGP`
+          : "";
 
-    addDocument(newInvoice);
+      const newInvoice: BizDocument = {
+        id: orderId,
+        party: {
+          ar:
+            orderPlatform !== "direct"
+              ? `${selectedCustomer.name} (${selectedPlatObj?.name.ar || "تطبيق"} ${orderRefNumber ? `#${orderRefNumber}` : ""})`
+              : selectedCustomer.name,
+          en:
+            orderPlatform !== "direct"
+              ? `${selectedCustomer.name} (${selectedPlatObj?.name.en || "App"} ${orderRefNumber ? `#${orderRefNumber}` : ""})`
+              : selectedCustomer.name,
+        },
+        date: new Date().toISOString().split("T")[0]!,
+        amount: finalTotal,
+        balance: paymentMethod === "credit" ? finalTotal : 0,
+        status: paymentMethod === "credit" ? "partial" : "paid",
+        subtotal,
+        taxRate: applyVat ? 14 : 0,
+        taxAmount: vatAmount,
+        discount: discountAmount,
+        paymentMethod,
+        branch: { ar: selectedBranch.ar, en: selectedBranch.en },
+        notes: `${orderType.toUpperCase()} | Platform: ${platformLabel} ${orderRefNumber ? `[Ref: ${orderRefNumber}]` : ""} | Pay: ${methodLabel}${splitNote} | Cashier: ${pick(activeCashier.name.ar, activeCashier.name.en)} (${activeCashier.code}) | ${tableNumber ? "Table: " + tableNumber : ""}`,
+        items: invoiceItems,
+      };
 
-    // Deduct sold items from live inventory store (supports on-demand assembly component deduction)
-    for (const ci of cart) {
-      await consumeAssemblyStock(ci.product.sku, ci.quantity, activeBranch?.id, orderId);
-    }
+      addDocument(newInvoice);
+
+      // Deduct sold items from live inventory store (supports on-demand assembly component deduction)
+      for (const ci of cartSnapshot) {
+        await consumeAssemblyStock(ci.product.sku, ci.quantity, activeBranch?.id, orderId);
+      }
 
     // Update Shift sales according to payment settlement
     const cashIncrement =
@@ -2169,7 +2178,7 @@ export function PosPage() {
       cashierId: activeCashier.id,
       cashierName: activeCashierDisplayName,
       customer: selectedCustomer,
-      items: [...cart],
+      items: [...cartSnapshot],
       subtotal,
       vat: vatAmount,
       discount: discountAmount,
@@ -2244,7 +2253,7 @@ export function PosPage() {
           const isValidUuid = (val?: string | null) =>
             Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
 
-          const itemsPayload = cart.map((ci) => ({
+          const itemsPayload = cartSnapshot.map((ci) => ({
             order_id: insertedOrder.id,
             product_id: (isValidUuid(ci.product?.id) && ci.product?.id ? ci.product.id : null) as string | null,
             sku: ci.product?.sku || "SKU-001",
@@ -2314,8 +2323,6 @@ export function PosPage() {
     }
 
     // Reset current ticket & close payment modal
-    setShowPaymentModal(false);
-    setCart([]);
     setDiscountPercent(0);
     setAppliedVoucher(null);
     setVoucherCodeInput("");
@@ -2323,6 +2330,10 @@ export function PosPage() {
     setOrderPlatform("direct");
     setOrderRefNumber("");
     setShowReceiptModal(true);
+    } finally {
+      isSubmittingOrderRef.current = false;
+      setIsSubmittingOrder(false);
+    }
 
     toast.success(
       lang === "ar" ? "تم سداد الفاتورة وإصدار الإيصال بنجاح!" : "Payment completed & receipt issued!"
@@ -3799,7 +3810,7 @@ export function PosPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={paymentMethod === "cash" && tenderAmount < finalTotal}
+                  disabled={isSubmittingOrder || (paymentMethod === "cash" && tenderAmount < finalTotal)}
                   onClick={handleCompletePayment}
                   className="px-8 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs uppercase shadow-lg disabled:opacity-40 transition-all flex items-center gap-2 cursor-pointer"
                 >
