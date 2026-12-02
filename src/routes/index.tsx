@@ -270,6 +270,23 @@ function Dashboard() {
     [todayPosSales, todayInvoiceSales, isBranchScoped]
   );
 
+  // Today's VAT (14%) & Discounts from live POS orders (and corporate sales invoices for Admin)
+  const todayTaxAmount = useMemo(() => {
+    const posVat = todayPosOrders.reduce((sum, o) => sum + (Number(o.vatAmount) || 0), 0);
+    const invVat = isBranchScoped
+      ? 0
+      : todaySalesInvoices.reduce((sum, inv) => sum + (Number(inv.taxAmount) || 0), 0);
+    return posVat + invVat;
+  }, [todayPosOrders, todaySalesInvoices, isBranchScoped]);
+
+  const todayDiscountAmount = useMemo(() => {
+    const posDisc = todayPosOrders.reduce((sum, o) => sum + (Number(o.discountAmount) || 0), 0);
+    const invDisc = isBranchScoped
+      ? 0
+      : todaySalesInvoices.reduce((sum, inv) => sum + (Number(inv.discount) || 0), 0);
+    return posDisc + invDisc;
+  }, [todayPosOrders, todaySalesInvoices, isBranchScoped]);
+
   // Today's Raw Material & Supplier Purchases (strictly today's real purchases)
   const todayPurchaseBills = useMemo(
     () => purchaseBills.filter((po) => toCairoYmd(po.date) === todayStr),
@@ -566,14 +583,16 @@ function Dashboard() {
         }
       />
 
-      {/* Top Dynamic KPI Cards: Scoped 4-card view for Branch Manager, Full 10-card view for Admin */}
+      {/* Top Dynamic KPI Cards: Scoped 6-card view for Branch Manager, Full 12-card view for Admin */}
       {isBranchScoped ? (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6">
             <KpiCard label={pick("مبيعات الفرع اليوم", "Branch Today Sales")} value={money(todayPosSales)} color="rose" />
             <KpiCard label={pick("عدد طلبات الفرع اليوم", "Branch Orders Today")} value={`${n(todayPosOrders.length)} ${pick("طلب", "Orders")}`} color="fuchsia" />
             <KpiCard label={t("kpi_avgTicket")} value={money(avgTicket)} color="teal" />
             <KpiCard label={pick("نقدية الفرع (كاش اليوم)", "Branch Cash Today")} value={money(liveCash)} color="emerald" />
+            <KpiCard label={pick("ضريبة القيمة المضافة اليوم", "Today's VAT (14%)")} value={money(todayTaxAmount)} color="violet" />
+            <KpiCard label={pick("إجمالي الخصومات اليوم", "Today's Discounts")} value={money(todayDiscountAmount)} color="sky" />
           </div>
 
           <Panel title={pick("توزيع طرق الدفع بالفرع اليوم", "Today's Branch Payment Breakdown")}>
@@ -591,18 +610,20 @@ function Dashboard() {
           </Panel>
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-2 sm:gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
           <KpiCard label={t("kpi_sales")} value={money(liveTotalSales)} color="rose" />
           <KpiCard label={t("kpi_purchases")} value={money(liveTotalPurchases)} color="blue" />
           <KpiCard label={t("kpi_netProfit")} value={money(liveNetProfit)} color="amber" />
           <KpiCard label={t("kpi_cash")} value={money(liveCash)} color="emerald" />
           <KpiCard label={t("kpi_operatingExpenses")} value={money(liveExpenses)} color="orange" />
+          <KpiCard label={pick("ضريبة القيمة المضافة اليوم", "Today's VAT (14%)")} value={money(todayTaxAmount)} color="violet" />
 
           <KpiCard label={t("kpi_receivables")} value={money(liveReceivables)} color="indigo" />
           <KpiCard label={t("kpi_payables")} value={money(livePayables)} color="purple" />
           <KpiCard label={t("kpi_stockValue")} value={money(liveStockValuation)} color="cyan" />
           <KpiCard label={t("kpi_orders")} value={`${n(totalOrdersCount)} ${pick("طلب / فاتورة", "Orders")}`} color="fuchsia" />
           <KpiCard label={t("kpi_avgTicket")} value={money(avgTicket)} color="teal" />
+          <KpiCard label={pick("إجمالي الخصومات اليوم", "Today's Discounts")} value={money(todayDiscountAmount)} color="sky" />
         </div>
       )}
 
