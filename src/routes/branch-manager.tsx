@@ -1308,8 +1308,6 @@ function BranchManagerPage() {
                         pick("طلبات", "Talabat"),
                         pick("فوري", "Fawry"),
                         pick("فاليو", "ValU"),
-                        pick("مجزأ", "Split"),
-                        pick("آجل", "Credit"),
                         pick("أخرى", "Other"),
                       ]}
                     >
@@ -1338,8 +1336,6 @@ function BranchManagerPage() {
                           <Td className="font-mono text-xs text-orange-700 dark:text-orange-400 whitespace-nowrap">{money(row.talabatTotal)}</Td>
                           <Td className="font-mono text-xs text-yellow-700 dark:text-yellow-400 whitespace-nowrap">{money(row.fawryTotal)}</Td>
                           <Td className="font-mono text-xs text-indigo-700 dark:text-indigo-400 whitespace-nowrap">{money(row.valuTotal)}</Td>
-                          <Td className="font-mono text-xs text-teal-700 dark:text-teal-400 whitespace-nowrap">{money(row.splitTotal)}</Td>
-                          <Td className="font-mono text-xs text-amber-700 dark:text-amber-400 whitespace-nowrap">{money(row.creditTotal)}</Td>
                           <Td className="font-mono text-xs text-muted-foreground whitespace-nowrap">{money(row.otherTotal)}</Td>
                         </tr>
                       ))}
