@@ -64,7 +64,7 @@ export function StockMovementsTab({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedType, setSelectedType] = useState<"all" | "order" | "cancel" | "in" | "transfer" | "adjustment">("all");
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>("all");
-  const [dateFilter, setDateFilter] = useState<"all" | "today" | "week" | "month">("all");
+  const [dateFilter, setDateFilter] = useState<"all" | "today" | "yesterday" | "week" | "month">("all");
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Modal States
@@ -309,17 +309,20 @@ export function StockMovementsTab({
       // Date filter
       if (dateFilter !== "all") {
         const mDate = new Date(m.movedAt);
+        const now = new Date();
+        const toLocalYmd = (dt: Date) =>
+          `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+        const mLocalYmd = toLocalYmd(mDate);
         if (dateFilter === "today") {
-          const mDateStr = mDate.toISOString().slice(0, 10);
-          if (mDateStr !== todayStr) return false;
+          if (mLocalYmd !== toLocalYmd(now)) return false;
+        } else if (dateFilter === "yesterday") {
+          const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+          if (mLocalYmd !== toLocalYmd(yest)) return false;
         } else if (dateFilter === "week") {
-          const sevenDaysAgo = new Date();
-          sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-          if (mDate < sevenDaysAgo) return false;
+          const startOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+          if (mDate < startOfWeek) return false;
         } else if (dateFilter === "month") {
-          const thirtyDaysAgo = new Date();
-          thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-          if (mDate < thirtyDaysAgo) return false;
+          if (mDate.getFullYear() !== now.getFullYear() || mDate.getMonth() !== now.getMonth()) return false;
         }
       }
 
@@ -556,6 +559,30 @@ export function StockMovementsTab({
                 "px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer",
                 selectedType === opt.id
                   ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+              )}
+            >
+              {pick(opt.label)}
+            </button>
+          ))}
+        </div>
+
+        {/* Date Filter Buttons */}
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5 border-t md:border-t-0 md:border-s border-border/60 pt-2 md:pt-0 md:ps-3">
+          {[
+            { id: "all", label: { ar: "كل التواريخ", en: "All Dates" } },
+            { id: "today", label: { ar: "اليوم", en: "Today" } },
+            { id: "yesterday", label: { ar: "أمس", en: "Yesterday" } },
+            { id: "week", label: { ar: "هذا الأسبوع", en: "This Week" } },
+            { id: "month", label: { ar: "هذا الشهر", en: "This Month" } },
+          ].map((opt) => (
+            <button
+              key={opt.id}
+              onClick={() => setDateFilter(opt.id as any)}
+              className={cn(
+                "px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer",
+                dateFilter === opt.id
+                  ? "bg-emerald-600 text-white shadow-xs"
                   : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
               )}
             >

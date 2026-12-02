@@ -807,6 +807,7 @@ let dbProducts: InventoryProduct[] = [];
 let dbBoms: InventoryBom[] = [];
 let dbBranches: Branch[] = [];
 let dbStockMoves: StockMovementRecord[] = [];
+let dbStockMovesTotalCount = 0;
 let isLoadedFromDb = false;
 
 const listeners = new Set<() => void>();
@@ -832,7 +833,7 @@ export async function fetchDatabaseState() {
       supabase.from("stock_levels").select("*"),
       supabase.from("boms").select("*, bom_lines(*)"),
       supabase.from("branches").select("*").order("name_ar"),
-      supabase.from("stock_moves").select("*").order("moved_at", { ascending: false }).limit(500),
+      supabase.from("stock_moves").select("*", { count: "exact" }).order("moved_at", { ascending: false }).limit(1000),
     ]);
 
     if (branchRes.data) {
@@ -974,6 +975,7 @@ export async function fetchDatabaseState() {
     }
 
     if (movesRes?.data) {
+      dbStockMovesTotalCount = typeof movesRes.count === "number" ? movesRes.count : movesRes.data.length;
       dbStockMoves = movesRes.data.map((m: any) => {
         const prod = dbProducts.find((p) => p.id === m.product_id);
         const fromWh = dbWarehouses.find((w) => w.id === m.from_warehouse_id);
@@ -1797,6 +1799,7 @@ export function useInventoryStore() {
     products: dbProducts,
     boms: dbBoms,
     stockMoves: dbStockMoves,
+    stockMovesTotalCount: dbStockMovesTotalCount,
     recordStockMove,
     refreshStockMoves: fetchDatabaseState,
     loading,
