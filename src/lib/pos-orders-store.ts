@@ -34,6 +34,7 @@ export interface AdminPosOrder {
   total: number;
   paymentMethod: string;
   paymentMethodLabel?: string | undefined;
+  paymentMethodLocked?: boolean | undefined;
   tenderAmount: number;
   changeAmount: number;
   status: "completed" | "paid" | "parked" | "cancelled" | string;
@@ -415,6 +416,11 @@ export async function fetchLivePosOrders(): Promise<AdminPosOrder[]> {
           total: Number(row.total) || 0,
           paymentMethod: row.payment_method || "cash",
           paymentMethodLabel: PAYMENT_METHOD_NAMES_MAP[row.payment_method]?.ar || row.payment_method || "نقداً",
+          paymentMethodLocked: Boolean(
+            row.updated_at &&
+            row.created_at &&
+            new Date(row.updated_at).getTime() - new Date(row.created_at).getTime() >= 2000
+          ),
           tenderAmount: Number(row.tender_amount || row.total || 0),
           changeAmount: Number(row.change_amount || 0),
           status: row.status || "completed",
@@ -544,20 +550,26 @@ export function usePosOrdersStore(options?: { autoRefresh?: boolean }) {
     };
   }, [orders]);
 
-  // Update payment method for an order (e.g., Cash -> Card/Visa) and adjust open shift breakdown if applicable
+  // Update payment method for an order (one-time only) and adjust open shift breakdown if applicable
   const updateOrderPaymentMethod = useCallback(
     async (orderId: string, newMethod: string): Promise<{ ok: boolean; error?: string }> => {
       const target = orders.find((o) => o.id === orderId);
+      if (target?.paymentMethodLocked) {
+        return { ok: false, error: "تم تغيير طريقة الدفع مسبقاً (مسموح مرة واحدة فقط)" };
+      }
       const oldMethod = target?.paymentMethod || "";
       if (!newMethod || oldMethod === newMethod) {
         return { ok: true };
       }
 
+      const createdMs = target?.createdAt ? new Date(target.createdAt).getTime() : 0;
+      const lockedUpdatedAt = new Date(Math.max(Date.now(), createdMs + 5000)).toISOString();
+
       const { error: updateErr } = await supabase
         .from("pos_orders")
         .update({
           payment_method: newMethod,
-          updated_at: new Date().toISOString(),
+          updated_at: lockedUpdatedAt,
         })
         .eq("id", orderId);
 
@@ -566,12 +578,12 @@ export function usePosOrdersStore(options?: { autoRefresh?: boolean }) {
         return { ok: false, error: updateErr.message };
       }
 
-      // Optimistically update local state immediately
+      // Optimistically update local state immediately and lock further edits
       const newLabel = PAYMENT_METHOD_NAMES_MAP[newMethod]?.ar || newMethod;
       setOrders((prev) =>
         prev.map((o) =>
           o.id === orderId
-            ? { ...o, paymentMethod: newMethod, paymentMethodLabel: newLabel }
+            ? { ...o, paymentMethod: newMethod, paymentMethodLabel: newLabel, paymentMethodLocked: true }
             : o
         )
       );
