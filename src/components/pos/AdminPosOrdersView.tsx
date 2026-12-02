@@ -28,6 +28,7 @@ import {
   PAYMENT_METHOD_NAMES_MAP,
 } from "@/lib/pos-orders-store";
 import { useInventoryStore } from "@/lib/inventory-store";
+import { toast } from "sonner";
 import { documentMatchesCategory, getMergedSalesCategories } from "@/lib/sales-categories";
 import { useCompanySettings } from "@/lib/settings-store";
 import { RealQrCode } from "@/components/ui/qr-code";
@@ -167,7 +168,19 @@ function AdminPosOrdersInner() {
   const { pick, money, lang } = useI18n();
   const { settings } = useCompanySettings();
   const [autoRefresh, setAutoRefresh] = useState(true);
-  const { orders = [], loading, refreshing, lastSyncedAt, metrics, refresh } = usePosOrdersStore({ autoRefresh });
+  const { orders = [], loading, refreshing, lastSyncedAt, metrics, refresh, updateOrderPaymentMethod } = usePosOrdersStore({ autoRefresh });
+  const [updatingPayOrderId, setUpdatingPayOrderId] = useState<string | null>(null);
+
+  const handlePaymentMethodChange = async (orderId: string, newMethod: string) => {
+    setUpdatingPayOrderId(orderId);
+    const res = await updateOrderPaymentMethod(orderId, newMethod);
+    setUpdatingPayOrderId(null);
+    if (res.ok) {
+      toast.success(pick("تم تحديث طريقة الدفع بنجاح", "Payment method updated"));
+    } else {
+      toast.error(pick("تعذر تحديث طريقة الدفع: ", "Failed to update payment method: ") + (res.error || ""));
+    }
+  };
   const { categories: inventoryCategories, products: inventoryProducts } = useInventoryStore();
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -1027,10 +1040,24 @@ function AdminPosOrdersInner() {
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-muted text-[10px] font-bold text-foreground">
-                        <span>{pay.icon}</span>
-                        <span>{pick(pay.ar, pay.en)}</span>
-                      </span>
+                      <select
+                        value={ord.paymentMethod || "cash"}
+                        disabled={updatingPayOrderId === ord.id}
+                        onChange={(e) => handlePaymentMethodChange(ord.id, e.target.value)}
+                        aria-label={pick("تغيير طريقة الدفع", "Change payment method")}
+                        className="px-2 py-0.5 rounded-lg bg-muted border border-border/70 text-[10px] font-bold text-foreground cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-50"
+                      >
+                        {Object.entries(PAYMENT_METHOD_NAMES_MAP).map(([key, meta]) => (
+                          <option key={key} value={key}>
+                            {meta.icon} {pick(meta.ar, meta.en)}
+                          </option>
+                        ))}
+                        {!PAYMENT_METHOD_NAMES_MAP[ord.paymentMethod] && ord.paymentMethod && (
+                          <option value={ord.paymentMethod}>
+                            {ord.paymentMethodLabel || ord.paymentMethod}
+                          </option>
+                        )}
+                      </select>
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-secondary border border-border/70 text-[10px] font-bold text-foreground">
                         <span>{plat.icon}</span>
                         <span>{pick(plat.ar, plat.en)}</span>
@@ -1187,10 +1214,24 @@ function AdminPosOrdersInner() {
 
                 {/* Payment Method */}
                 <Td>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-muted text-[11px] font-bold text-foreground">
-                    <span>{pay.icon}</span>
-                    <span>{pick(pay.ar, pay.en)}</span>
-                  </span>
+                  <select
+                    value={ord.paymentMethod || "cash"}
+                    disabled={updatingPayOrderId === ord.id}
+                    onChange={(e) => handlePaymentMethodChange(ord.id, e.target.value)}
+                    aria-label={pick("تغيير طريقة الدفع", "Change payment method")}
+                    className="px-2 py-1 rounded-lg bg-muted hover:bg-muted/80 border border-border/70 text-[11px] font-bold text-foreground cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-50"
+                  >
+                    {Object.entries(PAYMENT_METHOD_NAMES_MAP).map(([key, meta]) => (
+                      <option key={key} value={key}>
+                        {meta.icon} {pick(meta.ar, meta.en)}
+                      </option>
+                    ))}
+                    {!PAYMENT_METHOD_NAMES_MAP[ord.paymentMethod] && ord.paymentMethod && (
+                      <option value={ord.paymentMethod}>
+                        {ord.paymentMethodLabel || ord.paymentMethod}
+                      </option>
+                    )}
+                  </select>
                 </Td>
 
                 {/* Total Net */}
