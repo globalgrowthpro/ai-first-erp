@@ -178,7 +178,8 @@ export function SalesAnalysisReportView({
   // Filters State
   const [selectedChain, setSelectedChain] = useState<string>("wazeer_el_helw");
   const [selectedBranch, setSelectedBranch] = useState<string>(initialBranch);
-  const [dateRangePreset, setDateRangePreset] = useState<"all" | "this_month" | "last_month" | "today" | "all_time" | "custom">("all");
+  type DatePreset = "all" | "today" | "yesterday" | "last_7_days" | "this_month" | "last_month" | "all_time" | "custom";
+  const [dateRangePreset, setDateRangePreset] = useState<DatePreset>("all");
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
   const [selectedShift, setSelectedShift] = useState<string>("all");
@@ -190,30 +191,44 @@ export function SalesAnalysisReportView({
 
   const reportPrintRef = useRef<HTMLDivElement>(null);
 
+  const formatYmd = (dt: Date) => {
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, "0");
+    const d = String(dt.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  };
+
   // Handle Preset Changes
-  const handlePresetChange = (preset: "all" | "this_month" | "last_month" | "today" | "all_time" | "custom") => {
+  const handlePresetChange = (preset: DatePreset) => {
     setDateRangePreset(preset);
     const now = new Date();
     if (preset === "all") {
       setDateFrom("");
       setDateTo("");
     } else if (preset === "today") {
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, "0");
-      const d = String(now.getDate()).padStart(2, "0");
-      setDateFrom(`${y}-${m}-${d}`);
-      setDateTo(`${y}-${m}-${d}`);
+      const todayStr = formatYmd(now);
+      setDateFrom(todayStr);
+      setDateTo(todayStr);
+    } else if (preset === "yesterday") {
+      const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+      const yestStr = formatYmd(yest);
+      setDateFrom(yestStr);
+      setDateTo(yestStr);
+    } else if (preset === "last_7_days") {
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+      setDateFrom(formatYmd(start));
+      setDateTo(formatYmd(now));
     } else if (preset === "this_month") {
       const y = now.getFullYear();
       const m = String(now.getMonth() + 1).padStart(2, "0");
       setDateFrom(`${y}-${m}-01`);
-      setDateTo(`${y}-${m}-${new Date(y, now.getMonth() + 1, 0).getDate()}`);
+      setDateTo(`${y}-${m}-${String(new Date(y, now.getMonth() + 1, 0).getDate()).padStart(2, "0")}`);
     } else if (preset === "last_month") {
       const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
       const y = prev.getFullYear();
       const m = String(prev.getMonth() + 1).padStart(2, "0");
       setDateFrom(`${y}-${m}-01`);
-      setDateTo(`${y}-${m}-${new Date(y, prev.getMonth() + 1, 0).getDate()}`);
+      setDateTo(`${y}-${m}-${String(new Date(y, prev.getMonth() + 1, 0).getDate()).padStart(2, "0")}`);
     } else if (preset === "all_time") {
       const y = now.getFullYear();
       setDateFrom(`${y}-01-01`);
@@ -829,11 +844,43 @@ export function SalesAnalysisReportView({
             >
               <option value="all">{lang === "ar" ? "كافة الفترات (سجل POS الكامل)" : "All Periods (Full POS History)"}</option>
               <option value="today">{lang === "ar" ? "اليوم (Today)" : "Today"}</option>
+              <option value="yesterday">{lang === "ar" ? "أمس (Yesterday)" : "Yesterday"}</option>
+              <option value="last_7_days">{lang === "ar" ? "آخر 7 أيام (Last 7 Days)" : "Last 7 Days"}</option>
               <option value="this_month">{lang === "ar" ? "الشهر الحالي (This Month)" : "This Month"}</option>
               <option value="last_month">{lang === "ar" ? "الشهر السابق (Last Month)" : "Last Month"}</option>
               <option value="all_time">{lang === "ar" ? "كامل السنة (Full Year)" : "Full Year"}</option>
               <option value="custom">{lang === "ar" ? "تاريخ مخصص (Custom)" : "Custom Range"}</option>
             </select>
+          </div>
+
+          {/* Quick Date Filter Pills */}
+          <div className="flex items-center gap-1 flex-wrap shrink-0">
+            {(
+              [
+                { id: "today", ar: "اليوم", en: "Today" },
+                { id: "yesterday", ar: "أمس", en: "Yesterday" },
+                { id: "last_7_days", ar: "آخر 7 أيام", en: "7 Days" },
+                { id: "this_month", ar: "هذا الشهر", en: "This Month" },
+                { id: "all", ar: "الكل", en: "All" },
+              ] as const
+            ).map((pill) => {
+              const active = dateRangePreset === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => handlePresetChange(pill.id)}
+                  className={cn(
+                    "px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer whitespace-nowrap",
+                    active
+                      ? "bg-primary text-primary-foreground border-primary shadow-2xs"
+                      : "bg-secondary/60 text-muted-foreground border-border/70 hover:text-foreground hover:bg-secondary"
+                  )}
+                >
+                  {lang === "ar" ? pill.ar : pill.en}
+                </button>
+              );
+            })}
           </div>
 
           {/* Custom Date Range Inputs */}
