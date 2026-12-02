@@ -249,9 +249,6 @@ function InventoryPage() {
           >
             <ArrowLeftRight className="w-3.5 h-3.5" />
             <span>{pick({ ar: "حركات المخزون", en: "Stock Movements" })}</span>
-            <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-primary/20 text-foreground font-mono">
-              {n(stockMoves.length)}
-            </span>
           </Btn>
 
           {activeTab !== "branches" && activeTab !== "stock_movements" && activeTab !== "stocktaking" && (
