@@ -302,8 +302,33 @@ export function UsersManagement() {
     helpdeskBranch?: string | undefined;
   }) => {
     const userPassword = formData.password?.trim() || formData.erpPassword || "Wazeer@2026#";
+    const tempId = crypto.randomUUID();
+    let resolvedUserId = tempId;
+
+    try {
+      resolvedUserId = await saveProvisionedAccount({
+        email: formData.email,
+        password: userPassword,
+        role: formData.role,
+        userId: tempId,
+        name: formData.name,
+        branch: formData.branch || undefined,
+        allowedPages: formData.allowedPages,
+        allowedActions: formData.allowedActions,
+        helpdeskScope: formData.helpdeskScope || undefined,
+        helpdeskBranch: formData.helpdeskBranch || undefined,
+      });
+    } catch (err: any) {
+      toast.error(
+        lang === "ar"
+          ? `فشل إنشاء حساب تسجيل الدخول: ${err?.message || "تأكد من تسجيل الدخول كمسؤول نظام"}`
+          : `Failed to create sign-in account: ${err?.message || "Ensure you are signed in as Admin"}`
+      );
+      return;
+    }
+
     const user: UserItem = {
-      id: crypto.randomUUID(),
+      id: resolvedUserId || tempId,
       name: formData.name,
       email: formData.email,
       departmentId: formData.departmentId,
@@ -323,23 +348,6 @@ export function UsersManagement() {
     };
 
     await addUser(user);
-
-    try {
-      await saveProvisionedAccount({
-        email: user.email,
-        password: userPassword,
-        role: user.role,
-        userId: user.id,
-        name: user.name,
-        branch: user.branch,
-        allowedPages: user.allowedPages,
-        allowedActions: user.allowedActions,
-        helpdeskScope: user.helpdeskScope,
-        helpdeskBranch: user.helpdeskBranch,
-      });
-    } catch (err) {
-      console.warn("Could not sync provisioned account", err);
-    }
 
     if (formData.employeeId) {
       updateEmployee(formData.employeeId, { userId: user.id });
