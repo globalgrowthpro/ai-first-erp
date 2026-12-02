@@ -102,6 +102,7 @@ function InventoryPage() {
     units,
     boms,
     stockMoves,
+    stockMovesTotalCount,
     recordStockMove,
     refreshStockMoves,
     addProduct,
@@ -171,7 +172,7 @@ function InventoryPage() {
       id: "stock_movements",
       label: { ar: "حركات المخزون", en: "Stock Movements" },
       icon: ArrowLeftRight,
-      badge: stockMoves.length,
+      badge: stockMovesTotalCount || stockMoves.length,
     },
     {
       id: "stocktaking",
