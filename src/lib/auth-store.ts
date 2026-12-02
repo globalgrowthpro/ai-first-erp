@@ -346,26 +346,30 @@ export async function saveProvisionedAccount(account: {
   writeCachedProvisionedAccounts(provisionedAccountsMap);
 
   // Synchronize directly to Supabase profiles, user_roles & user_pages tables
+  let targetUserId: string | null = isUuid(account.userId) ? account.userId : null;
+  let authSyncError: unknown = null;
+
+  // Create / update the real sign-in account FIRST (admin only, done on the server)
   try {
-    let targetUserId = isUuid(account.userId) ? account.userId : null;
-    // Create / update the real sign-in account (admin only, done on the server)
-    try {
-      const { upsertAuthAccount } = await import("@/lib/accounts.functions");
-      const res = await upsertAuthAccount({
-        data: {
-          email: normalizedEmail,
-          password: account.password || undefined,
-          nameAr: account.name?.ar,
-          nameEn: account.name?.en,
-        },
-      });
-      if (res?.userId) targetUserId = res.userId;
-    } catch (authErr) {
-      if (account.password) {
-        throw authErr;
-      }
-      console.warn("[Auth Store] Could not create sign-in account:", authErr);
+    const { upsertAuthAccount } = await import("@/lib/accounts.functions");
+    const res = await upsertAuthAccount({
+      data: {
+        email: normalizedEmail,
+        password: account.password || undefined,
+        nameAr: account.name?.ar,
+        nameEn: account.name?.en,
+      },
+    });
+    if (res?.userId) targetUserId = res.userId;
+  } catch (authErr) {
+    authSyncError = authErr;
+    if (account.password) {
+      throw authErr;
     }
+    console.warn("[Auth Store] Could not create sign-in account:", authErr);
+  }
+
+  try {
     if (!targetUserId) {
       const { data: matched } = await supabase
         .from("profiles")
@@ -377,6 +381,18 @@ export async function saveProvisionedAccount(account: {
       } else {
         targetUserId = crypto.randomUUID();
       }
+    }
+
+    // Remove any orphan profile row with the same email but a different UUID so upsert succeeds cleanly
+    const { data: existingByEmail } = await supabase
+      .from("profiles")
+      .select("id")
+      .eq("email", normalizedEmail)
+      .maybeSingle();
+    if (existingByEmail?.id && existingByEmail.id !== targetUserId) {
+      await supabase.from("user_pages").delete().eq("user_id", existingByEmail.id);
+      await supabase.from("user_roles").delete().eq("user_id", existingByEmail.id);
+      await supabase.from("profiles").delete().eq("id", existingByEmail.id);
     }
 
     const { error: profErr } = await supabase.from("profiles").upsert({
@@ -413,7 +429,7 @@ export async function saveProvisionedAccount(account: {
         if (valid.length > 0) {
           const { error: pageErr } = await supabase
             .from("user_pages")
-            .insert(valid.map((pagePath) => ({ user_id: targetUserId, page_path: pagePath })));
+            .insert(valid.map((pagePath) => ({ user_id: targetUserId!, page_path: pagePath })));
           if (pageErr) {
             console.warn("[Auth Store] Error inserting user_pages:", pageErr);
           }
@@ -424,7 +440,10 @@ export async function saveProvisionedAccount(account: {
     }
   } catch (err) {
     console.warn("[Auth Store] Could not sync provisioned account to Supabase:", err);
+    if (authSyncError) throw authSyncError;
   }
+
+  return targetUserId || account.userId;
 }
 
 export function getProvisionedAccount(email: string): ProvisionedAccount | undefined {
