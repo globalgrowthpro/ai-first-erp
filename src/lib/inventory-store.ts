@@ -1053,6 +1053,15 @@ function initRealtime() {
 if (typeof window !== "undefined") {
   fetchDatabaseState();
   initRealtime();
+  const win = window as any;
+  if (!win.__inventory_auth_subscribed__) {
+    win.__inventory_auth_subscribed__ = true;
+    supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION") {
+        fetchDatabaseState();
+      }
+    });
+  }
 }
 
 // ==========================================
@@ -1070,7 +1079,7 @@ export function useInventoryStore() {
     };
     listeners.add(handleUpdate);
 
-    if (!isLoadedFromDb) {
+    if (!isLoadedFromDb || dbBranches.length === 0) {
       fetchDatabaseState().then(() => setLoading(false));
     } else {
       setLoading(false);

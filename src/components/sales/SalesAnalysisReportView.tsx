@@ -149,12 +149,21 @@ export function SalesAnalysisReportView({
   const { safes, transactions: treasuryTransactions } = useTreasuryStore();
 
   const availableBranches = useMemo(() => {
-    return dbBranches.map((b) => ({
-      id: b.code || b.id,
-      uuid: b.id,
-      code: b.code,
-      name: b.name,
-      city: b.city || b.district || "منطقة تشغيل",
+    if (dbBranches.length > 0) {
+      return dbBranches.map((b) => ({
+        id: b.code || b.id,
+        uuid: b.id,
+        code: b.code,
+        name: b.name,
+        city: b.city || b.district || "منطقة تشغيل",
+      }));
+    }
+    return Object.entries(BRANCH_NAMES_MAP).map(([code, name]) => ({
+      id: code,
+      uuid: code,
+      code,
+      name: { ar: name.ar, en: name.en },
+      city: "منطقة تشغيل",
     }));
   }, [dbBranches]);
 
