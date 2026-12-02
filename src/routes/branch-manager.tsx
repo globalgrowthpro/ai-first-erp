@@ -1283,9 +1283,9 @@ function BranchManagerPage() {
             )}
 
             {/* Side-by-Side: Report by Cashiers & Report by Items */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               {/* By Cashiers */}
-              <div className="rounded-xl border border-border/70 p-3 space-y-2 bg-card">
+              <div className="lg:col-span-8 rounded-xl border border-border/70 p-3 space-y-2 bg-card">
                 <h3 className="text-xs font-black flex items-center gap-1.5">
                   <Users className="w-3.5 h-3.5 text-primary" />
                   <span>{pick("تقرير الكاشيرية", "Report by Cashiers")}</span>
@@ -1336,7 +1336,7 @@ function BranchManagerPage() {
               </div>
 
               {/* By Items */}
-              <div className="rounded-xl border border-border/70 p-3 space-y-2 bg-card">
+              <div className="lg:col-span-4 rounded-xl border border-border/70 p-3 space-y-2 bg-card">
                 <h3 className="text-xs font-black flex items-center gap-1.5">
                   <ShoppingBag className="w-3.5 h-3.5 text-primary" />
                   <span>{pick("تقرير الأصناف المباعة", "Report by Sold Items")}</span>
