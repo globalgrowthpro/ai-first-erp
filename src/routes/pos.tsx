@@ -1050,6 +1050,8 @@ export function PosPage() {
   const [countedCashInput, setCountedCashInput] = useState<string>("");
   const [countedCashNotes, setCountedCashNotes] = useState<string>("");
   const [shiftCloseStep, setShiftCloseStep] = useState<"input" | "review" | "confirm">("input");
+  const [myOrdersPage, setMyOrdersPage] = useState(1);
+  const MY_ORDERS_PER_PAGE = 30;
   const [isSubmittingShiftClose, setIsSubmittingShiftClose] = useState<boolean>(false);
   const [reconciledShifts, setReconciledShifts] = useState<
     Record<
@@ -5307,7 +5309,10 @@ export function PosPage() {
                   <input
                     type="text"
                     value={ordersSearchQuery}
-                    onChange={(e) => setOrdersSearchQuery(e.target.value)}
+                    onChange={(e) => {
+                      setOrdersSearchQuery(e.target.value);
+                      setMyOrdersPage(1);
+                    }}
                     placeholder={lang === "ar" ? "بحث برقم الفاتورة أو العميل..." : "Search invoice # or customer..."}
                     className="w-full ps-8 pe-3 py-1.5 text-xs rounded-xl border border-border/80 bg-background focus:border-primary focus:outline-none font-semibold"
                   />
@@ -5339,7 +5344,14 @@ export function PosPage() {
                   );
                 }
 
-                return filtered.map((ord) => {
+                const totalPages = Math.max(1, Math.ceil(filtered.length / MY_ORDERS_PER_PAGE));
+                const safePage = Math.min(myOrdersPage, totalPages);
+                const startIdx = (safePage - 1) * MY_ORDERS_PER_PAGE;
+                const paginatedOrders = filtered.slice(startIdx, startIdx + MY_ORDERS_PER_PAGE);
+
+                return (
+                  <>
+                    {paginatedOrders.map((ord) => {
                   const platObj = ORDER_PLATFORMS.find((p) => p.id === ord.orderPlatform);
                   return (
                     <div
@@ -5386,7 +5398,39 @@ export function PosPage() {
                       </div>
                     </div>
                   );
-                });
+                })}
+                    {filtered.length > MY_ORDERS_PER_PAGE && (
+                      <div className="pt-3 mt-2 border-t border-border/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-[11px] font-bold text-muted-foreground font-mono">
+                          {lang === "ar"
+                            ? `عرض ${startIdx + 1} – ${Math.min(startIdx + MY_ORDERS_PER_PAGE, filtered.length)} من ${filtered.length} (صفحة ${safePage} من ${totalPages})`
+                            : `Showing ${startIdx + 1}–${Math.min(startIdx + MY_ORDERS_PER_PAGE, filtered.length)} of ${filtered.length} (Page ${safePage} of ${totalPages})`}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={safePage <= 1}
+                            onClick={() => setMyOrdersPage((p) => Math.max(1, p - 1))}
+                            className="px-3 py-1.5 rounded-lg border border-border bg-card text-foreground font-bold text-[11px] hover:bg-muted disabled:opacity-40 cursor-pointer"
+                          >
+                            {lang === "ar" ? "السابق" : "Prev"}
+                          </button>
+                          <span className="px-2.5 py-1 rounded-lg bg-primary/10 text-primary font-mono font-bold text-[11px]">
+                            {safePage} / {totalPages}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={safePage >= totalPages}
+                            onClick={() => setMyOrdersPage((p) => Math.min(totalPages, p + 1))}
+                            className="px-3 py-1.5 rounded-lg border border-border bg-card text-foreground font-bold text-[11px] hover:bg-muted disabled:opacity-40 cursor-pointer"
+                          >
+                            {lang === "ar" ? "التالي" : "Next"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                );
               })()}
             </div>
           </div>
