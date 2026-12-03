@@ -626,11 +626,10 @@ function CartItemQtyControl({
           }
         }}
         onFocus={(e) => e.target.select()}
-        className={`w-8 sm:w-10 text-center text-xs font-mono font-black rounded-md py-0.5 transition-all cursor-text selection:bg-primary/25 ${
-          isAtMax
+        className={`w-8 sm:w-10 text-center text-xs font-mono font-black rounded-md py-0.5 transition-all cursor-text selection:bg-primary/25 ${isAtMax
             ? "text-amber-700 dark:text-amber-300 bg-amber-500/15 font-black border border-amber-500/30"
             : "text-foreground bg-transparent hover:bg-background/80 focus:bg-background focus:ring-1.5 focus:ring-primary focus:outline-none"
-        }`}
+          }`}
         title={
           lang === "ar"
             ? `الكمية (الرصيد المتاح: ${safeMax})`
@@ -645,11 +644,10 @@ function CartItemQtyControl({
         onClick={() => {
           if (!isAtMax) onUpdateQty(1);
         }}
-        className={`w-5 h-5 rounded-lg flex items-center justify-center font-black transition-colors shadow-2xs shrink-0 select-none ${
-          isAtMax
+        className={`w-5 h-5 rounded-lg flex items-center justify-center font-black transition-colors shadow-2xs shrink-0 select-none ${isAtMax
             ? "bg-muted text-muted-foreground/30 cursor-not-allowed opacity-40"
             : "bg-card text-foreground hover:bg-muted cursor-pointer"
-        }`}
+          }`}
         title={
           isAtMax
             ? (lang === "ar" ? `تم الوصول للحد الأقصى المتاح بالمخزن (${safeMax})` : `Max stock reached (${safeMax})`)
@@ -1040,6 +1038,7 @@ export function PosPage() {
   // Blind Cash Drawer Count & Shift Reconciliation State
   const [countedCashInput, setCountedCashInput] = useState<string>("");
   const [countedCashNotes, setCountedCashNotes] = useState<string>("");
+  const [shiftCloseStep, setShiftCloseStep] = useState<"input" | "review">("input");
   const [isSubmittingShiftClose, setIsSubmittingShiftClose] = useState<boolean>(false);
   const [reconciledShifts, setReconciledShifts] = useState<
     Record<
@@ -1095,31 +1094,29 @@ export function PosPage() {
           status === "shortage"
             ? `🚨 عجز بصندوق كاشير (${money(Math.abs(variance))})`
             : status === "surplus"
-            ? `⚠️ زيادة بصندوق كاشير (+${money(variance)})`
-            : `✅ إغلاق وردية كاشير متطابقة بالكامل (0 ج.م)`,
+              ? `⚠️ زيادة بصندوق كاشير (+${money(variance)})`
+              : `✅ إغلاق وردية كاشير متطابقة بالكامل (0 ج.م)`,
         en:
           status === "shortage"
             ? `🚨 Cash Deficit on Drawer Close (-${money(Math.abs(variance))})`
             : status === "surplus"
-            ? `⚠️ Cash Surplus on Drawer Close (+${money(variance)})`
-            : `✅ Shift Closed - Drawer Balanced (0 EGP)`,
+              ? `⚠️ Cash Surplus on Drawer Close (+${money(variance)})`
+              : `✅ Shift Closed - Drawer Balanced (0 EGP)`,
       };
 
       const adminNotifDesc = {
-        ar: `أغلق الكاشير ${activeCashierDisplayName} (كود ${activeCashier.code}) ورديته بفرع ${branchDisplayName}. النقدية المتوقعة: ${money(expectedCash)} | المحصية فعلياً: ${money(actualCash)} | الفارق: ${
-          status === "shortage"
+        ar: `أغلق الكاشير ${activeCashierDisplayName} (كود ${activeCashier.code}) ورديته بفرع ${branchDisplayName}. النقدية المتوقعة: ${money(expectedCash)} | المحصية فعلياً: ${money(actualCash)} | الفارق: ${status === "shortage"
             ? `عجز قدره ${money(Math.abs(variance))}`
             : status === "surplus"
-            ? `زيادة قدرها ${money(variance)}`
-            : "مطابق تماماً بدون أي فارق"
-        }.${countedCashNotes ? ` ملاحظات الكاشير: ${countedCashNotes}` : ""}`,
-        en: `Cashier ${activeCashierDisplayName} (Code ${activeCashier.code}) closed shift at ${branchDisplayName}. Expected: ${money(expectedCash)} | Actual Counted: ${money(actualCash)} | Variance: ${
-          status === "shortage"
+              ? `زيادة قدرها ${money(variance)}`
+              : "مطابق تماماً بدون أي فارق"
+          }.${countedCashNotes ? ` ملاحظات الكاشير: ${countedCashNotes}` : ""}`,
+        en: `Cashier ${activeCashierDisplayName} (Code ${activeCashier.code}) closed shift at ${branchDisplayName}. Expected: ${money(expectedCash)} | Actual Counted: ${money(actualCash)} | Variance: ${status === "shortage"
             ? `Deficit ${money(Math.abs(variance))}`
             : status === "surplus"
-            ? `Surplus ${money(variance)}`
-            : "Balanced (0 EGP)"
-        }.${countedCashNotes ? ` Notes: ${countedCashNotes}` : ""}`,
+              ? `Surplus ${money(variance)}`
+              : "Balanced (0 EGP)"
+          }.${countedCashNotes ? ` Notes: ${countedCashNotes}` : ""}`,
       };
 
       const adminNotificationItem = {
@@ -1159,8 +1156,8 @@ export function PosPage() {
             status === "shortage"
               ? "SHIFT_CLOSE_SHORTAGE"
               : status === "surplus"
-              ? "SHIFT_CLOSE_SURPLUS"
-              : "SHIFT_CLOSE_BALANCED",
+                ? "SHIFT_CLOSE_SURPLUS"
+                : "SHIFT_CLOSE_BALANCED",
           actor_name: activeCashierDisplayName,
           entity: "pos_shifts",
           entity_id: activeShift.shiftNumber,
@@ -1247,7 +1244,7 @@ export function PosPage() {
         window.dispatchEvent(
           new CustomEvent("pos-shift-reconciled", { detail: reconciliationData })
         );
-      } catch {}
+      } catch { }
 
       // 6. Direct notification feedback to screen
       if (status === "shortage") {
@@ -1447,8 +1444,8 @@ export function PosPage() {
                 ? `نقص: ${shortageName}`
                 : "مكونات غير كافية"
               : shortageName
-              ? `Shortage: ${shortageName}`
-              : "Insufficient Components";
+                ? `Shortage: ${shortageName}`
+                : "Insufficient Components";
         } else if (effectiveStock <= 10) {
           badge = lang === "ar" ? `متاح للتجهيز: ${effectiveStock}` : `Buildable: ${effectiveStock}`;
         }
@@ -1573,7 +1570,7 @@ export function PosPage() {
       if (typeof window !== "undefined") {
         try {
           localStorage.setItem("wazeer_pos_auto_clear_idle", String(sec));
-        } catch {}
+        } catch { }
       }
       toast.success(
         lang === "ar"
@@ -1581,8 +1578,8 @@ export function PosPage() {
             ? "تم إيقاف ميزة التفريغ التلقائي للسلة"
             : `تم تفعيل التفريغ التلقائي للسلة عند عدم النشاط بعد ${sec} ثانية`
           : sec === 0
-          ? "Cart auto-clear on idle disabled"
-          : `Cart auto-clear on idle set to ${sec}s`
+            ? "Cart auto-clear on idle disabled"
+            : `Cart auto-clear on idle set to ${sec}s`
       );
     },
     [lang]
@@ -1620,7 +1617,7 @@ export function PosPage() {
           return merged;
         }
       }
-    } catch {}
+    } catch { }
     return DEFAULT_PAYMENT_METHODS;
   });
 
@@ -1730,7 +1727,7 @@ export function PosPage() {
     setPaymentMethods(updated);
     try {
       localStorage.setItem("wazeer_pos_payment_methods", JSON.stringify(updated));
-    } catch {}
+    } catch { }
 
     setPaymentMethod(newId);
     setShowAddPaymentModal(false);
@@ -2134,202 +2131,202 @@ export function PosPage() {
         await consumeAssemblyStock(ci.product.sku, ci.quantity, activeBranch?.id, orderId);
       }
 
-    // Update Shift sales according to payment settlement
-    const cashIncrement =
-      paymentMethod === "cash"
-        ? finalTotal
-        : paymentMethod === "split"
-        ? splitCashAmount
-        : 0;
+      // Update Shift sales according to payment settlement
+      const cashIncrement =
+        paymentMethod === "cash"
+          ? finalTotal
+          : paymentMethod === "split"
+            ? splitCashAmount
+            : 0;
 
-    const cardIncrement =
-      paymentMethod === "card" || paymentMethod === "valu"
-        ? finalTotal
-        : paymentMethod === "split"
-        ? splitCardAmount
-        : 0;
+      const cardIncrement =
+        paymentMethod === "card" || paymentMethod === "valu"
+          ? finalTotal
+          : paymentMethod === "split"
+            ? splitCardAmount
+            : 0;
 
-    const walletIncrement =
-      paymentMethod === "wallet" || paymentMethod === "fawry"
-        ? finalTotal
-        : 0;
+      const walletIncrement =
+        paymentMethod === "wallet" || paymentMethod === "fawry"
+          ? finalTotal
+          : 0;
 
-    // Update active cashier's personal shift
-    setUserShifts((prev) => {
-      const current = prev[activeCashier.id] || activeShift;
-      const updated: CashierShiftData = {
-        ...current,
-        totalSales: current.totalSales + finalTotal,
-        cashSales: current.cashSales + cashIncrement,
-        cardSales: current.cardSales + cardIncrement,
-        walletSales: current.walletSales + walletIncrement,
-        ordersCount: current.ordersCount + 1,
+      // Update active cashier's personal shift
+      setUserShifts((prev) => {
+        const current = prev[activeCashier.id] || activeShift;
+        const updated: CashierShiftData = {
+          ...current,
+          totalSales: current.totalSales + finalTotal,
+          cashSales: current.cashSales + cashIncrement,
+          cardSales: current.cardSales + cardIncrement,
+          walletSales: current.walletSales + walletIncrement,
+          ordersCount: current.ordersCount + 1,
+        };
+        return { ...prev, [activeCashier.id]: updated };
+      });
+
+      const activeCashierDisplayName = pick(activeCashier.name.ar, activeCashier.name.en);
+
+      // Record completed order for receipt and history
+      const completedOrderRecord: PosCompletedOrder = {
+        id: orderId,
+        date: formatOrderDateTimeEnglish(new Date()),
+        branch: selectedBranch,
+        cashierId: activeCashier.id,
+        cashierName: activeCashierDisplayName,
+        customer: selectedCustomer,
+        items: [...cartSnapshot],
+        subtotal,
+        vat: vatAmount,
+        discount: discountAmount,
+        deliveryFee,
+        total: finalTotal,
+        paymentMethod,
+        paymentMethodLabel:
+          paymentMethod === "split"
+            ? lang === "ar"
+              ? `دفع مجزأ (نقداً: ${money(splitCashAmount)} + فيزا: ${money(splitCardAmount)})`
+              : `Split (Cash: ${money(splitCashAmount)} + Card: ${money(splitCardAmount)})`
+            : methodLabel,
+        splitBreakdown:
+          paymentMethod === "split"
+            ? { cash: splitCashAmount, card: splitCardAmount }
+            : undefined,
+        tendered:
+          paymentMethod === "cash"
+            ? tenderAmount || finalTotal
+            : finalTotal,
+        change:
+          paymentMethod === "cash"
+            ? Math.max(0, (tenderAmount || finalTotal) - finalTotal)
+            : 0,
+        orderType:
+          orderType === "dine_in"
+            ? lang === "ar" ? "صالة / طاولة" : "Dine-in"
+            : orderType === "takeaway"
+              ? lang === "ar" ? "سفري / تيك أواي" : "Takeaway"
+              : lang === "ar" ? "توصيل / دليفري" : "Delivery",
+        orderPlatform,
+        orderPlatformName: platformLabel,
+        orderRefNumber: orderRefNumber || undefined,
       };
-      return { ...prev, [activeCashier.id]: updated };
-    });
 
-    const activeCashierDisplayName = pick(activeCashier.name.ar, activeCashier.name.en);
+      setLastCompletedOrder(completedOrderRecord);
+      setOrdersHistory((prev) => [completedOrderRecord, ...prev]);
 
-    // Record completed order for receipt and history
-    const completedOrderRecord: PosCompletedOrder = {
-      id: orderId,
-      date: formatOrderDateTimeEnglish(new Date()),
-      branch: selectedBranch,
-      cashierId: activeCashier.id,
-      cashierName: activeCashierDisplayName,
-      customer: selectedCustomer,
-      items: [...cartSnapshot],
-      subtotal,
-      vat: vatAmount,
-      discount: discountAmount,
-      deliveryFee,
-      total: finalTotal,
-      paymentMethod,
-      paymentMethodLabel:
-        paymentMethod === "split"
-          ? lang === "ar"
-            ? `دفع مجزأ (نقداً: ${money(splitCashAmount)} + فيزا: ${money(splitCardAmount)})`
-            : `Split (Cash: ${money(splitCashAmount)} + Card: ${money(splitCardAmount)})`
-          : methodLabel,
-      splitBreakdown:
-        paymentMethod === "split"
-          ? { cash: splitCashAmount, card: splitCardAmount }
-          : undefined,
-      tendered:
-        paymentMethod === "cash"
-          ? tenderAmount || finalTotal
-          : finalTotal,
-      change:
-        paymentMethod === "cash"
-          ? Math.max(0, (tenderAmount || finalTotal) - finalTotal)
-          : 0,
-      orderType:
-        orderType === "dine_in"
-          ? lang === "ar" ? "صالة / طاولة" : "Dine-in"
-          : orderType === "takeaway"
-          ? lang === "ar" ? "سفري / تيك أواي" : "Takeaway"
-          : lang === "ar" ? "توصيل / دليفري" : "Delivery",
-      orderPlatform,
-      orderPlatformName: platformLabel,
-      orderRefNumber: orderRefNumber || undefined,
-    };
+      // Asynchronously persist to Supabase Database (pos_orders, pos_order_items, and pos_shifts)
+      (async () => {
+        try {
+          const { data: insertedOrder, error: orderErr } = await supabase
+            .from("pos_orders")
+            .insert({
+              order_number: orderId,
+              branch_id: selectedBranch.id,
+              cashier_id: activeCashier.id,
+              cashier_name: activeCashierDisplayName,
+              customer_name: selectedCustomer.name || null,
+              customer_phone: selectedCustomer.phone || null,
+              order_type: orderType,
+              order_platform: orderPlatform,
+              order_ref_number: orderRefNumber || null,
+              table_number: tableNumber || null,
+              delivery_notes: deliveryNotes || null,
+              subtotal,
+              tax_amount: vatAmount,
+              discount_amount: discountAmount,
+              delivery_fee: deliveryFee,
+              total: finalTotal,
+              payment_method: paymentMethod,
+              tender_amount: paymentMethod === "cash" ? (tenderAmount || finalTotal) : finalTotal,
+              change_amount: paymentMethod === "cash" ? Math.max(0, (tenderAmount || finalTotal) - finalTotal) : 0,
+              status: "completed",
+            })
+            .select("id")
+            .single();
 
-    setLastCompletedOrder(completedOrderRecord);
-    setOrdersHistory((prev) => [completedOrderRecord, ...prev]);
+          if (orderErr) {
+            console.error("Failed to insert pos_order to Supabase:", orderErr);
+          } else if (insertedOrder) {
+            const isValidUuid = (val?: string | null) =>
+              Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
 
-    // Asynchronously persist to Supabase Database (pos_orders, pos_order_items, and pos_shifts)
-    (async () => {
-      try {
-        const { data: insertedOrder, error: orderErr } = await supabase
-          .from("pos_orders")
-          .insert({
-            order_number: orderId,
-            branch_id: selectedBranch.id,
-            cashier_id: activeCashier.id,
-            cashier_name: activeCashierDisplayName,
-            customer_name: selectedCustomer.name || null,
-            customer_phone: selectedCustomer.phone || null,
-            order_type: orderType,
-            order_platform: orderPlatform,
-            order_ref_number: orderRefNumber || null,
-            table_number: tableNumber || null,
-            delivery_notes: deliveryNotes || null,
-            subtotal,
-            tax_amount: vatAmount,
-            discount_amount: discountAmount,
-            delivery_fee: deliveryFee,
-            total: finalTotal,
-            payment_method: paymentMethod,
-            tender_amount: paymentMethod === "cash" ? (tenderAmount || finalTotal) : finalTotal,
-            change_amount: paymentMethod === "cash" ? Math.max(0, (tenderAmount || finalTotal) - finalTotal) : 0,
-            status: "completed",
-          })
-          .select("id")
-          .single();
+            const itemsPayload = cartSnapshot.map((ci) => ({
+              order_id: insertedOrder.id,
+              product_id: (isValidUuid(ci.product?.id) && ci.product?.id ? ci.product.id : null) as string | null,
+              sku: ci.product?.sku || "SKU-001",
+              name_ar: (typeof ci.product?.name === "object" ? ci.product?.name?.ar : ci.product?.name) || "صنف حلوى",
+              name_en: (typeof ci.product?.name === "object" ? ci.product?.name?.en : ci.product?.name) || "Sweet Item",
+              quantity: Math.max(1, Number(ci.quantity) || 1),
+              unit_price: Number(ci.unitPrice) || 0,
+              total_price: (Math.max(1, Number(ci.quantity) || 1)) * (Number(ci.unitPrice) || 0),
+              notes: ci.note || null,
+            }));
 
-        if (orderErr) {
-          console.error("Failed to insert pos_order to Supabase:", orderErr);
-        } else if (insertedOrder) {
-          const isValidUuid = (val?: string | null) =>
-            Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
+            const { error: itemsErr } = await supabase
+              .from("pos_order_items")
+              .insert(itemsPayload);
 
-          const itemsPayload = cartSnapshot.map((ci) => ({
-            order_id: insertedOrder.id,
-            product_id: (isValidUuid(ci.product?.id) && ci.product?.id ? ci.product.id : null) as string | null,
-            sku: ci.product?.sku || "SKU-001",
-            name_ar: (typeof ci.product?.name === "object" ? ci.product?.name?.ar : ci.product?.name) || "صنف حلوى",
-            name_en: (typeof ci.product?.name === "object" ? ci.product?.name?.en : ci.product?.name) || "Sweet Item",
-            quantity: Math.max(1, Number(ci.quantity) || 1),
-            unit_price: Number(ci.unitPrice) || 0,
-            total_price: (Math.max(1, Number(ci.quantity) || 1)) * (Number(ci.unitPrice) || 0),
-            notes: ci.note || null,
-          }));
+            if (itemsErr) {
+              console.error("Failed to insert pos_order_items to Supabase:", itemsErr);
+            }
 
-          const { error: itemsErr } = await supabase
-            .from("pos_order_items")
-            .insert(itemsPayload);
-
-          if (itemsErr) {
-            console.error("Failed to insert pos_order_items to Supabase:", itemsErr);
-          }
-
-          // Update cashier shift in Supabase pos_shifts (scoped by BOTH branch_id and cashier_id)
-          const { data: existingShift } = await supabase
-            .from("pos_shifts")
-            .select("id, total_sales, cash_sales, card_sales, wallet_sales, orders_count")
-            .eq("branch_id", selectedBranch.id)
-            .eq("cashier_id", activeCashier.id)
-            .eq("status", "open")
-            .maybeSingle();
-
-          if (existingShift) {
-            await supabase
+            // Update cashier shift in Supabase pos_shifts (scoped by BOTH branch_id and cashier_id)
+            const { data: existingShift } = await supabase
               .from("pos_shifts")
-              .update({
-                total_sales: Number(existingShift.total_sales) + finalTotal,
-                cash_sales: Number(existingShift.cash_sales) + cashIncrement,
-                card_sales: Number(existingShift.card_sales) + cardIncrement,
-                wallet_sales: Number(existingShift.wallet_sales) + walletIncrement,
-                orders_count: Number(existingShift.orders_count) + 1,
-                updated_at: new Date().toISOString(),
-              })
-              .eq("id", existingShift.id);
-          } else {
-            const branchShiftNumber = `SHF-${selectedBranch.id.slice(0, 4).toUpperCase()}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Math.floor(100 + Math.random() * 899)}`;
-            await supabase
-              .from("pos_shifts")
-              .insert({
-                shift_number: branchShiftNumber,
-                branch_id: selectedBranch.id,
-                cashier_id: activeCashier.id,
-                cashier_name: activeCashierDisplayName,
-                status: "open",
-                opening_cash: activeShift.openingCash,
-                total_sales: finalTotal,
-                cash_sales: cashIncrement,
-                card_sales: cardIncrement,
-                wallet_sales: walletIncrement,
-                orders_count: 1,
-              });
+              .select("id, total_sales, cash_sales, card_sales, wallet_sales, orders_count")
+              .eq("branch_id", selectedBranch.id)
+              .eq("cashier_id", activeCashier.id)
+              .eq("status", "open")
+              .maybeSingle();
+
+            if (existingShift) {
+              await supabase
+                .from("pos_shifts")
+                .update({
+                  total_sales: Number(existingShift.total_sales) + finalTotal,
+                  cash_sales: Number(existingShift.cash_sales) + cashIncrement,
+                  card_sales: Number(existingShift.card_sales) + cardIncrement,
+                  wallet_sales: Number(existingShift.wallet_sales) + walletIncrement,
+                  orders_count: Number(existingShift.orders_count) + 1,
+                  updated_at: new Date().toISOString(),
+                })
+                .eq("id", existingShift.id);
+            } else {
+              const branchShiftNumber = `SHF-${selectedBranch.id.slice(0, 4).toUpperCase()}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Math.floor(100 + Math.random() * 899)}`;
+              await supabase
+                .from("pos_shifts")
+                .insert({
+                  shift_number: branchShiftNumber,
+                  branch_id: selectedBranch.id,
+                  cashier_id: activeCashier.id,
+                  cashier_name: activeCashierDisplayName,
+                  status: "open",
+                  opening_cash: activeShift.openingCash,
+                  total_sales: finalTotal,
+                  cash_sales: cashIncrement,
+                  card_sales: cardIncrement,
+                  wallet_sales: walletIncrement,
+                  orders_count: 1,
+                });
+            }
           }
+        } catch (err) {
+          console.error("Error persisting POS order transaction to database:", err);
         }
-      } catch (err) {
-        console.error("Error persisting POS order transaction to database:", err);
+      })();
+
+      if (appliedVoucher && voucherDiscount > 0) {
+        void redeemVoucher(appliedVoucher.code, voucherDiscount);
       }
-    })();
 
-    if (appliedVoucher && voucherDiscount > 0) {
-      void redeemVoucher(appliedVoucher.code, voucherDiscount);
-    }
-
-    // Reset current ticket & close payment modal
-    setDiscountPercent(0);
-    setAppliedVoucher(null);
-    setVoucherCodeInput("");
-    setDeliveryFee(0);
-    setOrderPlatform("direct");
-    setOrderRefNumber("");
-    setShowReceiptModal(true);
+      // Reset current ticket & close payment modal
+      setDiscountPercent(0);
+      setAppliedVoucher(null);
+      setVoucherCodeInput("");
+      setDeliveryFee(0);
+      setOrderPlatform("direct");
+      setOrderRefNumber("");
+      setShowReceiptModal(true);
     } finally {
       isSubmittingOrderRef.current = false;
       setIsSubmittingOrder(false);
@@ -2343,9 +2340,8 @@ export function PosPage() {
   return (
     <div
       dir={dir}
-      className={`h-screen flex flex-col bg-background select-none font-sans overflow-hidden ${
-        isKioskMode ? "fixed inset-0 z-50 p-2 bg-background" : ""
-      }`}
+      className={`h-screen flex flex-col bg-background select-none font-sans overflow-hidden ${isKioskMode ? "fixed inset-0 z-50 p-2 bg-background" : ""
+        }`}
     >
       {/* ========================================================================= */}
       {/* 1. PROFESSIONAL UNIFIED TERMINAL TOOLBAR */}
@@ -2421,6 +2417,7 @@ export function PosPage() {
             type="button"
             onClick={() => {
               if (isCashierRole) setShiftModalTab("my_shift");
+              setShiftCloseStep("input");
               setShowShiftModal(true);
             }}
             className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-card hover:bg-muted/80 border border-border/60 text-foreground text-xs font-bold transition-all shadow-2xs cursor-pointer h-10 group"
@@ -2473,21 +2470,19 @@ export function PosPage() {
           <button
             type="button"
             onClick={() => setShowHeldModal(true)}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border h-10 ${
-              visibleHeldOrders.length > 0
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border h-10 ${visibleHeldOrders.length > 0
                 ? "bg-amber-500/15 border-amber-500/50 text-amber-900 dark:text-amber-200 animate-pulse shadow-xs"
                 : "bg-card hover:bg-muted/80 border-border/60 text-muted-foreground hover:text-foreground shadow-2xs"
-            }`}
+              }`}
             title={lang === "ar" ? "الفواتير المعلقة" : "Parked Tickets"}
           >
             <Pause className="w-3.5 h-3.5 shrink-0" />
             <span className="text-xs hidden sm:inline">{lang === "ar" ? "المعلقات" : "Parked"}</span>
             <span
-              className={`min-w-5 h-5 px-1.5 rounded-full font-mono text-[10px] font-black flex items-center justify-center ${
-                visibleHeldOrders.length > 0
+              className={`min-w-5 h-5 px-1.5 rounded-full font-mono text-[10px] font-black flex items-center justify-center ${visibleHeldOrders.length > 0
                   ? "bg-amber-500 text-slate-950 shadow-xs"
-                : "bg-muted text-muted-foreground"
-              }`}
+                  : "bg-muted text-muted-foreground"
+                }`}
             >
               {visibleHeldOrders.length}
             </span>
@@ -2532,8 +2527,8 @@ export function PosPage() {
                   ? "التبديل إلى الوضع الفاتح"
                   : "Switch to Light Mode"
                 : lang === "ar"
-                ? "التبديل إلى الوضع الليلي (الداكن)"
-                : "Switch to Dark Mode"
+                  ? "التبديل إلى الوضع الليلي (الداكن)"
+                  : "Switch to Dark Mode"
             }
           >
             {isDarkMode ? (
@@ -2654,11 +2649,10 @@ export function PosPage() {
                     type="button"
                     key={cat.id}
                     onClick={() => setActiveCategory(cat.id)}
-                    className={`px-3 py-2 rounded-xl text-xs font-black uppercase whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${
-                      isActive
+                    className={`px-3 py-2 rounded-xl text-xs font-black uppercase whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${isActive
                         ? "bg-primary text-primary-foreground shadow-md scale-102"
                         : "bg-card border border-border/70 text-foreground hover:bg-muted"
-                    }`}
+                      }`}
                   >
                     <span className="text-sm">{cat.icon}</span>
                     <span>{pick(cat.ar, cat.en)}</span>
@@ -2672,11 +2666,10 @@ export function PosPage() {
               <button
                 type="button"
                 onClick={() => setIsMoreCatOpen(!isMoreCatOpen)}
-                className={`px-3 py-2 rounded-xl text-xs font-black uppercase whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${
-                  activeDropdownCat
+                className={`px-3 py-2 rounded-xl text-xs font-black uppercase whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${activeDropdownCat
                     ? "bg-primary text-primary-foreground shadow-md scale-102 ring-2 ring-primary/30"
                     : "bg-card border border-border/70 text-foreground hover:bg-muted"
-                }`}
+                  }`}
               >
                 <span className="text-sm">
                   {activeDropdownCat ? activeDropdownCat.icon : "📂"}
@@ -2687,9 +2680,8 @@ export function PosPage() {
                     : pick(`أقسام أخرى (${dropdownCategories.length})`, `More (${dropdownCategories.length})`)}
                 </span>
                 <ChevronDown
-                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                    isMoreCatOpen ? "rotate-180" : ""
-                  }`}
+                  className={`w-3.5 h-3.5 transition-transform duration-200 ${isMoreCatOpen ? "rotate-180" : ""
+                    }`}
                 />
               </button>
 
@@ -2714,11 +2706,10 @@ export function PosPage() {
                             setActiveCategory(cat.id);
                             setIsMoreCatOpen(false);
                           }}
-                          className={`w-full px-3 py-2 rounded-xl text-xs font-bold text-start flex items-center justify-between gap-2 transition-all ${
-                            isSelected
+                          className={`w-full px-3 py-2 rounded-xl text-xs font-bold text-start flex items-center justify-between gap-2 transition-all ${isSelected
                               ? "bg-primary text-primary-foreground font-black shadow-xs"
                               : "hover:bg-muted text-foreground"
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <span className="text-base shrink-0">{cat.icon}</span>
@@ -2790,9 +2781,8 @@ export function PosPage() {
                           </span>
                         ) : prod.badge ? (
                           <span
-                            className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md shadow-xs text-white ${
-                              prod.stock <= 0 ? "bg-rose-600" : "bg-amber-500"
-                            }`}
+                            className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md shadow-xs text-white ${prod.stock <= 0 ? "bg-rose-600" : "bg-amber-500"
+                              }`}
                           >
                             {prod.badge}
                           </span>
@@ -2912,11 +2902,10 @@ export function PosPage() {
                 <button
                   type="button"
                   onClick={() => setOrderType("takeaway")}
-                  className={`px-2 py-1 text-[11px] font-bold rounded-lg flex items-center gap-1 transition-all ${
-                    orderType === "takeaway"
+                  className={`px-2 py-1 text-[11px] font-bold rounded-lg flex items-center gap-1 transition-all ${orderType === "takeaway"
                       ? "bg-[#0f2744] text-white shadow-xs font-black dark:bg-blue-800 dark:text-white"
                       : "text-muted-foreground hover:text-foreground"
-                  }`}
+                    }`}
                   title={lang === "ar" ? "طلب سفري" : "Takeaway"}
                 >
                   <ShoppingBag className="w-3 h-3 text-amber-500" />
@@ -2925,11 +2914,10 @@ export function PosPage() {
                 <button
                   type="button"
                   onClick={() => setOrderType("dine_in")}
-                  className={`px-2 py-1 text-[11px] font-bold rounded-lg flex items-center gap-1 transition-all ${
-                    orderType === "dine_in"
+                  className={`px-2 py-1 text-[11px] font-bold rounded-lg flex items-center gap-1 transition-all ${orderType === "dine_in"
                       ? "bg-[#0f2744] text-white shadow-xs font-black dark:bg-blue-800 dark:text-white"
                       : "text-muted-foreground hover:text-foreground"
-                  }`}
+                    }`}
                   title={lang === "ar" ? "طلب صالة" : "Dine-in"}
                 >
                   <Utensils className="w-3 h-3 text-primary" />
@@ -2938,11 +2926,10 @@ export function PosPage() {
                 <button
                   type="button"
                   onClick={() => setOrderType("delivery")}
-                  className={`px-2 py-1 text-[11px] font-bold rounded-lg flex items-center gap-1 transition-all ${
-                    orderType === "delivery"
+                  className={`px-2 py-1 text-[11px] font-bold rounded-lg flex items-center gap-1 transition-all ${orderType === "delivery"
                       ? "bg-[#0f2744] text-white shadow-xs font-black dark:bg-blue-800 dark:text-white"
                       : "text-muted-foreground hover:text-foreground"
-                  }`}
+                    }`}
                   title={lang === "ar" ? "طلب توصيل" : "Delivery"}
                 >
                   <Bike className="w-3 h-3 text-emerald-600" />
@@ -2955,15 +2942,14 @@ export function PosPage() {
                 <select
                   value={orderPlatform}
                   onChange={(e) => handleSelectPlatform(e.target.value)}
-                  className={`text-[11px] font-bold py-1 px-2 pe-6 rounded-xl border appearance-none focus:outline-none cursor-pointer transition-colors shadow-2xs ${
-                    orderPlatform === "talabat"
+                  className={`text-[11px] font-bold py-1 px-2 pe-6 rounded-xl border appearance-none focus:outline-none cursor-pointer transition-colors shadow-2xs ${orderPlatform === "talabat"
                       ? "bg-orange-500/15 border-orange-500/40 text-orange-700 dark:text-orange-300"
                       : orderPlatform === "waffarha"
-                      ? "bg-red-500/15 border-red-500/40 text-red-700 dark:text-red-300"
-                      : orderPlatform !== "direct"
-                      ? "bg-purple-500/15 border-purple-500/40 text-purple-700 dark:text-purple-300"
-                      : "bg-card border-border/70 text-foreground"
-                  }`}
+                        ? "bg-red-500/15 border-red-500/40 text-red-700 dark:text-red-300"
+                        : orderPlatform !== "direct"
+                          ? "bg-purple-500/15 border-purple-500/40 text-purple-700 dark:text-purple-300"
+                          : "bg-card border-border/70 text-foreground"
+                    }`}
                 >
                   <option value="direct">🏪 {lang === "ar" ? "مباشر" : "Direct"}</option>
                   <option value="talabat">🛵 {lang === "ar" ? "طلبات" : "Talabat"}</option>
@@ -3028,8 +3014,8 @@ export function PosPage() {
                         orderPlatform === "waffarha"
                           ? "WFR-78412"
                           : orderPlatform === "talabat"
-                          ? "TLB-89421"
-                          : "REF-001"
+                            ? "TLB-89421"
+                            : "REF-001"
                       }
                       className="w-full text-xs font-mono font-bold bg-transparent border-none focus:outline-none text-foreground"
                     />
@@ -3258,22 +3244,20 @@ export function PosPage() {
                     setAppliedVoucher(found);
                     toast.success(lang === "ar" ? `تم تطبيق قسيمة بقيمة ${found.remainingAmount} ج.م` : `Applied voucher (${found.remainingAmount} EGP)`);
                   }}
-                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-colors ${
-                    appliedVoucher
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-colors ${appliedVoucher
                       ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-600"
                       : "bg-muted/50 border-border/70 text-muted-foreground hover:text-foreground"
-                  }`}
+                    }`}
                 >
                   {appliedVoucher ? (lang === "ar" ? "إلغاء القسيمة" : "Clear Gift") : (lang === "ar" ? "تطبيق" : "Gift")}
                 </button>
                 <button
                   type="button"
                   onClick={() => setDiscountPercent((prev) => (prev === 0 ? 10 : prev === 10 ? 20 : 0))}
-                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-colors ${
-                    discountPercent > 0
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-colors ${discountPercent > 0
                       ? "bg-rose-500/15 border-rose-500/40 text-rose-600"
                       : "bg-muted/50 border-border/70 text-muted-foreground hover:text-foreground"
-                  }`}
+                    }`}
                   title={lang === "ar" ? "تطبيق نسبة خصم سريعة" : "Quick discount"}
                 >
                   %{discountPercent > 0 ? discountPercent : lang === "ar" ? "خصم" : "Disc"}
@@ -3284,19 +3268,18 @@ export function PosPage() {
                   onClick={() => {
                     setApplyVat((prev: boolean) => !prev);
                   }}
-                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${
-                    applyVat
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${applyVat
                       ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 shadow-2xs"
                       : "bg-muted/40 border-border/70 text-muted-foreground opacity-75 hover:opacity-100"
-                  }`}
+                    }`}
                   title={
                     lang === "ar"
                       ? applyVat
                         ? "الضريبة مفعّلة (14%) — اضغط للإلغاء"
                         : "الضريبة معطلة — اضغط لتفعيل ضريبة 14%"
                       : applyVat
-                      ? "Tax enabled (14%) — click to disable"
-                      : "Tax disabled — click to enable 14%"
+                        ? "Tax enabled (14%) — click to disable"
+                        : "Tax disabled — click to enable 14%"
                   }
                 >
                   {applyVat ? (lang === "ar" ? "ضريبة 14%" : "VAT 14%") : (lang === "ar" ? "بدون ضريبة" : "No Tax")}
@@ -3323,16 +3306,16 @@ export function PosPage() {
                   pm.id === "cash"
                     ? lang === "ar" ? "كاش (F4)" : "Cash"
                     : pm.id === "card"
-                    ? lang === "ar" ? "فيزا (F5)" : "Card"
-                    : pm.id === "wallet"
-                    ? lang === "ar" ? "محفظة (F6)" : "Wallet"
-                    : pm.id === "waffarha_voucher"
-                    ? lang === "ar" ? "وفرها (F7)" : "Voucher"
-                    : pm.id === "talabat"
-                    ? lang === "ar" ? "طلبات" : "Talabat"
-                    : lang === "ar"
-                    ? `${pm.name.ar}${pm.shortcut ? ` (${pm.shortcut})` : ""}`
-                    : pm.name.en;
+                      ? lang === "ar" ? "فيزا (F5)" : "Card"
+                      : pm.id === "wallet"
+                        ? lang === "ar" ? "محفظة (F6)" : "Wallet"
+                        : pm.id === "waffarha_voucher"
+                          ? lang === "ar" ? "وفرها (F7)" : "Voucher"
+                          : pm.id === "talabat"
+                            ? lang === "ar" ? "طلبات" : "Talabat"
+                            : lang === "ar"
+                              ? `${pm.name.ar}${pm.shortcut ? ` (${pm.shortcut})` : ""}`
+                              : pm.name.en;
                 return (
                   <button
                     key={pm.id}
@@ -3347,11 +3330,10 @@ export function PosPage() {
                         handleSelectPlatform("waffarha");
                       }
                     }}
-                    className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${
-                      isSelected
+                    className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${isSelected
                         ? `${pm.badgeClass} font-black shadow-xs ring-1 ring-current/25`
                         : "border-border/70 bg-card hover:bg-muted text-muted-foreground"
-                    }`}
+                      }`}
                     title={lang === "ar" ? pm.name.ar : pm.name.en}
                   >
                     <span>{pm.icon}</span>
@@ -3364,11 +3346,10 @@ export function PosPage() {
               <button
                 type="button"
                 onClick={() => setShowPaymentModal(true)}
-                className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${
-                  !paymentMethods.slice(0, 5).some((m) => m.id === paymentMethod)
+                className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${!paymentMethods.slice(0, 5).some((m) => m.id === paymentMethod)
                     ? "border-primary bg-primary/10 text-primary font-black ring-1 ring-primary/30"
                     : "border-dashed border-border/80 bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground"
-                }`}
+                  }`}
                 title={lang === "ar" ? "عرض جميع طرق الدفع والحاسبة" : "More methods / Calculator"}
               >
                 <span>⋯</span>
@@ -3639,11 +3620,10 @@ export function PosPage() {
                             setSplitCardAmount(finalTotal - half);
                           }
                         }}
-                        className={`p-3 rounded-2xl border text-center transition-all flex flex-col items-center gap-1.5 cursor-pointer ${
-                          isSelected
+                        className={`p-3 rounded-2xl border text-center transition-all flex flex-col items-center gap-1.5 cursor-pointer ${isSelected
                             ? `${pm.badgeClass} ring-2 ring-primary/40 font-black shadow-sm scale-102`
                             : "bg-card border-border/70 text-muted-foreground hover:bg-muted"
-                        }`}
+                          }`}
                       >
                         <span className="text-xl">{pm.icon}</span>
                         <span className="text-xs leading-tight truncate max-w-full font-bold">
@@ -3767,11 +3747,10 @@ export function PosPage() {
                   <div className="flex items-center justify-between text-xs pt-1 border-t border-teal-500/20 font-bold">
                     <span>{lang === "ar" ? "المجموع الموزع:" : "Distributed Total:"}</span>
                     <span
-                      className={`font-mono text-sm ${
-                        splitCashAmount + splitCardAmount === finalTotal
+                      className={`font-mono text-sm ${splitCashAmount + splitCardAmount === finalTotal
                           ? "text-emerald-600 dark:text-emerald-400"
                           : "text-amber-600"
-                      }`}
+                        }`}
                     >
                       {money(splitCashAmount + splitCardAmount)} / {money(finalTotal)}
                     </span>
@@ -3882,11 +3861,10 @@ export function PosPage() {
                       key={emoji}
                       type="button"
                       onClick={() => setNewPaymentForm({ ...newPaymentForm, icon: emoji })}
-                      className={`w-9 h-9 text-lg rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
-                        newPaymentForm.icon === emoji
+                      className={`w-9 h-9 text-lg rounded-xl border flex items-center justify-center transition-all cursor-pointer ${newPaymentForm.icon === emoji
                           ? "bg-primary/20 border-primary ring-2 ring-primary/40 scale-110"
                           : "bg-muted/40 border-border hover:bg-muted"
-                      }`}
+                        }`}
                     >
                       {emoji}
                     </button>
@@ -4256,8 +4234,8 @@ export function PosPage() {
                       ? "لا توجد فواتير معلقة خاصة بك حالياً"
                       : "لا توجد فواتير معلقة حالياً"
                     : isCashierRole
-                    ? "No parked tickets for your shift"
-                    : "No parked tickets found"}
+                      ? "No parked tickets for your shift"
+                      : "No parked tickets found"}
                 </div>
               )}
             </div>
@@ -4299,11 +4277,10 @@ export function PosPage() {
                 <button
                   type="button"
                   onClick={() => setShiftModalTab("my_shift")}
-                  className={`flex-1 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                    shiftModalTab === "my_shift"
+                  className={`flex-1 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${shiftModalTab === "my_shift"
                       ? "bg-primary text-primary-foreground font-black shadow-xs"
                       : "bg-card border border-border/70 text-muted-foreground hover:bg-muted"
-                  }`}
+                    }`}
                 >
                   <span>{activeCashier.avatar}</span>
                   <span>{lang === "ar" ? `ورديتي (${pick(activeCashier.name.ar, activeCashier.name.en)})` : `My Shift (${pick(activeCashier.name.ar, activeCashier.name.en)})`}</span>
@@ -4312,11 +4289,10 @@ export function PosPage() {
                 <button
                   type="button"
                   onClick={() => setShiftModalTab("all_cashiers")}
-                  className={`flex-1 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                    shiftModalTab === "all_cashiers"
+                  className={`flex-1 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${shiftModalTab === "all_cashiers"
                       ? "bg-primary text-primary-foreground font-black shadow-xs"
                       : "bg-card border border-border/70 text-muted-foreground hover:bg-muted"
-                  }`}
+                    }`}
                 >
                   <Users className="w-3.5 h-3.5" />
                   <span>{lang === "ar" ? "كاشيرات الفرع" : "All Branch Cashiers"}</span>
@@ -4378,143 +4354,228 @@ export function PosPage() {
                 </div>
 
                 {/* ========================================================================= */}
-                {/* A. BEFORE CLOSING SHIFT: ENTER CASH ON HAND (HIDE BREAKDOWN) */}
+                {/* A. BEFORE CLOSING SHIFT: 2-STEP BLIND CLOSE (1: ENTER -> 2: VARIANCE -> CONFIRM) */}
                 {/* ========================================================================= */}
                 {!currentReconciliation?.isClosed ? (
-                  <div className="space-y-4">
-                    {/* Opening Cash Float Editor */}
-                    <div className="p-3 rounded-2xl bg-muted/30 border border-border/70 flex items-center justify-between gap-2">
-                      <div className="flex-1 min-w-0">
-                        <span className="text-[10px] font-bold text-muted-foreground block">
-                          {lang === "ar" ? "عهدة بداية الوردية (الافتتاحي):" : "Opening Cash Float:"}
-                        </span>
-                        <span className="text-xs font-mono font-black text-foreground">
-                          {money(activeShift.openingCash)}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={openingCashInput}
-                          onChange={(e) => setOpeningCashInput(e.target.value)}
-                          placeholder={String(activeShift.openingCash)}
-                          className="w-24 px-2 py-1 text-xs font-mono font-bold rounded-lg border border-border bg-card text-foreground text-center"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleUpdateOpeningCash}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
-                        >
-                          {lang === "ar" ? "اعتماد" : "Save"}
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Input: Write down Cash on Hand */}
-                    <div className="p-4 rounded-2xl bg-card border-2 border-primary/20 shadow-xs space-y-3">
-                      <div>
-                        <label className="block text-xs font-black text-foreground mb-1.5 flex items-center justify-between">
-                          <span className="flex items-center gap-1.5">
-                            <Banknote className="w-4 h-4 text-emerald-600" />
-                            {lang === "ar" ? "اكتب النقدية الفعلية الموجودة بالدرج الآن *" : "Write Down Cash on Hand in Drawer *"}
+                  shiftCloseStep === "input" ? (
+                    <div className="space-y-4">
+                      {/* Opening Cash Float Editor */}
+                      <div className="p-3 rounded-2xl bg-muted/30 border border-border/70 flex items-center justify-between gap-2">
+                        <div className="flex-1 min-w-0">
+                          <span className="text-[10px] font-bold text-muted-foreground block">
+                            {lang === "ar" ? "عهدة بداية الوردية (الافتتاحي):" : "Opening Cash Float:"}
                           </span>
-                          <span className="text-[10px] text-muted-foreground font-normal">
-                            {lang === "ar" ? "النقدية الفعلية" : "Actual Count"}
-                          </span>
-                        </label>
-
-                        <div className="relative">
-                          <input
-                            type="number"
-                            step="any"
-                            min="0"
-                            value={countedCashInput}
-                            onChange={(e) => setCountedCashInput(e.target.value)}
-                            placeholder="0.00"
-                            className="w-full text-2xl font-mono font-black py-3 ps-4 pe-20 rounded-xl bg-muted/20 border-2 border-primary/40 focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all text-foreground text-start"
-                            autoFocus
-                          />
-                          <span className="absolute end-4 top-1/2 -translate-y-1/2 text-xs font-black text-muted-foreground font-mono">
-                            {currencySymbol}
+                          <span className="text-xs font-mono font-black text-foreground">
+                            {money(activeShift.openingCash)}
                           </span>
                         </div>
-                      </div>
-
-                      {/* Quick Denominations Helper */}
-                      <div>
-                        <span className="text-[10px] text-muted-foreground block mb-1 font-bold">
-                          {lang === "ar" ? "إضافة سريعة للفئات النقدية بالدرج:" : "Quick Denominations:"}
-                        </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {[50, 100, 200, 500, 1000].map((val) => (
-                            <button
-                              key={val}
-                              type="button"
-                              onClick={() => {
-                                const current = Number(countedCashInput) || 0;
-                                setCountedCashInput(String(current + val));
-                              }}
-                              className="px-2.5 py-1 rounded-xl bg-muted/40 hover:bg-primary/10 hover:border-primary/40 border border-border/80 text-[11px] font-mono font-bold transition-all cursor-pointer"
-                            >
-                              +{val}
-                            </button>
-                          ))}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={openingCashInput}
+                            onChange={(e) => setOpeningCashInput(e.target.value)}
+                            placeholder={String(activeShift.openingCash)}
+                            className="w-24 px-2 py-1 text-xs font-mono font-bold rounded-lg border border-border bg-card text-foreground text-center"
+                          />
                           <button
                             type="button"
-                            onClick={() => setCountedCashInput("")}
-                            className="px-2.5 py-1 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/20 text-[10px] font-bold transition-all cursor-pointer ms-auto"
+                            onClick={handleUpdateOpeningCash}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
                           >
-                            {lang === "ar" ? "مسح" : "Clear"}
+                            {lang === "ar" ? "اعتماد" : "Save"}
                           </button>
                         </div>
                       </div>
 
-                      {/* Cashier Notes Input */}
-                      <div>
-                        <label className="block text-[11px] font-bold text-muted-foreground mb-1">
-                          {lang === "ar" ? "ملاحظات أو مبررات الصندوق (اختياري):" : "Cashier Drawer Notes (Optional):"}
-                        </label>
-                        <input
-                          type="text"
-                          value={countedCashNotes}
-                          onChange={(e) => setCountedCashNotes(e.target.value)}
-                          placeholder={
-                            lang === "ar"
-                              ? "مثال: تم إيداع فكة من الخزينة، وجود عملات تالفة..."
-                              : "e.g. Added change float from safe, damaged notes..."
-                          }
-                          className="w-full text-xs py-2 px-3 rounded-xl bg-muted/20 border border-border/80 focus:border-primary focus:ring-2 focus:ring-primary/10 text-foreground"
-                        />
+                      {/* Input: Write down Cash on Hand */}
+                      <div className="p-4 rounded-2xl bg-card border-2 border-primary/20 shadow-xs space-y-3">
+                        <div>
+                          <label className="block text-xs font-black text-foreground mb-1.5 flex items-center justify-between">
+                            <span className="flex items-center gap-1.5">
+                              <Banknote className="w-4 h-4 text-emerald-600" />
+                              {lang === "ar" ? "إدخال الرصيد الفعلي في الدرج *" : "Actual Cash in Drawer *"}
+                            </span>
+                            <span className="text-[10px] text-muted-foreground font-normal">
+                              {lang === "ar" ? "النقدية الفعلية" : "Actual Count"}
+                            </span>
+                          </label>
+
+                          <div className="relative">
+                            <input
+                              type="number"
+                              step="any"
+                              min="0"
+                              value={countedCashInput}
+                              onChange={(e) => setCountedCashInput(e.target.value)}
+                              placeholder="0.00"
+                              className="w-full text-2xl font-mono font-black py-3 ps-4 pe-20 rounded-xl bg-muted/20 border-2 border-primary/40 focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all text-foreground text-start"
+                              autoFocus
+                            />
+                            <span className="absolute end-4 top-1/2 -translate-y-1/2 text-xs font-black text-muted-foreground font-mono">
+                              {currencySymbol}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Quick Denominations Helper */}
+                        <div>
+                          <span className="text-[10px] text-muted-foreground block mb-1 font-bold">
+                            {lang === "ar" ? "إضافة سريعة للفئات النقدية بالدرج:" : "Quick Denominations:"}
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[50, 100, 200, 500, 1000].map((val) => (
+                              <button
+                                key={val}
+                                type="button"
+                                onClick={() => {
+                                  const current = Number(countedCashInput) || 0;
+                                  setCountedCashInput(String(current + val));
+                                }}
+                                className="px-2.5 py-1 rounded-xl bg-muted/40 hover:bg-primary/10 hover:border-primary/40 border border-border/80 text-[11px] font-mono font-bold transition-all cursor-pointer"
+                              >
+                                +{val}
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() => setCountedCashInput("")}
+                              className="px-2.5 py-1 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/20 text-[10px] font-bold transition-all cursor-pointer ms-auto"
+                            >
+                              {lang === "ar" ? "مسح" : "Clear"}
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Cashier Notes Input */}
+                        <div>
+                          <label className="block text-[11px] font-bold text-muted-foreground mb-1">
+                            {lang === "ar" ? "ملاحظات (اختياري):" : "Notes (Optional):"}
+                          </label>
+                          <input
+                            type="text"
+                            value={countedCashNotes}
+                            onChange={(e) => setCountedCashNotes(e.target.value)}
+                            placeholder={
+                              lang === "ar"
+                                ? "مثال: تم إيداع فكة من الخزينة، وجود عملات تالفة..."
+                                : "e.g. Added change float from safe, damaged notes..."
+                            }
+                            className="w-full text-xs py-2 px-3 rounded-xl bg-muted/20 border border-border/80 focus:border-primary focus:ring-2 focus:ring-primary/10 text-foreground"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Step 1 Action: Proceed to Variance Check */}
+                      <div className="flex gap-2 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const rawVal = countedCashInput.trim();
+                            if (!rawVal || isNaN(Number(rawVal)) || Number(rawVal) < 0) {
+                              toast.error(
+                                lang === "ar"
+                                  ? "يرجى إدخال الرصيد الفعلي في الدرج (0 أو أكثر)"
+                                  : "Please enter actual cash in drawer (0 or more)"
+                              );
+                              return;
+                            }
+                            setShiftCloseStep("review");
+                          }}
+                          className="flex-1 py-3 px-4 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>{lang === "ar" ? "عرض الفرق وتأكيد الإغلاق" : "View Variance & Continue"}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setShowShiftModal(false)}
+                          className="px-4 py-3 rounded-xl border border-border/70 bg-card text-muted-foreground hover:text-foreground hover:bg-muted font-bold text-xs transition-all cursor-pointer"
+                        >
+                          {lang === "ar" ? "إلغاء" : "Cancel"}
+                        </button>
                       </div>
                     </div>
+                  ) : (
+                    /* Step 2: Show ONLY Entered Amount & Variance (الفرق فقط) before Confirm Close */
+                    (() => {
+                      const actualCash = Number(countedCashInput) || 0;
+                      const expectedCash = activeShift.openingCash + activeShift.cashSales;
+                      const variance = Math.round((actualCash - expectedCash) * 100) / 100;
+                      const isZero = variance === 0;
+                      const isSurplus = variance > 0;
+                      return (
+                        <div className="space-y-4">
+                          <div className="p-3 rounded-2xl bg-sky-500/10 border border-sky-500/30 text-sky-800 dark:text-sky-200 text-xs font-bold flex items-center gap-2">
+                            <span>ℹ️</span>
+                            <span>
+                              {lang === "ar"
+                                ? "بعد إدخال الرصيد الفعلي، يظهر النظام الفرق فقط قبل تأكيد الإغلاق"
+                                : "After entering actual cash, only the variance is shown before confirming close"}
+                            </span>
+                          </div>
 
-                    {/* Action Buttons: Confirm Shift Close */}
-                    <div className="flex gap-2 pt-2">
-                      <button
-                        type="button"
-                        disabled={isSubmittingShiftClose}
-                        onClick={handleConfirmShiftClose}
-                        className="flex-1 py-3 px-4 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                      >
-                        <CheckCircle2 className="w-4 h-4" />
-                        <span>
-                          {isSubmittingShiftClose
-                            ? (lang === "ar" ? "جاري الفحص وإخطار الإدارة..." : "Auditing & Notifying Admin...")
-                            : (lang === "ar" ? "تأكيد جرد الصندوق وتقفيل الوردية" : "Confirm Count & Close Shift")}
-                        </span>
-                      </button>
+                          <div className="p-4 rounded-2xl bg-card border-2 border-border/80 space-y-3">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-bold text-muted-foreground">
+                                {lang === "ar" ? "المبلغ المدخل:" : "Entered Amount:"}
+                              </span>
+                              <span className="font-mono text-base font-black text-foreground">
+                                {money(actualCash)}
+                              </span>
+                            </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setShowShiftModal(false)}
-                        className="px-4 py-3 rounded-xl border border-border/70 bg-card text-muted-foreground hover:text-foreground hover:bg-muted font-bold text-xs transition-all cursor-pointer"
-                      >
-                        {lang === "ar" ? "إلغاء والعودة" : "Cancel"}
-                      </button>
-                    </div>
-                  </div>
+                            <div
+                              className={`p-3 rounded-xl flex items-center justify-between border ${
+                                isZero
+                                  ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                                  : isSurplus
+                                    ? "bg-amber-500/15 border-amber-500/30 text-amber-700 dark:text-amber-300"
+                                    : "bg-rose-500/15 border-rose-500/30 text-rose-700 dark:text-rose-300"
+                              }`}
+                            >
+                              <span className="font-black text-xs">
+                                {lang === "ar" ? "الفرق:" : "Variance:"}
+                              </span>
+                              <span className="font-mono text-lg font-black">
+                                {isZero ? "0.00" : isSurplus ? `+${money(variance)}` : `-${money(Math.abs(variance))}`}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex gap-2 pt-1">
+                            <button
+                              type="button"
+                              disabled={isSubmittingShiftClose}
+                              onClick={async () => {
+                                await handleConfirmShiftClose();
+                                setShiftCloseStep("input");
+                              }}
+                              className="flex-1 py-3 px-4 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                            >
+                              <CheckCircle2 className="w-4 h-4" />
+                              <span>
+                                {isSubmittingShiftClose
+                                  ? (lang === "ar" ? "جاري إغلاق الوردية..." : "Closing Shift...")
+                                  : (lang === "ar" ? "تأكيد الإغلاق" : "Confirm Close")}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={isSubmittingShiftClose}
+                              onClick={() => setShiftCloseStep("input")}
+                              className="px-4 py-3 rounded-xl border border-border/70 bg-card text-muted-foreground hover:text-foreground hover:bg-muted font-bold text-xs transition-all cursor-pointer"
+                            >
+                              {lang === "ar" ? "تعديل المبلغ" : "Edit"}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })()
+                  )
                 ) : (
                   /* ========================================================================= */
                   /* B. AFTER CLOSING SHIFT: REVEAL DETAILS, AUDIT VARIANCE & ADMIN NOTIFIED */
@@ -4717,11 +4778,10 @@ export function PosPage() {
                     return (
                       <div
                         key={cashier.id}
-                        className={`p-3 rounded-2xl border transition-all ${
-                          isCurrent
+                        className={`p-3 rounded-2xl border transition-all ${isCurrent
                             ? "bg-primary/10 border-primary/50 shadow-xs"
                             : "bg-card border-border/70"
-                        }`}
+                          }`}
                       >
                         <div className="flex items-center justify-between gap-2 mb-2">
                           <div className="flex items-center gap-2 min-w-0">
@@ -4885,11 +4945,10 @@ export function PosPage() {
                               : `Switched to: ${pick(cashier.name.ar, cashier.name.en)}`
                           );
                         }}
-                        className={`p-3 rounded-2xl border text-start transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
-                          isCurrent
+                        className={`p-3 rounded-2xl border text-start transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${isCurrent
                             ? "bg-primary/10 border-primary/60 shadow-md ring-2 ring-primary/30"
                             : "bg-card border-border/70 hover:bg-muted/40 hover:border-primary/40"
-                        }`}
+                          }`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -5038,10 +5097,10 @@ export function PosPage() {
                         newCashierForm.role === "lead_cashier"
                           ? { ar: "كاشير رئيسي", en: "Lead Cashier" }
                           : newCashierForm.role === "supervisor"
-                          ? { ar: "مشرف وردية", en: "Shift Supervisor" }
-                          : newCashierForm.role === "branch_manager"
-                          ? { ar: "مدير الفرع", en: "Branch Manager" }
-                          : { ar: "كاشير صالة", en: "Hall Cashier" };
+                            ? { ar: "مشرف وردية", en: "Shift Supervisor" }
+                            : newCashierForm.role === "branch_manager"
+                              ? { ar: "مدير الفرع", en: "Branch Manager" }
+                              : { ar: "كاشير صالة", en: "Hall Cashier" };
 
                       const created: PosCashierUser = {
                         id: newId,
@@ -5128,22 +5187,20 @@ export function PosPage() {
                     <button
                       type="button"
                       onClick={() => setOrdersViewMode("my_orders")}
-                      className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                        ordersViewMode === "my_orders"
+                      className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${ordersViewMode === "my_orders"
                           ? "bg-primary text-primary-foreground font-black shadow-xs"
                           : "text-muted-foreground hover:text-foreground"
-                      }`}
+                        }`}
                     >
                       <span>{lang === "ar" ? "طلباتي فقط" : "My Orders"}</span> ({myOrders.length})
                     </button>
                     <button
                       type="button"
                       onClick={() => setOrdersViewMode("all_branch")}
-                      className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                        ordersViewMode === "all_branch"
+                      className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${ordersViewMode === "all_branch"
                           ? "bg-primary text-primary-foreground font-black shadow-xs"
                           : "text-muted-foreground hover:text-foreground"
-                      }`}
+                        }`}
                     >
                       <span>{lang === "ar" ? "كل طلبات الفرع" : "All Branch Orders"}</span> ({branchOrders.length})
                     </button>

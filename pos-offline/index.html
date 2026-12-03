@@ -8524,7 +8524,13 @@
       }
     }
 
-    function showShiftModal() {
+    let offlineShiftCloseStep = "input";
+    let offlineShiftReviewData = { actualCash: 0, notes: "" };
+
+    function showShiftModal(resetStep = true) {
+      if (resetStep) {
+        offlineShiftCloseStep = "input";
+      }
       const modal = document.getElementById("shift-modal");
       const body = document.getElementById("shift-modal-body");
       const titleEl = document.getElementById("shift-modal-title");
@@ -8538,38 +8544,82 @@
       const openingCash = Number(shift.openingCash) || 0;
       const expectedCash = openingCash + stats.cashSales;
 
-      if (titleEl) titleEl.textContent = isAr ? "تقرير الوردية والصندوق النقدي" : "Shift & Cash Drawer";
+      if (titleEl) titleEl.textContent = isAr ? "إدارة الوردية والصندوق النقدي" : "Shift & Cash Drawer Management";
       if (subEl) subEl.textContent = `${shift.cashierName} • 📍 ${currentBranchName}`;
 
       if (shift.status === "closed") {
-        const actual = Number(shift.actualCash) || 0;
-        const variance = Math.round((actual - expectedCash) * 100) / 100;
+        const closedTimeLabel = shift.closedAt
+          ? new Date(shift.closedAt).toLocaleString(isAr ? "ar-EG" : "en-GB", { timeZone: "Africa/Cairo", hour12: true })
+          : "";
         body.innerHTML = `
-          <div class="p-3 rounded-2xl bg-blue-50 border border-blue-200 text-blue-900 font-bold flex items-center justify-between">
-            <span>${isAr ? "حالة الوردية: مغلقة ومطابقة" : "Shift Status: Closed & Audited"}</span>
-            <span class="font-mono">${shift.shiftNumber}</span>
-          </div>
-          <div class="grid grid-cols-2 gap-2 text-xs">
-            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><span class="text-slate-500 block text-[10px]">${isAr ? "الافتتاحي:" : "Opening Cash:"}</span><strong class="font-mono">${openingCash.toFixed(2)} ${ccy}</strong></div>
-            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><span class="text-slate-500 block text-[10px]">${isAr ? "الفعلي المحصى:" : "Counted Cash:"}</span><strong class="font-mono">${actual.toFixed(2)} ${ccy}</strong></div>
-          </div>
-          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-            <label class="block font-bold">${isAr ? "العهدة الافتتاحية للوردية الجديدة:" : "Opening Cash for New Shift:"}</label>
-            <div class="flex gap-2">
-              <input type="number" min="0" step="any" id="shift-new-opening-input" value="0" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 font-mono font-bold bg-white" />
-              <button type="button" onclick="openNewOfflineShift()" class="px-4 py-2 rounded-xl bg-[#D10056] text-white font-black cursor-pointer">${isAr ? "فتح وردية جديدة" : "Open New Shift"}</button>
+          <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-2 text-center">
+            <div class="text-base font-black">✅ ${isAr ? "تم إغلاق الوردية بنجاح" : "Shift Closed Successfully"}</div>
+            <div class="grid grid-cols-2 gap-2 text-xs text-start pt-1">
+              <div class="p-2 rounded-xl bg-white border border-emerald-200"><span class="text-slate-500 block text-[10px]">${isAr ? "رقم الوردية:" : "Shift #:"}</span><strong class="font-mono">${shift.shiftNumber}</strong></div>
+              <div class="p-2 rounded-xl bg-white border border-emerald-200"><span class="text-slate-500 block text-[10px]">${isAr ? "وقت الإغلاق:" : "Closed At:"}</span><strong class="font-mono">${closedTimeLabel}</strong></div>
             </div>
+          </div>
+          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+            <div class="font-black text-slate-800">${isAr ? "فتح وردية جديدة" : "Open New Shift"}</div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">${isAr ? "رصيد النقدية الافتتاحي:" : "Opening Cash Balance:"}</label>
+              <input type="number" min="0" step="any" id="shift-new-opening-input" value="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono font-bold bg-white" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">${isAr ? "ملاحظات (اختياري):" : "Notes (Optional):"}</label>
+              <input type="text" id="shift-new-opening-notes" placeholder="${isAr ? "ملاحظات افتتاح الوردية..." : "Opening shift notes..."}" class="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-white" />
+            </div>
+            <button type="button" onclick="openNewOfflineShift()" class="w-full py-2.5 rounded-xl bg-[#D10056] text-white font-black cursor-pointer">${isAr ? "فتح" : "Open Shift"}</button>
+          </div>
+        `;
+      } else if (offlineShiftCloseStep === "review") {
+        const actualCash = Number(offlineShiftReviewData.actualCash) || 0;
+        const variance = Math.round((actualCash - expectedCash) * 100) / 100;
+        const isZero = variance === 0;
+        const isSurplus = variance > 0;
+        const varCls = isZero
+          ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+          : isSurplus
+          ? "bg-amber-50 border-amber-200 text-amber-700"
+          : "bg-rose-50 border-rose-200 text-rose-700";
+        const varText = isZero
+          ? `0.00 ${ccy}`
+          : isSurplus
+          ? `+${variance.toFixed(2)} ${ccy}`
+          : `-${Math.abs(variance).toFixed(2)} ${ccy}`;
+
+        body.innerHTML = `
+          <div class="p-3 rounded-2xl bg-sky-50 border border-sky-200 text-sky-900 font-bold text-xs flex items-center gap-2">
+            <span>ℹ️</span>
+            <span>${isAr ? "بعد إدخال الرصيد الفعلي، يظهر النظام الفرق فقط قبل تأكيد الإغلاق" : "After entering actual cash, only the variance is shown before confirming close"}</span>
+          </div>
+          <div class="p-4 rounded-2xl border-2 border-slate-200 bg-white space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-slate-600">${isAr ? "المبلغ المدخل:" : "Entered Amount:"}</span>
+              <strong class="font-mono text-base text-slate-900">${actualCash.toFixed(2)} ${ccy}</strong>
+            </div>
+            <div class="p-3 rounded-xl border ${varCls} flex items-center justify-between">
+              <span class="font-black">${isAr ? "الفرق:" : "Variance:"}</span>
+              <strong class="font-mono text-lg">${varText}</strong>
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" onclick="closeOfflineShift()" class="flex-1 py-2.5 rounded-xl bg-[#D10056] hover:opacity-95 text-white font-black cursor-pointer">✓ ${isAr ? "تأكيد الإغلاق" : "Confirm Close"}</button>
+            <button type="button" onclick="backToOfflineShiftInput()" class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white font-bold cursor-pointer">${isAr ? "تعديل المبلغ" : "Edit"}</button>
           </div>
         `;
       } else {
+        const openedLabel = shift.openedAt
+          ? new Date(shift.openedAt).toLocaleTimeString(isAr ? "ar-EG" : "en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", hour12: true })
+          : "";
         body.innerHTML = `
           <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold flex items-center justify-between">
-            <span>${isAr ? "🟢 وردية نشطة" : "🟢 Active Shift"}</span>
-            <span class="font-mono">${shift.shiftNumber}</span>
+            <span>${isAr ? "🟢 تم فتح الوردية بنجاح (نشطة)" : "🟢 Shift Open (Active)"}</span>
+            <span class="font-mono text-[11px]">${shift.shiftNumber} • ${openedLabel}</span>
           </div>
           <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
             <div>
-              <span class="text-[10px] text-slate-500 block">${isAr ? "العهدة الافتتاحية (Opening Cash):" : "Opening Cash Float:"}</span>
+              <span class="text-[10px] text-slate-500 block">${isAr ? "رصيد الافتتاح (Opening Cash):" : "Opening Cash Float:"}</span>
               <strong class="font-mono text-sm">${openingCash.toFixed(2)} ${ccy}</strong>
             </div>
             <div class="flex items-center gap-1.5">
@@ -8578,12 +8628,12 @@
             </div>
           </div>
           <div class="p-3 rounded-2xl border-2 border-[#D10056]/25 space-y-2">
-            <label class="block font-black">${isAr ? "النقدية الفعلية بالدرج لإغلاق الوردية *" : "Counted Cash on Hand to Close Shift *"}</label>
-            <input type="number" min="0" step="any" id="shift-counted-cash-input" placeholder="0.00" class="w-full px-3 py-2 text-lg font-mono font-black rounded-xl border border-slate-300 bg-white" />
-            <input type="text" id="shift-close-notes-input" placeholder="${isAr ? "ملاحظات الإغلاق (اختياري)..." : "Closing notes (optional)..."}" class="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50" />
+            <label class="block font-black">${isAr ? "إدخال الرصيد الفعلي في الدرج *" : "Actual Cash in Drawer *"}</label>
+            <input type="number" min="0" step="any" id="shift-counted-cash-input" value="${offlineShiftReviewData.actualCash ? offlineShiftReviewData.actualCash : ""}" placeholder="0.00" class="w-full px-3 py-2 text-lg font-mono font-black rounded-xl border border-slate-300 bg-white" />
+            <input type="text" id="shift-close-notes-input" value="${(offlineShiftReviewData.notes || "").replace(/"/g, "&quot;")}" placeholder="${isAr ? "ملاحظات (اختياري)..." : "Notes (optional)..."}" class="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50" />
             <div class="flex gap-2 pt-1">
-              <button type="button" onclick="closeOfflineShift()" class="flex-1 py-2.5 rounded-xl bg-[#D10056] hover:opacity-95 text-white font-black cursor-pointer">${isAr ? "تأكيد جرد الصندوق وتقفيل الوردية" : "Confirm Count & Close Shift"}</button>
-              <button type="button" onclick="closeShiftModal()" class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white font-bold cursor-pointer">${isAr ? "إغلاق" : "Cancel"}</button>
+              <button type="button" onclick="reviewOfflineShiftClose()" class="flex-1 py-2.5 rounded-xl bg-[#D10056] hover:opacity-95 text-white font-black cursor-pointer">${isAr ? "عرض الفرق وتأكيد الإغلاق" : "View Variance & Continue"}</button>
+              <button type="button" onclick="closeShiftModal()" class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white font-bold cursor-pointer">${isAr ? "إلغاء" : "Cancel"}</button>
             </div>
           </div>
         `;
@@ -8591,6 +8641,25 @@
 
       modal.style.display = "";
       modal.classList.remove("hidden");
+    }
+
+    function reviewOfflineShiftClose() {
+      const raw = document.getElementById("shift-counted-cash-input")?.value || "";
+      if (!raw.trim() || isNaN(Number(raw)) || Number(raw) < 0) {
+        showToast(currentLanguage === "ar" ? "يرجى إدخال الرصيد الفعلي في الدرج" : "Please enter actual cash in drawer", "error");
+        return;
+      }
+      offlineShiftReviewData = {
+        actualCash: Number(raw),
+        notes: document.getElementById("shift-close-notes-input")?.value || ""
+      };
+      offlineShiftCloseStep = "review";
+      showShiftModal(false);
+    }
+
+    function backToOfflineShiftInput() {
+      offlineShiftCloseStep = "input";
+      showShiftModal(false);
     }
 
     function previewOfflineShiftVariance(expectedCash) {
@@ -8641,6 +8710,7 @@
 
     async function openNewOfflineShift() {
       const val = Math.max(0, Number(document.getElementById("shift-new-opening-input")?.value) || 0);
+      const openNotes = document.getElementById("shift-new-opening-notes")?.value || "";
       const branchId = resolveBranchId();
       const cashierId = (activeCashier && (activeCashier.username || activeCashier.code)) || "cashier";
       const cashierName = activeCashier ? `${activeCashier.name} (${activeCashier.code})` : "كاشير";
@@ -8656,8 +8726,10 @@
         closedAt: null,
         actualCash: null,
         variance: null,
-        notes: ""
+        notes: openNotes
       };
+      offlineShiftCloseStep = "input";
+      offlineShiftReviewData = { actualCash: 0, notes: "" };
       saveActiveOfflineShift(newShift);
       if (isOnline) {
         try {
@@ -8676,13 +8748,15 @@
     }
 
     async function closeOfflineShift() {
-      const raw = document.getElementById("shift-counted-cash-input")?.value || "";
-      if (!raw.trim() || isNaN(Number(raw)) || Number(raw) < 0) {
+      const inputEl = document.getElementById("shift-counted-cash-input");
+      const raw = inputEl ? inputEl.value : String(offlineShiftReviewData.actualCash ?? "");
+      if (!String(raw).trim() || isNaN(Number(raw)) || Number(raw) < 0) {
         showToast(currentLanguage === "ar" ? "يرجى إدخال النقدية الفعلية بالدرج" : "Please enter counted cash", "error");
         return;
       }
       const actualCash = Number(raw);
-      const notes = document.getElementById("shift-close-notes-input")?.value || "";
+      const notesEl = document.getElementById("shift-close-notes-input");
+      const notes = notesEl ? notesEl.value : (offlineShiftReviewData.notes || "");
       const shift = getActiveOfflineShift();
       const stats = computeOfflineShiftTotals(shift);
       const expectedCash = (Number(shift.openingCash) || 0) + stats.cashSales;
