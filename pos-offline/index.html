@@ -6047,6 +6047,9 @@
         if (matched && matched.code) {
           currentBranchCode = matched.code;
           try { localStorage.setItem("wazeer_pos_branch_code", matched.code); } catch (e) {}
+        } else {
+          currentBranchCode = "";
+          try { localStorage.removeItem("wazeer_pos_branch_code"); } catch (e) {}
         }
       }
       const tbBranch = document.getElementById("toolbar-branch-name");
@@ -6921,10 +6924,11 @@
       const currentName = typeof currentBranchName === "string" ? currentBranchName : "";
       const matchedBranchObj =
         typeof matchBranchFromList === "function"
-          ? (matchBranchFromList(currentName) ||
-             matchBranchFromList(currentCode) ||
-             matchBranchFromList(currentBranchId) ||
-             matchBranchFromList(activeCashier && (activeCashier.branchCode || activeCashier.branch)))
+          ? (currentName
+              ? (matchBranchFromList(currentName) || matchBranchFromList(currentBranchId))
+              : (matchBranchFromList(currentCode) ||
+                 matchBranchFromList(currentBranchId) ||
+                 matchBranchFromList(activeCashier && (activeCashier.branchCode || activeCashier.branch))))
           : null;
       const currentBranchUuid = matchedBranchObj && matchedBranchObj.id ? String(matchedBranchObj.id).trim().toLowerCase() : "";
       const currentBranchSlug = ((matchedBranchObj && matchedBranchObj.code ? String(matchedBranchObj.code) : "") || currentCode || currentBranchId).trim().toLowerCase();
