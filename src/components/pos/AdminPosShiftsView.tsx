@@ -47,6 +47,7 @@ import { toast } from "sonner";
 import { POS_BRANCHES, POS_BRANCH_CASHIERS, type PosCashierUser } from "@/routes/pos";
 import { formatShortShiftId } from "@/lib/utils";
 import { BRANCH_NAMES_MAP } from "@/lib/pos-orders-store";
+import { BusinessDayPanel } from "@/components/pos/BusinessDayPanel";
 
 export function resolveBranchName(
   rawIdOrName?: string | null,
@@ -265,7 +266,7 @@ export interface PosOrderItemAdminRecord {
   createdAt: string;
 }
 
-type PosViewTab = "shifts" | "hourly" | "products" | "branches";
+type PosViewTab = "shifts" | "hourly" | "products" | "branches" | "business_days";
 
 export function AdminPosShiftsView() {
   const { pick, money, lang, dir } = useI18n();
@@ -1583,7 +1584,36 @@ export function AdminPosShiftsView() {
             {branchReport.rows.length} {lang === "ar" ? "فرع" : "branches"}
           </span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("business_days")}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap ${
+            activeTab === "business_days"
+              ? "bg-primary text-primary-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+          }`}
+        >
+          <Calendar className="w-4 h-4" />
+          <span>{lang === "ar" ? "ساعات العمل وتقفيل اليومية" : "Operating Hours & Daily Closing"}</span>
+        </button>
       </div>
+
+      {activeTab === "business_days" && (
+        <BusinessDayPanel
+          branchId={effectiveBranch}
+          branchLabel={
+            effectiveBranch === "all"
+              ? (lang === "ar" ? "الإعداد الافتراضي لكافة الفروع" : "Company Default (All Branches)")
+              : resolveBranchName(effectiveBranch, dynamicBranchNamesMap)[lang === "ar" ? "ar" : "en"]
+          }
+          branchOrders={liveOrders.filter((o) => effectiveBranch === "all" || o.branchId === effectiveBranch)}
+          openShiftsCount={
+            shifts.filter((s) => s.status === "open" && (effectiveBranch === "all" || s.branchId === effectiveBranch)).length
+          }
+          isAdminMode={!isBranchRestricted}
+        />
+      )}
 
       {/* 3. Dynamic Key Performance Indicators (KPIs) Tailored to the Selected View */}
       {activeTab === "shifts" && (

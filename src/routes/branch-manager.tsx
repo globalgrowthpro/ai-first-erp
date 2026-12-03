@@ -29,6 +29,7 @@ import { useI18n } from "@/lib/i18n";
 import { useAuthStore, usePermission } from "@/lib/auth-store";
 import { useOrgStore } from "@/lib/org-store";
 import { BRANCH_NAMES_MAP, PAYMENT_METHOD_NAMES_MAP, usePosOrdersStore, type AdminPosOrder } from "@/lib/pos-orders-store";
+import { BusinessDayPanel } from "@/components/pos/BusinessDayPanel";
 import { resolveBranchName } from "@/components/pos/AdminPosShiftsView";
 import { useHrStore } from "@/lib/hr-store";
 import { supabase } from "@/integrations/supabase/client";
@@ -195,7 +196,7 @@ function BranchManagerPage() {
   const [ordersPage, setOrdersPage] = useState(1);
   const ORDERS_PER_PAGE = 30;
   const [reportPeriod, setReportPeriod] = useState<"today" | "7d" | "all">("today");
-  const [activeTab, setActiveTab] = useState<"report" | "orders" | "shifts">("report");
+  const [activeTab, setActiveTab] = useState<"report" | "orders" | "shifts" | "daily_closing">("report");
   const [viewingOrder, setViewingOrder] = useState<AdminPosOrder | null>(null);
 
   // Open Shift Modal
@@ -1060,6 +1061,12 @@ function BranchManagerPage() {
               label: pick("الورديات وطاقم العمل", "Shifts & Staff"),
               badge: `${n(openShifts.length)} ${pick("مفتوحة", "open")}`,
             },
+            {
+              id: "daily_closing",
+              icon: <CheckCircle2 className="w-4 h-4" />,
+              label: pick("تقفيل اليومية", "Daily Closing"),
+              badge: pick("يوم العمل", "Business Day"),
+            },
           ] as const
         ).map((tab) => {
           const isActive = activeTab === tab.id;
@@ -1091,6 +1098,16 @@ function BranchManagerPage() {
       {/* Main Workspace (Full-width for Report/Orders, 2-column for Shifts & Staff) */}
       <div className={activeTab === "shifts" ? "grid gap-6 lg:grid-cols-3" : "space-y-6"}>
         <div className={activeTab === "shifts" ? "lg:col-span-2 space-y-6" : "space-y-6"}>
+          {activeTab === "daily_closing" && (
+            <BusinessDayPanel
+              branchId={selectedBranchId}
+              branchLabel={pick(currentBranchObj.ar, currentBranchObj.en)}
+              branchOrders={branchOrders}
+              openShiftsCount={openShifts.length}
+              isAdminMode={isAdmin}
+            />
+          )}
+
           {/* Open & Close Shifts Control */}
           {activeTab === "shifts" && (
           <div className="surface-panel rounded-2xl border border-border/80 p-4 space-y-3 shadow-xs">

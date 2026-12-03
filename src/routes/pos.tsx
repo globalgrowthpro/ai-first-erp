@@ -86,6 +86,7 @@ import { toast } from "sonner";
 import { RealQrCode } from "@/components/ui/qr-code";
 import { formatOrderDateTimeEnglish } from "@/lib/pos-orders-store";
 import { useDiscountsStore } from "@/lib/discounts-store";
+import { usePosBusinessDayStore } from "@/lib/pos-business-day-store";
 
 export const Route = createFileRoute("/pos")({
   head: () => ({
@@ -663,6 +664,7 @@ function CartItemQtyControl({
 export function PosPage() {
   const { t, pick, money, lang, dir, toggle } = useI18n();
   const { calculateProductDiscount } = useDiscountsStore();
+  const { activeBusinessDay } = usePosBusinessDayStore(selectedBranch.id);
   const { settings } = useCompanySettings();
   const currencySymbol = lang === "ar" ? "ج.م" : "EGP";
   const { currentUser, logout } = useAuthStore();
@@ -2240,6 +2242,7 @@ export function PosPage() {
               tender_amount: paymentMethod === "cash" ? (tenderAmount || finalTotal) : finalTotal,
               change_amount: paymentMethod === "cash" ? Math.max(0, (tenderAmount || finalTotal) - finalTotal) : 0,
               status: "completed",
+              ...(activeBusinessDay?.id ? { business_day_id: activeBusinessDay.id } : {}),
             })
             .select("id")
             .single();
