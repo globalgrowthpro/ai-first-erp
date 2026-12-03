@@ -1550,13 +1550,13 @@ function BranchManagerPage() {
                         {(() => {
                           const [datePart, timePart] = (ord.formattedDate || "").split(",").map((s) => s.trim());
                           return (
-                            <div className="leading-tight" dir="ltr">
+                            <div className={`leading-tight ${lang === "ar" ? "text-right" : "text-left"}`}>
                               <div className="font-mono text-[11px] font-bold text-foreground whitespace-nowrap">
-                                {datePart || ord.formattedDate}
+                                <span dir="ltr">{datePart || ord.formattedDate}</span>
                               </div>
                               {timePart && (
                                 <div className="font-mono text-[10px] text-muted-foreground whitespace-nowrap">
-                                  {timePart}
+                                  <span dir="ltr">{timePart}</span>
                                 </div>
                               )}
                             </div>
