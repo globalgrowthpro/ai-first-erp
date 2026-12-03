@@ -67,6 +67,7 @@ interface BranchShiftRow {
   totalSales: number;
   ordersCount: number;
   status: "open" | "closed";
+  notes?: string | null;
 }
 
 function getCairoDateKey(dateInput: string | number | Date): string {
@@ -315,6 +316,7 @@ function BranchManagerPage() {
         totalSales: Number(row.total_sales) || 0,
         ordersCount: Number(row.orders_count) || 0,
         status: row.status === "closed" ? "closed" : "open",
+        notes: row.notes || null,
       }));
       setShifts(mapped);
     } finally {
@@ -809,6 +811,48 @@ function BranchManagerPage() {
     }
   };
 
+  const handleAcceptOpeningCash = async (sh: BranchShiftRow) => {
+    try {
+      const managerName =
+        typeof currentUser.name === "string"
+          ? currentUser.name
+          : pick(currentUser.name.ar, currentUser.name.en);
+      const approvedNote = `[OPENING_APPROVED by ${managerName} @ ${new Date().toISOString()}]`;
+      const { error } = await (supabase as any)
+        .from("pos_shifts")
+        .update({ notes: approvedNote, updated_at: new Date().toISOString() })
+        .eq("id", sh.id);
+      if (error) {
+        toast.error(pick("تعذر اعتماد الرصيد الافتتاحي", "Failed to accept opening cash"));
+        return;
+      }
+      await (supabase as any).from("audit_log").insert({
+        action: "OPENING_CASH_APPROVED",
+        actor_name: managerName,
+        entity: "pos_shifts",
+        entity_id: sh.shiftNumber,
+        source: "human",
+        payload: {
+          branch_id: sh.branchId,
+          cashier_id: sh.cashierId,
+          cashier_name: sh.cashierName,
+          opening_cash: sh.openingCash,
+        },
+      });
+      setShifts((prev) =>
+        prev.map((row) => (row.id === sh.id ? { ...row, notes: approvedNote } : row))
+      );
+      toast.success(
+        pick(
+          `تم قبول واعتماد الرصيد الافتتاحي (${money(sh.openingCash)}) للكاشير ${sh.cashierName}`,
+          `Accepted opening cash (${money(sh.openingCash)}) for ${sh.cashierName}`
+        )
+      );
+    } catch {
+      toast.error(pick("حدث خطأ أثناء اعتماد الرصيد الافتتاحي", "Error accepting opening cash"));
+    }
+  };
+
   const handleOpenCloseModal = (sh: BranchShiftRow) => {
     const expected = sh.openingCash + sh.cashSales;
     setShiftToClose(sh);
@@ -1180,7 +1224,21 @@ function BranchManagerPage() {
                             {new Date(sh.openedAt).toLocaleString()}
                           </div>
                         </Td>
-                        <Td className="font-mono text-xs">{money(sh.openingCash)}</Td>
+                        <Td className="font-mono text-xs">
+                          <div className="font-bold">{money(sh.openingCash)}</div>
+                          {sh.openingCash > 0 && sh.notes?.includes("[OPENING_APPROVED") && (
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+                              ✓ {pick("معتمد", "Accepted")}
+                            </span>
+                          )}
+                          {sh.openingCash > 0 &&
+                            !sh.notes?.includes("[OPENING_APPROVED") &&
+                            sh.notes?.includes("[OPENING_PENDING_MANAGER_APPROVAL]") && (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-amber-600">
+                                ⏳ {pick("بانتظار القبول", "Pending Accept")}
+                              </span>
+                            )}
+                        </Td>
                         <Td className="font-mono text-xs font-bold text-primary">
                           <div>{money(sh.totalSales)}</div>
                           <div className="text-[10px] text-muted-foreground">{sh.ordersCount} {pick("طلب", "ord")}</div>
@@ -1200,7 +1258,19 @@ function BranchManagerPage() {
                           )}
                         </Td>
                         <Td>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {sh.status === "open" &&
+                              sh.openingCash > 0 &&
+                              !sh.notes?.includes("[OPENING_APPROVED") && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleAcceptOpeningCash(sh)}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer inline-flex items-center gap-1"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  {pick("قبول الافتتاحي", "Accept Opening")}
+                                </button>
+                              )}
                             {sh.status === "open" && (
                               <button
                                 type="button"
