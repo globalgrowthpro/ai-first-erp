@@ -664,7 +664,6 @@ function CartItemQtyControl({
 export function PosPage() {
   const { t, pick, money, lang, dir, toggle } = useI18n();
   const { calculateProductDiscount } = useDiscountsStore();
-  const { activeBusinessDay } = usePosBusinessDayStore(selectedBranch.id);
   const { settings } = useCompanySettings();
   const currencySymbol = lang === "ar" ? "ج.م" : "EGP";
   const { currentUser, logout } = useAuthStore();
@@ -808,6 +807,8 @@ export function PosPage() {
       phone: defaultBr.phone || "",
     };
   }, [activeBranch]);
+
+  const { activeBusinessDay } = usePosBusinessDayStore(selectedBranch.id);
 
   // Multi-Users / Cashiers for this branch
   const [allCashiers, setAllCashiers] = useState<PosCashierUser[]>(POS_BRANCH_CASHIERS);
