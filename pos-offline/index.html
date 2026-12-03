@@ -908,7 +908,7 @@
       </div>
 
       <!-- Orders Table -->
-      <div class="p-3 overflow-y-auto flex-1">
+      <div id="my-orders-table-scroll" class="p-3 overflow-y-auto flex-1">
         <table class="w-full text-start border border-slate-200 rounded-2xl overflow-hidden">
           <thead class="bg-slate-100 text-slate-600 font-bold text-[11px]">
             <tr>
@@ -924,6 +924,9 @@
           </tbody>
         </table>
       </div>
+
+      <!-- Pagination Controls (30 per page) -->
+      <div id="my-orders-pagination" class="hidden px-3 py-2 bg-slate-50/90 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0"></div>
 
       <!-- Modal Footer -->
       <div class="p-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
@@ -7831,10 +7834,17 @@
     
     // Initial Seed Orders for Cashier Shift
     let MY_ORDERS = [];
+    let myOrdersPage = 1;
+    let myOrdersLastQuery = "";
+    const MY_ORDERS_PER_PAGE = 30;
 
     function openMyOrdersModal() {
+      myOrdersPage = 1;
+      myOrdersLastQuery = "";
+      const filterInput = document.getElementById("orders-filter-input");
+      if (filterInput) filterInput.value = "";
       document.getElementById("my-orders-modal").classList.remove("hidden");
-      renderMyOrdersTable();
+      renderMyOrdersTable("");
       if (typeof refreshOrdersFromCloud === "function") {
         refreshOrdersFromCloud();
       }
@@ -7845,10 +7855,19 @@
     }
 
     function filterMyOrders(query) {
-      renderMyOrdersTable(query);
+      myOrdersPage = 1;
+      myOrdersLastQuery = query || "";
+      renderMyOrdersTable(myOrdersLastQuery);
     }
 
-    function renderMyOrdersTable(filterQuery = "") {
+    function goToMyOrdersPage(page) {
+      myOrdersPage = Math.max(1, Number(page) || 1);
+      renderMyOrdersTable(myOrdersLastQuery);
+      const scrollEl = document.getElementById("my-orders-table-scroll");
+      if (scrollEl) scrollEl.scrollTop = 0;
+    }
+
+    function renderMyOrdersTable(filterQuery = myOrdersLastQuery) {
       const tbody = document.getElementById("my-orders-table-body");
       if (!tbody) return;
 
@@ -7887,9 +7906,14 @@
       if (kpiCount) kpiCount.textContent = realTotalCount + (isAr ? " طلب" : " orders");
       if (filterCountEl) filterCountEl.textContent = displayFilteredCount + (isAr ? " فاتورة" : " invoices");
 
+      const totalPages = Math.max(1, Math.ceil(filtered.length / MY_ORDERS_PER_PAGE));
+      if (myOrdersPage > totalPages) myOrdersPage = totalPages;
+      const startIdx = (myOrdersPage - 1) * MY_ORDERS_PER_PAGE;
+      const pageItems = filtered.slice(startIdx, startIdx + MY_ORDERS_PER_PAGE);
+
       tbody.innerHTML = filtered.length === 0
         ? `<tr><td colspan="5" class="p-8 text-center text-slate-400 font-bold text-xs">${isAr ? "لا توجد فواتير مسجلة في هذه الوردية حتى الآن" : "No orders recorded in this shift yet"}</td></tr>`
-        : filtered.map(order => `
+        : pageItems.map(order => `
         <tr class="hover:bg-slate-50 transition">
           <td class="p-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">${order.id}</td>
           <td class="p-2.5 font-mono text-slate-500 text-[11px] whitespace-nowrap">${order.time}</td>
@@ -7907,6 +7931,39 @@
           </td>
         </tr>
       `).join('');
+
+      const pagEl = document.getElementById("my-orders-pagination");
+      if (pagEl) {
+        if (filtered.length <= MY_ORDERS_PER_PAGE) {
+          pagEl.classList.add("hidden");
+          pagEl.innerHTML = "";
+        } else {
+          pagEl.classList.remove("hidden");
+          const endIdx = Math.min(startIdx + MY_ORDERS_PER_PAGE, filtered.length);
+          const pageBtns = [];
+          const maxVisible = 5;
+          let pStart = Math.max(1, myOrdersPage - Math.floor(maxVisible / 2));
+          let pEnd = Math.min(totalPages, pStart + maxVisible - 1);
+          if (pEnd - pStart + 1 < maxVisible) pStart = Math.max(1, pEnd - maxVisible + 1);
+          for (let p = pStart; p <= pEnd; p++) {
+            pageBtns.push(
+              `<button type="button" onclick="goToMyOrdersPage(${p})" class="min-w-[28px] h-7 px-2 rounded-lg font-mono font-bold text-[11px] cursor-pointer transition ${p === myOrdersPage ? 'bg-[#D10056] text-white shadow-xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}">${p}</button>`
+            );
+          }
+          pagEl.innerHTML = `
+            <span class="text-[11px] font-bold text-slate-600 font-mono">
+              ${isAr ? `عرض ${startIdx + 1} – ${endIdx} من ${filtered.length} (صفحة ${myOrdersPage} من ${totalPages})` : `Showing ${startIdx + 1}–${endIdx} of ${filtered.length} (Page ${myOrdersPage} of ${totalPages})`}
+            </span>
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="goToMyOrdersPage(${myOrdersPage - 1})" ${myOrdersPage <= 1 ? 'disabled' : ''} class="px-2.5 h-7 rounded-lg bg-white border border-slate-200 text-slate-700 font-bold text-[11px] hover:bg-slate-100 disabled:opacity-40 cursor-pointer">${isAr ? 'السابق' : 'Prev'}</button>
+              ${pStart > 1 ? `<button type="button" onclick="goToMyOrdersPage(1)" class="min-w-[28px] h-7 px-2 rounded-lg bg-white border border-slate-200 text-slate-700 font-mono font-bold text-[11px] hover:bg-slate-100 cursor-pointer">1</button>${pStart > 2 ? '<span class="px-1 text-slate-400">…</span>' : ''}` : ''}
+              ${pageBtns.join('')}
+              ${pEnd < totalPages ? `${pEnd < totalPages - 1 ? '<span class="px-1 text-slate-400">…</span>' : ''}<button type="button" onclick="goToMyOrdersPage(${totalPages})" class="min-w-[28px] h-7 px-2 rounded-lg bg-white border border-slate-200 text-slate-700 font-mono font-bold text-[11px] hover:bg-slate-100 cursor-pointer">${totalPages}</button>` : ''}
+              <button type="button" onclick="goToMyOrdersPage(${myOrdersPage + 1})" ${myOrdersPage >= totalPages ? 'disabled' : ''} class="px-2.5 h-7 rounded-lg bg-white border border-slate-200 text-slate-700 font-bold text-[11px] hover:bg-slate-100 disabled:opacity-40 cursor-pointer">${isAr ? 'التالي' : 'Next'}</button>
+            </div>
+          `;
+        }
+      }
     }
 
     function populateReceiptModal(order, formattedDateTime) {
