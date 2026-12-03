@@ -1101,7 +1101,7 @@ function BranchManagerPage() {
           {activeTab === "daily_closing" && (
             <BusinessDayPanel
               branchId={selectedBranchId}
-              branchLabel={pick(currentBranchObj.ar, currentBranchObj.en)}
+              branchLabel={pick(selectedBranchInfo.ar, selectedBranchInfo.en)}
               branchOrders={branchOrders}
               openShiftsCount={openShifts.length}
               isAdminMode={isAdmin}
