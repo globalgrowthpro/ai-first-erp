@@ -23,6 +23,7 @@ import {
   Package,
   ShoppingCart,
   FileSpreadsheet,
+  Calendar,
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/lib/i18n";
@@ -30,6 +31,7 @@ import { useAuthStore, usePermission } from "@/lib/auth-store";
 import { useOrgStore } from "@/lib/org-store";
 import { BRANCH_NAMES_MAP, PAYMENT_METHOD_NAMES_MAP, usePosOrdersStore, type AdminPosOrder } from "@/lib/pos-orders-store";
 import { BusinessDayPanel } from "@/components/pos/BusinessDayPanel";
+import { CashierMonthlySalesReport } from "@/components/pos/CashierMonthlySalesReport";
 import { resolveBranchName } from "@/components/pos/AdminPosShiftsView";
 import { useHrStore } from "@/lib/hr-store";
 import { supabase } from "@/integrations/supabase/client";
@@ -196,7 +198,7 @@ function BranchManagerPage() {
   const [ordersPage, setOrdersPage] = useState(1);
   const ORDERS_PER_PAGE = 30;
   const [reportPeriod, setReportPeriod] = useState<"today" | "7d" | "all">("today");
-  const [activeTab, setActiveTab] = useState<"report" | "orders" | "shifts" | "daily_closing">("report");
+  const [activeTab, setActiveTab] = useState<"report" | "cashier_monthly" | "orders" | "shifts" | "daily_closing">("report");
   const [viewingOrder, setViewingOrder] = useState<AdminPosOrder | null>(null);
 
   // Open Shift Modal
@@ -1064,6 +1066,12 @@ function BranchManagerPage() {
               badge: n(reportOrders.length),
             },
             {
+              id: "cashier_monthly",
+              icon: <Calendar className="w-4 h-4" />,
+              label: pick("مبيعات الكاشير الشهري", "Monthly Cashier Sales"),
+              badge: pick("شهري", "Monthly"),
+            },
+            {
               id: "orders",
               icon: <ShoppingBag className="w-4 h-4" />,
               label: pick("سجل طلبات الفرع", "Branch Orders Log"),
@@ -1112,6 +1120,14 @@ function BranchManagerPage() {
       {/* Main Workspace (Full-width for Report/Orders, 2-column for Shifts & Staff) */}
       <div className={activeTab === "shifts" ? "grid gap-6 lg:grid-cols-3" : "space-y-6"}>
         <div className={activeTab === "shifts" ? "lg:col-span-2 space-y-6" : "space-y-6"}>
+          {activeTab === "cashier_monthly" && (
+            <CashierMonthlySalesReport
+              branchLabel={pick(selectedBranchInfo.ar, selectedBranchInfo.en)}
+              branchOrders={branchOrders}
+              branchStaff={branchStaff.map((s) => ({ id: s.id, name: s.name }))}
+            />
+          )}
+
           {activeTab === "daily_closing" && (
             <BusinessDayPanel
               branchId={selectedBranchId}
