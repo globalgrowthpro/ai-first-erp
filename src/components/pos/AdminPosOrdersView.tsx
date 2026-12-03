@@ -42,7 +42,23 @@ function safePickItemName(name: any, lang: "ar" | "en" = "ar"): string {
   return String(name);
 }
 
-function safePickBranchName(branch: any, lang: "ar" | "en" = "ar"): string {
+function safePickBranchName(
+  branch: any,
+  lang: "ar" | "en" = "ar",
+  branchId?: string,
+  dbBranches?: Array<{ id: string; code?: string; name?: { ar?: string; en?: string } }>
+): string {
+  if (branchId && Array.isArray(dbBranches) && dbBranches.length > 0) {
+    const needle = String(branchId).trim().toLowerCase();
+    const found = dbBranches.find(
+      (b) =>
+        (b.code && b.code.trim().toLowerCase() === needle) ||
+        (b.id && b.id.trim().toLowerCase() === needle)
+    );
+    if (found?.name) {
+      return (lang === "ar" ? found.name.ar : found.name.en) || found.name.ar || found.name.en || String(branchId);
+    }
+  }
   if (!branch) return lang === "ar" ? "الفرع الرئيسي" : "Main Branch";
   if (typeof branch === "string") return branch;
   if (typeof branch === "object") {
@@ -188,7 +204,7 @@ function AdminPosOrdersInner() {
       toast.error(pick("تعذر تحديث طريقة الدفع: ", "Failed to update payment method: ") + (res.error || ""));
     }
   };
-  const { categories: inventoryCategories, products: inventoryProducts } = useInventoryStore();
+  const { categories: inventoryCategories, products: inventoryProducts, branches: dbBranches = [] } = useInventoryStore();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedBranch, setSelectedBranch] = useState("all");
@@ -469,7 +485,7 @@ function AdminPosOrdersInner() {
 
     // Sheet 1: Orders summary ledger
     const ordersData = filteredOrders.map((ord, idx) => {
-      const branchLabel = safePickBranchName(ord.branchName, lang);
+      const branchLabel = safePickBranchName(ord.branchName, lang, ord.branchId, dbBranches);
       const plat = PLATFORM_NAMES_MAP[ord.orderPlatform]?.ar || ord.orderPlatform;
       const pay = PAYMENT_METHOD_NAMES_MAP[ord.paymentMethod]?.ar || ord.paymentMethod;
       const itemsCount = (ord.items || []).reduce((s, it) => s + (Number(it.quantity) || 1), 0);
@@ -527,7 +543,7 @@ function AdminPosOrdersInner() {
     // Sheet 2: Itemized breakdown for deep audit & analytics
     const itemsData: any[] = [];
     filteredOrders.forEach((ord) => {
-      const branchLabel = safePickBranchName(ord.branchName, lang);
+      const branchLabel = safePickBranchName(ord.branchName, lang, ord.branchId, dbBranches);
       const orderDate = extractOrderDate(ord) || new Date().toISOString().slice(0, 10);
 
       (ord.items || []).forEach((it) => {
@@ -669,13 +685,16 @@ function AdminPosOrdersInner() {
               className="w-full sm:w-auto text-[11px] sm:text-xs font-bold py-2 px-2.5 sm:px-3 pe-7 rounded-xl border border-border/70 bg-background text-foreground focus:outline-none cursor-pointer appearance-none shadow-xs truncate"
             >
               <option value="all">📍 {pick("كل الفروع", "All Branches")}</option>
-              {Object.entries(BRANCH_NAMES_MAP)
-                .filter(([k]) => !k.includes("-"))
-                .map(([id, info]) => (
-                  <option key={id} value={id}>
-                    {pick(info.ar, info.en)}
-                  </option>
-                ))}
+              {(dbBranches.length > 0
+                ? dbBranches.map((b) => ({ id: b.code || b.id, ar: b.name?.ar || b.code || b.id, en: b.name?.en || b.name?.ar || b.code || b.id }))
+                : Object.entries(BRANCH_NAMES_MAP)
+                    .filter(([k]) => !k.includes("-"))
+                    .map(([id, info]) => ({ id, ar: info.ar, en: info.en }))
+              ).map((b) => (
+                <option key={b.id} value={b.id}>
+                  {pick(b.ar, b.en)}
+                </option>
+              ))}
             </select>
             <ChevronDown className="w-3.5 h-3.5 absolute end-2 top-1/2 -translate-y-1/2 pointer-events-none opacity-50" />
           </div>
@@ -1010,7 +1029,7 @@ function AdminPosOrdersInner() {
               const pay = PAYMENT_METHOD_NAMES_MAP[ord.paymentMethod] || { ar: ord.paymentMethod, en: ord.paymentMethod, icon: "💳" };
               const itemsList = ord.items || [];
               const totalQty = itemsList.reduce((s, it) => s + (Number(it.quantity) || 1), 0);
-              const branchLabel = safePickBranchName(ord.branchName, lang);
+              const branchLabel = safePickBranchName(ord.branchName, lang, ord.branchId, dbBranches);
               const dtStr = formatOrderDateTimeEnglish(ord.createdAt || ord.formattedDate);
 
               return (
@@ -1143,7 +1162,7 @@ function AdminPosOrdersInner() {
             const pay = PAYMENT_METHOD_NAMES_MAP[ord.paymentMethod] || { ar: ord.paymentMethod, en: ord.paymentMethod, icon: "💳" };
             const itemsList = ord.items || [];
             const totalQty = itemsList.reduce((s, it) => s + (Number(it.quantity) || 1), 0);
-            const branchLabel = safePickBranchName(ord.branchName, lang);
+            const branchLabel = safePickBranchName(ord.branchName, lang, ord.branchId, dbBranches);
 
             return (
               <tr key={ord.id} className="hover:bg-secondary/70 transition-colors">
@@ -1386,7 +1405,7 @@ function AdminPosOrdersInner() {
                 <p className="text-[11px] font-sans font-bold">
                   {settings.nameEn || "Wazeer El-Helw Pastry & Desserts"}
                 </p>
-                <p className="text-[10px]">{safePickBranchName(activeReceiptOrder.branchName, lang)}</p>
+                <p className="text-[10px]">{safePickBranchName(activeReceiptOrder.branchName, lang, activeReceiptOrder.branchId, dbBranches)}</p>
                 <p className="text-[10px] font-mono">
                   Tel: {BRANCH_NAMES_MAP[activeReceiptOrder.branchId]?.phone || settings.phone || "+20 100 112 0000"}
                 </p>
@@ -1530,7 +1549,7 @@ function AdminPosOrdersInner() {
                 <div className="flex justify-center">
                   <div className="p-2 border border-zinc-400 rounded-xl inline-block bg-white shadow-2xs">
                     <RealQrCode
-                      value={`مصلحة الضرائب المصرية | الفاتورة الإلكترونية\nالمورد: ${settings.nameAr || "شركة وزير الحلو للحلويات والمواد الغذائية"}\nرقم التسجيل: 492-810-332\nفاتورة: ${activeReceiptOrder.orderNumber}\nالتاريخ: ${formatOrderDateTimeEnglish(activeReceiptOrder.createdAt || activeReceiptOrder.formattedDate)}\nالإجمالي: ${(Number(activeReceiptOrder.total) || 0).toFixed(2)} ج.م\nالضريبة: ${(Number(activeReceiptOrder.vatAmount) || 0).toFixed(2)} ج.م\nالفرع: ${safePickBranchName(activeReceiptOrder.branchName, lang)}`}
+                      value={`مصلحة الضرائب المصرية | الفاتورة الإلكترونية\nالمورد: ${settings.nameAr || "شركة وزير الحلو للحلويات والمواد الغذائية"}\nرقم التسجيل: 492-810-332\nفاتورة: ${activeReceiptOrder.orderNumber}\nالتاريخ: ${formatOrderDateTimeEnglish(activeReceiptOrder.createdAt || activeReceiptOrder.formattedDate)}\nالإجمالي: ${(Number(activeReceiptOrder.total) || 0).toFixed(2)} ج.م\nالضريبة: ${(Number(activeReceiptOrder.vatAmount) || 0).toFixed(2)} ج.م\nالفرع: ${safePickBranchName(activeReceiptOrder.branchName, lang, activeReceiptOrder.branchId, dbBranches)}`}
                       size={110}
                       level="M"
                       bordered={false}
@@ -1601,7 +1620,7 @@ function AdminPosOrdersInner() {
               <div className="grid grid-cols-2 gap-3 p-3 rounded-2xl bg-muted/30 border border-border/60 text-xs">
                 <div>
                   <span className="text-[10px] text-muted-foreground font-bold block">{pick("الفرع", "Branch")}:</span>
-                  <span className="font-bold text-foreground">📍 {safePickBranchName(activeDetailsOrder.branchName, lang)}</span>
+                  <span className="font-bold text-foreground">📍 {safePickBranchName(activeDetailsOrder.branchName, lang, activeDetailsOrder.branchId, dbBranches)}</span>
                 </div>
                 <div>
                   <span className="text-[10px] text-muted-foreground font-bold block">{pick("الكاشير", "Cashier")}:</span>
