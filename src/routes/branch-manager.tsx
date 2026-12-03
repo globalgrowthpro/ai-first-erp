@@ -213,10 +213,15 @@ function BranchManagerPage() {
   const [submittingClose, setSubmittingClose] = useState(false);
 
   const selectedBranchInfo = useMemo(() => {
+    const selNorm = selectedBranchId.trim().toLowerCase();
     const matched = branchOptions.find(
-      (b) => b.id === selectedBranchId || b.uuid === selectedBranchId
+      (b) =>
+        b.id.trim().toLowerCase() === selNorm ||
+        b.uuid.trim().toLowerCase() === selNorm ||
+        b.ar.trim().toLowerCase() === selNorm ||
+        b.en.trim().toLowerCase() === selNorm
     );
-    if (matched) return matched;
+    if (matched) return { ...matched, ar: matched.ar.trim(), en: matched.en.trim() };
     const mapped = BRANCH_NAMES_MAP[selectedBranchId];
     return mapped
       ? { uuid: selectedBranchId, id: selectedBranchId, ar: mapped.ar, en: mapped.en }
@@ -330,18 +335,27 @@ function BranchManagerPage() {
     };
   }, [fetchBranchShifts, selectedBranchId, selectedBranchInfo, dbUsers]);
 
-  // Orders scoped to this branch
+  // Orders scoped to this branch (matches UUID, branch code like br-368, or normalized Arabic/English names)
   const todayKey = useMemo(() => getCairoDateKey(new Date()), []);
   const branchOrders = useMemo(() => {
-    const selLower = selectedBranchId.toLowerCase();
+    const selLower = selectedBranchId.trim().toLowerCase();
+    const codeLower = (selectedBranchInfo.id || "").trim().toLowerCase();
+    const uuidLower = (selectedBranchInfo.uuid || "").trim().toLowerCase();
+    const arNorm = selectedBranchInfo.ar.trim().toLowerCase();
+    const enNorm = selectedBranchInfo.en.trim().toLowerCase();
+    const targetAr = arNorm.replace("فرع ", "").split("—")[0]?.trim() || "";
+    const targetEn = enNorm.replace(" branch", "").split("—")[0]?.trim() || "";
+
     return (orders || []).filter((o) => {
-      const bId = (o.branchId || "").toLowerCase();
-      return (
-        o.branchId === selectedBranchId ||
-        bId.includes(selLower) ||
-        o.branchName?.ar === selectedBranchInfo.ar ||
-        o.branchName?.en === selectedBranchInfo.en
-      );
+      const bId = (o.branchId || "").trim().toLowerCase();
+      const oAr = (o.branchName?.ar || "").trim().toLowerCase();
+      const oEn = (o.branchName?.en || "").trim().toLowerCase();
+      if (bId && (bId === selLower || bId === codeLower || bId === uuidLower)) return true;
+      if (selLower && bId.includes(selLower)) return true;
+      if (codeLower && bId.includes(codeLower)) return true;
+      if (oAr && (oAr === arNorm || (targetAr.length >= 3 && oAr.includes(targetAr)))) return true;
+      if (oEn && (oEn === enNorm || (targetEn.length >= 3 && oEn.includes(targetEn)))) return true;
+      return false;
     });
   }, [orders, selectedBranchId, selectedBranchInfo]);
 
