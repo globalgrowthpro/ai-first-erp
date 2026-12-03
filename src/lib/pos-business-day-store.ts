@@ -1,0 +1,236 @@
+import { useState, useEffect, useCallback } from "react";
+import { supabase } from "@/integrations/supabase/client";
+
+export interface PosOperatingHours {
+  id: string;
+  branchId: string;
+  effectiveFrom: string;
+  timezone: string;
+  opensAt: string;
+  closesAt: string;
+  allowOvertimeSales: boolean;
+  updatedBy?: string | undefined;
+  reason?: string | undefined;
+  updatedAt?: string | undefined;
+}
+
+export interface PosBusinessDay {
+  id: string;
+  branchId: string;
+  businessDate: string;
+  scheduleId?: string | undefined;
+  timezone: string;
+  scheduledStart: string;
+  scheduledEnd: string;
+  openedAt: string;
+  closedAt?: string | undefined;
+  openedBy?: string | undefined;
+  closedBy?: string | undefined;
+  status: "open" | "closing" | "closed";
+  notes?: string | undefined;
+  closingSnapshot?: Record<string, any> | null | undefined;
+}
+
+export function computeSchedulePreview(
+  businessDate: string,
+  opensAt: string,
+  closesAt: string
+): { isOvernight: boolean; durationHours: number; endDate: string } {
+  const [oh = 10, om = 0] = opensAt.split(":").map(Number);
+  const [ch = 3, cm = 0] = closesAt.split(":").map(Number);
+  const openMins = oh * 60 + om;
+  const closeMins = ch * 60 + cm;
+  const isOvernight = closeMins < openMins;
+  const diffMins = isOvernight ? 24 * 60 - openMins + closeMins : closeMins - openMins;
+  const d = new Date(`${businessDate}T00:00:00`);
+  if (isOvernight) d.setDate(d.getDate() + 1);
+  const endDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return {
+    isOvernight,
+    durationHours: Math.round((diffMins / 60) * 100) / 100,
+    endDate,
+  };
+}
+
+function mapHours(row: any): PosOperatingHours {
+  return {
+    id: row.id,
+    branchId: row.branch_id,
+    effectiveFrom: row.effective_from,
+    timezone: row.timezone || "Africa/Cairo",
+    opensAt: String(row.opens_at || "10:00:00").slice(0, 5),
+    closesAt: String(row.closes_at || "03:00:00").slice(0, 5),
+    allowOvertimeSales: Boolean(row.allow_overtime_sales),
+    updatedBy: row.updated_by || undefined,
+    reason: row.reason || undefined,
+    updatedAt: row.updated_at || undefined,
+  };
+}
+
+function mapBusinessDay(row: any): PosBusinessDay {
+  return {
+    id: row.id,
+    branchId: row.branch_id,
+    businessDate: row.business_date,
+    scheduleId: row.schedule_id || undefined,
+    timezone: row.timezone || "Africa/Cairo",
+    scheduledStart: row.scheduled_start,
+    scheduledEnd: row.scheduled_end,
+    openedAt: row.opened_at,
+    closedAt: row.closed_at || undefined,
+    openedBy: row.opened_by || undefined,
+    closedBy: row.closed_by || undefined,
+    status: row.status || "open",
+    notes: row.notes || undefined,
+    closingSnapshot: row.closing_snapshot || null,
+  };
+}
+
+export function usePosBusinessDayStore(branchId?: string) {
+  const [operatingHours, setOperatingHours] = useState<PosOperatingHours[]>([]);
+  const [businessDays, setBusinessDays] = useState<PosBusinessDay[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [migrationReady, setMigrationReady] = useState(true);
+
+  const refresh = useCallback(async () => {
+    try {
+      const sb = supabase as any;
+      const hoursQuery = sb
+        .from("pos_operating_hours")
+        .select("*")
+        .order("effective_from", { ascending: false });
+      const daysQuery = sb
+        .from("pos_business_days")
+        .select("*")
+        .order("business_date", { ascending: false })
+        .limit(60);
+
+      if (branchId && branchId !== "all") {
+        hoursQuery.in("branch_id", [branchId, "default"]);
+        daysQuery.eq("branch_id", branchId);
+      }
+
+      const [hRes, dRes] = await Promise.all([hoursQuery, daysQuery]);
+      if (hRes.error || dRes.error) {
+        const msg = String(hRes.error?.message || dRes.error?.message || "");
+        if (msg.includes("does not exist") || hRes.error?.code === "PGRST205" || dRes.error?.code === "PGRST205") {
+          setMigrationReady(false);
+        }
+        setLoading(false);
+        return;
+      }
+
+      setMigrationReady(true);
+      setOperatingHours(Array.isArray(hRes.data) ? hRes.data.map(mapHours) : []);
+      setBusinessDays(Array.isArray(dRes.data) ? dRes.data.map(mapBusinessDay) : []);
+    } catch {
+      // ignore
+    } finally {
+      setLoading(false);
+    }
+  }, [branchId]);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  const activeBusinessDay =
+    businessDays.find(
+      (d) => (!branchId || branchId === "all" || d.branchId === branchId) && d.status !== "closed"
+    ) || null;
+
+  const activeSchedule =
+    operatingHours.find((h) => branchId && h.branchId === branchId) ||
+    operatingHours.find((h) => h.branchId === "default") ||
+    null;
+
+  const saveOperatingHours = useCallback(
+    async (params: {
+      branchId: string;
+      opensAt: string;
+      closesAt: string;
+      timezone?: string;
+      effectiveFrom?: string;
+      allowOvertimeSales?: boolean;
+      updatedBy?: string;
+      reason?: string;
+    }): Promise<{ ok: boolean; error?: string }> => {
+      if (params.opensAt === params.closesAt) {
+        return { ok: false, error: "Opening and closing times cannot be identical" };
+      }
+      const effective = params.effectiveFrom || new Date().toISOString().slice(0, 10);
+      const sb = supabase as any;
+      const { error } = await sb.from("pos_operating_hours").upsert(
+        {
+          branch_id: params.branchId,
+          effective_from: effective,
+          timezone: params.timezone || "Africa/Cairo",
+          opens_at: params.opensAt.length === 5 ? `${params.opensAt}:00` : params.opensAt,
+          closes_at: params.closesAt.length === 5 ? `${params.closesAt}:00` : params.closesAt,
+          allow_overtime_sales: Boolean(params.allowOvertimeSales),
+          updated_by: params.updatedBy || null,
+          reason: params.reason || null,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "branch_id,effective_from" }
+      );
+      if (error) return { ok: false, error: error.message };
+      await refresh();
+      return { ok: true };
+    },
+    [refresh]
+  );
+
+  const openBusinessDay = useCallback(
+    async (params: {
+      branchId: string;
+      businessDate?: string;
+      openedBy?: string;
+      notes?: string;
+    }): Promise<{ ok: boolean; day?: PosBusinessDay; error?: string }> => {
+      const sb = supabase as any;
+      const { data, error } = await sb.rpc("open_pos_business_day", {
+        p_branch_id: params.branchId,
+        p_business_date: params.businessDate || null,
+        p_opened_by: params.openedBy || "",
+        p_notes: params.notes || "",
+      });
+      if (error) return { ok: false, error: error.message };
+      await refresh();
+      return { ok: true, day: data ? mapBusinessDay(data) : undefined };
+    },
+    [refresh]
+  );
+
+  const closeBusinessDay = useCallback(
+    async (params: {
+      businessDayId: string;
+      closedBy?: string;
+      notes?: string;
+    }): Promise<{ ok: boolean; day?: PosBusinessDay; error?: string }> => {
+      const sb = supabase as any;
+      const { data, error } = await sb.rpc("close_pos_business_day", {
+        p_business_day_id: params.businessDayId,
+        p_closed_by: params.closedBy || "",
+        p_notes: params.notes || "",
+      });
+      if (error) return { ok: false, error: error.message };
+      await refresh();
+      return { ok: true, day: data ? mapBusinessDay(data) : undefined };
+    },
+    [refresh]
+  );
+
+  return {
+    operatingHours,
+    businessDays,
+    activeBusinessDay,
+    activeSchedule,
+    loading,
+    migrationReady,
+    refresh,
+    saveOperatingHours,
+    openBusinessDay,
+    closeBusinessDay,
+  };
+}

@@ -6379,7 +6379,8 @@
             tender_amount: Number(order.tenderAmount) || orderTotal,
             change_amount: Number(order.changeAmount) || 0,
             status: "completed",
-            created_at: order.createdAt || new Date().toISOString()
+            created_at: order.createdAt || new Date().toISOString(),
+            ...(order.businessDayId ? { business_day_id: order.businessDayId } : {})
           };
 
           let res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_orders`, {
@@ -7621,6 +7622,9 @@
           payMethod: normalizedPm,
           payMethodLabel: getPaymentMethodBadgeLabel(normalizedPm),
           cashier: cashierName,
+          businessDayId: (() => {
+            try { return localStorage.getItem(`wazeer_pos_active_business_day_${branchId}`) || null; } catch (e) { return null; }
+          })(),
           isSynced: false
         };
 
