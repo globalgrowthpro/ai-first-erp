@@ -722,12 +722,12 @@ export function CashierMonthlySalesReport({
                   {/* Day # + Orders count */}
                   <div className="flex items-center justify-between gap-1 w-full">
                     <span
-                      className={`text-sm font-black ${
+                      className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-black shrink-0 ${
                         isSelected
-                          ? "text-purple-900"
+                          ? "bg-purple-800 text-white shadow-xs"
                           : hasActivity
-                            ? "text-slate-900"
-                            : "text-slate-400"
+                            ? "bg-slate-900 text-white"
+                            : "bg-slate-700/80 text-white"
                       }`}
                     >
                       {d.dayNum}
