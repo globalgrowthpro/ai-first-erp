@@ -8576,7 +8576,7 @@
             <button type="button" onclick="openNewOfflineShift()" class="w-full py-2.5 rounded-xl bg-[#D10056] text-white font-black cursor-pointer">${isAr ? "فتح" : "Open Shift"}</button>
           </div>
         `;
-      } else if (offlineShiftCloseStep === "review") {
+      } else if (offlineShiftCloseStep === "review" || offlineShiftCloseStep === "confirm") {
         const actualCash = Number(offlineShiftReviewData.actualCash) || 0;
         const variance = Math.round((actualCash - expectedCash) * 100) / 100;
         const isZero = variance === 0;
@@ -8592,6 +8592,7 @@
           ? `+${variance.toFixed(2)} ${ccy}`
           : `-${Math.abs(variance).toFixed(2)} ${ccy}`;
 
+        const isConfirming = offlineShiftCloseStep === "confirm";
         body.innerHTML = `
           <div class="p-3 rounded-2xl bg-sky-50 border border-sky-200 text-sky-900 font-bold text-xs flex items-center gap-2">
             <span>ℹ️</span>
@@ -8607,10 +8608,21 @@
               <strong class="font-mono text-lg">${varText}</strong>
             </div>
           </div>
+          ${isConfirming ? `
+          <div class="p-3.5 rounded-2xl bg-rose-50 border-2 border-rose-300 space-y-2.5">
+            <div class="text-xs font-black text-rose-800">⚠️ ${isAr ? "هل أنت متأكد من إغلاق الوردية نهائياً؟" : "Are you sure you want to permanently close this shift?"}</div>
+            <div class="text-[11px] text-rose-700">${isAr ? "لا يمكن التراجع بعد تأكيد الإغلاق وإرسال الجرد لمدير الفرع." : "This action cannot be undone once submitted."}</div>
+            <div class="flex gap-2">
+              <button type="button" onclick="closeOfflineShift()" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black cursor-pointer">✓ ${isAr ? "نعم، تأكيد إغلاق الوردية" : "Yes, Close Shift"}</button>
+              <button type="button" onclick="cancelOfflineShiftConfirm()" class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white font-bold cursor-pointer">${isAr ? "تراجع" : "Cancel"}</button>
+            </div>
+          </div>
+          ` : `
           <div class="flex gap-2">
-            <button type="button" onclick="closeOfflineShift()" class="flex-1 py-2.5 rounded-xl bg-[#D10056] hover:opacity-95 text-white font-black cursor-pointer">✓ ${isAr ? "تأكيد الإغلاق" : "Confirm Close"}</button>
+            <button type="button" onclick="askConfirmOfflineShiftClose()" class="flex-1 py-2.5 rounded-xl bg-[#D10056] hover:opacity-95 text-white font-black cursor-pointer">✓ ${isAr ? "تأكيد الإغلاق" : "Confirm Close"}</button>
             <button type="button" onclick="backToOfflineShiftInput()" class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white font-bold cursor-pointer">${isAr ? "تعديل المبلغ" : "Edit"}</button>
           </div>
+          `}
         `;
       } else {
         const openedLabel = shift.openedAt
@@ -8621,15 +8633,24 @@
             <span>${isAr ? "🟢 تم فتح الوردية بنجاح (نشطة)" : "🟢 Shift Open (Active)"}</span>
             <span class="font-mono text-[11px]">${shift.shiftNumber} • ${openedLabel}</span>
           </div>
-          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
-            <div>
-              <span class="text-[10px] text-slate-500 block">${isAr ? "رصيد الافتتاح (Opening Cash):" : "Opening Cash Float:"}</span>
-              <strong class="font-mono text-sm">${openingCash.toFixed(2)} ${ccy}</strong>
+          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <span class="text-[10px] text-slate-500 block">${isAr ? "رصيد الافتتاح (Opening Cash):" : "Opening Cash Float:"}</span>
+                <strong class="font-mono text-sm">${openingCash.toFixed(2)} ${ccy}</strong>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <input type="number" min="0" step="any" id="shift-opening-input" value="${openingCash}" class="w-24 px-2 py-1 rounded-lg border border-slate-300 font-mono font-bold text-center bg-white" />
+                <button type="button" onclick="saveOfflineOpeningCash()" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">${isAr ? "حفظ" : "Save"}</button>
+              </div>
             </div>
-            <div class="flex items-center gap-1.5">
-              <input type="number" min="0" step="any" id="shift-opening-input" value="${openingCash}" class="w-24 px-2 py-1 rounded-lg border border-slate-300 font-mono font-bold text-center bg-white" />
-              <button type="button" onclick="saveOfflineOpeningCash()" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">${isAr ? "اعتماد" : "Save"}</button>
+            ${openingCash > 0 ? `
+            <div class="text-[10px] font-bold px-2.5 py-1 rounded-lg ${shift.openingApprovalStatus === "approved" ? "bg-emerald-100 text-emerald-800 border border-emerald-200" : "bg-amber-100 text-amber-800 border border-amber-200"}">
+              ${shift.openingApprovalStatus === "approved"
+                ? (isAr ? "✅ تم قبول واعتماد الرصيد الافتتاحي من مدير الفرع" : "✅ Opening cash accepted by Branch Manager")
+                : (isAr ? "⏳ بانتظار قبول واعتماد مدير الفرع للرصيد الافتتاحي" : "⏳ Pending Branch Manager acceptance of opening cash")}
             </div>
+            ` : ""}
           </div>
           <div class="p-3 rounded-2xl border-2 border-[#D10056]/25 space-y-2">
             <label class="block font-black">${isAr ? "إدخال الرصيد الفعلي في الدرج *" : "Actual Cash in Drawer *"}</label>
@@ -8666,6 +8687,16 @@
       showShiftModal(false);
     }
 
+    function askConfirmOfflineShiftClose() {
+      offlineShiftCloseStep = "confirm";
+      showShiftModal(false);
+    }
+
+    function cancelOfflineShiftConfirm() {
+      offlineShiftCloseStep = "review";
+      showShiftModal(false);
+    }
+
     function previewOfflineShiftVariance(expectedCash) {
       const el = document.getElementById("shift-variance-preview");
       const valStr = document.getElementById("shift-counted-cash-input")?.value || "";
@@ -8691,7 +8722,11 @@
         return;
       }
       const shift = getActiveOfflineShift();
+      const needsManagerAccept = val > 0;
+      const approvalNote = needsManagerAccept ? "[OPENING_PENDING_MANAGER_APPROVAL]" : "";
       shift.openingCash = val;
+      shift.openingApprovalStatus = needsManagerAccept ? "pending" : "none";
+      if (approvalNote) shift.notes = approvalNote;
       saveActiveOfflineShift(shift);
       if (isOnline) {
         try {
@@ -8701,14 +8736,19 @@
             const q = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_shifts?branch_id=eq.${encodeURIComponent(shift.branchId)}&cashier_id=eq.${encodeURIComponent(shift.cashierId)}&status=eq.open&select=id&limit=1`, { headers: hdrs });
             const rows = q.ok ? await q.json() : [];
             if (Array.isArray(rows) && rows[0]?.id) {
-              await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_shifts?id=eq.${rows[0].id}`, { method: "PATCH", headers: hdrs, body: JSON.stringify({ opening_cash: val, updated_at: new Date().toISOString() }) });
+              await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_shifts?id=eq.${rows[0].id}`, { method: "PATCH", headers: hdrs, body: JSON.stringify({ opening_cash: val, notes: approvalNote || null, updated_at: new Date().toISOString() }) });
             } else {
-              await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_shifts`, { method: "POST", headers: hdrs, body: JSON.stringify({ shift_number: shift.shiftNumber, branch_id: shift.branchId, cashier_id: shift.cashierId, cashier_name: shift.cashierName, opened_at: shift.openedAt, opening_cash: val, status: "open", total_sales: 0, cash_sales: 0, card_sales: 0, wallet_sales: 0, orders_count: 0 }) });
+              await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_shifts`, { method: "POST", headers: hdrs, body: JSON.stringify({ shift_number: shift.shiftNumber, branch_id: shift.branchId, cashier_id: shift.cashierId, cashier_name: shift.cashierName, opened_at: shift.openedAt, opening_cash: val, notes: approvalNote || null, status: "open", total_sales: 0, cash_sales: 0, card_sales: 0, wallet_sales: 0, orders_count: 0 }) });
             }
           }
         } catch (e) {}
       }
-      showToast(currentLanguage === "ar" ? "تم اعتماد الرصيد الافتتاحي للوردية" : "Opening cash saved", "success");
+      showToast(
+        needsManagerAccept
+          ? (currentLanguage === "ar" ? "تم تسجيل الرصيد الافتتاحي — بانتظار قبول مدير الفرع" : "Opening cash saved — awaiting branch manager acceptance")
+          : (currentLanguage === "ar" ? "تم حفظ الرصيد الافتتاحي للوردية" : "Opening cash saved"),
+        "success"
+      );
       showShiftModal();
     }
 
@@ -8719,6 +8759,8 @@
       const cashierId = (activeCashier && (activeCashier.username || activeCashier.code)) || "cashier";
       const cashierName = activeCashier ? `${activeCashier.name} (${activeCashier.code})` : "كاشير";
       const shiftNum = `SHF-${branchId.slice(0, 4).toUpperCase()}-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Math.floor(100 + Math.random() * 899)}`;
+      const needsManagerAccept = val > 0;
+      const approvalNote = needsManagerAccept ? `[OPENING_PENDING_MANAGER_APPROVAL] ${openNotes}`.trim() : openNotes;
       const newShift = {
         shiftNumber: shiftNum,
         branchId,
@@ -8726,11 +8768,12 @@
         cashierName,
         openedAt: new Date().toISOString(),
         openingCash: val,
+        openingApprovalStatus: needsManagerAccept ? "pending" : "none",
         status: "open",
         closedAt: null,
         actualCash: null,
         variance: null,
-        notes: openNotes
+        notes: approvalNote
       };
       offlineShiftCloseStep = "input";
       offlineShiftReviewData = { actualCash: 0, notes: "" };
@@ -8742,7 +8785,7 @@
             await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_shifts`, {
               method: "POST",
               headers: { "apikey": SUPABASE_CONFIG.anonKey, "Authorization": `Bearer ${tok}`, "Content-Type": "application/json" },
-              body: JSON.stringify({ shift_number: shiftNum, branch_id: branchId, cashier_id: cashierId, cashier_name: cashierName, opened_at: newShift.openedAt, opening_cash: val, status: "open", total_sales: 0, cash_sales: 0, card_sales: 0, wallet_sales: 0, orders_count: 0 })
+              body: JSON.stringify({ shift_number: shiftNum, branch_id: branchId, cashier_id: cashierId, cashier_name: cashierName, opened_at: newShift.openedAt, opening_cash: val, notes: approvalNote || null, status: "open", total_sales: 0, cash_sales: 0, card_sales: 0, wallet_sales: 0, orders_count: 0 })
             });
           }
         } catch (e) {}

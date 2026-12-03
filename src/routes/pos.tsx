@@ -346,6 +346,7 @@ export interface CashierShiftData {
   shiftNumber: string;
   openedAt: string;
   openingCash: number;
+  openingApprovalStatus?: "none" | "pending" | "approved" | undefined;
   totalSales: number;
   cashSales: number;
   cardSales: number;
@@ -974,6 +975,12 @@ export function PosPage() {
         setUserShifts((prev) => {
           const next = { ...prev };
           for (const s of shiftsData) {
+            const notesStr = String((s as any).notes || "");
+            const openingApprovalStatus: "none" | "pending" | "approved" = notesStr.includes("[OPENING_APPROVED")
+              ? "approved"
+              : notesStr.includes("[OPENING_PENDING_MANAGER_APPROVAL]")
+                ? "pending"
+                : "none";
             next[s.cashier_id] = {
               shiftNumber: s.shift_number,
               openedAt: new Date(s.opened_at).toLocaleTimeString("en-US", {
@@ -982,6 +989,7 @@ export function PosPage() {
                 minute: "2-digit",
               }),
               openingCash: Number(s.opening_cash),
+              openingApprovalStatus,
               totalSales: Number(s.total_sales),
               cashSales: Number(s.cash_sales),
               cardSales: Number(s.card_sales),
@@ -1041,7 +1049,7 @@ export function PosPage() {
   // Blind Cash Drawer Count & Shift Reconciliation State
   const [countedCashInput, setCountedCashInput] = useState<string>("");
   const [countedCashNotes, setCountedCashNotes] = useState<string>("");
-  const [shiftCloseStep, setShiftCloseStep] = useState<"input" | "review">("input");
+  const [shiftCloseStep, setShiftCloseStep] = useState<"input" | "review" | "confirm">("input");
   const [isSubmittingShiftClose, setIsSubmittingShiftClose] = useState<boolean>(false);
   const [reconciledShifts, setReconciledShifts] = useState<
     Record<
@@ -1280,7 +1288,13 @@ export function PosPage() {
       toast.error(lang === "ar" ? "يرجى إدخال مبلغ افتتاحي صحيح (0 أو أكثر)" : "Please enter a valid opening cash amount (0 or more)");
       return;
     }
-    const updatedShift: CashierShiftData = { ...activeShift, openingCash: val };
+    const needsManagerAccept = val > 0;
+    const approvalNote = needsManagerAccept ? "[OPENING_PENDING_MANAGER_APPROVAL]" : "";
+    const updatedShift: CashierShiftData = {
+      ...activeShift,
+      openingCash: val,
+      openingApprovalStatus: needsManagerAccept ? "pending" : "none",
+    };
     setUserShifts((prev) => ({ ...prev, [activeCashier.id]: updatedShift }));
     try {
       const { data: existing } = await supabase
@@ -1291,18 +1305,23 @@ export function PosPage() {
         .eq("status", "open")
         .maybeSingle();
       if (existing) {
-        await supabase
+        await (supabase as any)
           .from("pos_shifts")
-          .update({ opening_cash: val, updated_at: new Date().toISOString() })
+          .update({
+            opening_cash: val,
+            notes: approvalNote || null,
+            updated_at: new Date().toISOString(),
+          })
           .eq("id", existing.id);
       } else {
-        await supabase.from("pos_shifts").insert({
+        await (supabase as any).from("pos_shifts").insert({
           shift_number: updatedShift.shiftNumber,
           branch_id: selectedBranch.id,
           cashier_id: activeCashier.id,
           cashier_name: pick(activeCashier.name.ar, activeCashier.name.en),
           status: "open",
           opening_cash: val,
+          notes: approvalNote || null,
           total_sales: updatedShift.totalSales,
           cash_sales: updatedShift.cashSales,
           card_sales: updatedShift.cardSales,
@@ -1310,10 +1329,24 @@ export function PosPage() {
           orders_count: updatedShift.ordersCount,
         });
       }
+      if (needsManagerAccept) {
+        await (supabase as any).from("audit_log").insert({
+          action: "OPENING_CASH_PENDING_APPROVAL",
+          actor_name: pick(activeCashier.name.ar, activeCashier.name.en),
+          entity: "pos_shifts",
+          entity_id: updatedShift.shiftNumber,
+          source: "human",
+          payload: { branch_id: selectedBranch.id, cashier_id: activeCashier.id, opening_cash: val },
+        });
+      }
       toast.success(
-        lang === "ar"
-          ? `تم اعتماد الرصيد الافتتاحي للدرج (${money(val)}) بنجاح`
-          : `Opening cash float (${money(val)}) saved`
+        needsManagerAccept
+          ? (lang === "ar"
+              ? `تم تسجيل الرصيد الافتتاحي (${money(val)}) — بانتظار قبول مدير الفرع`
+              : `Opening cash (${money(val)}) saved — awaiting branch manager acceptance`)
+          : (lang === "ar"
+              ? `تم حفظ الرصيد الافتتاحي للدرج (${money(val)}) بنجاح`
+              : `Opening cash float (${money(val)}) saved`)
       );
     } catch (err) {
       console.error("Failed to save opening cash:", err);
@@ -1332,10 +1365,12 @@ export function PosPage() {
       minute: "2-digit",
     });
 
+    const needsManagerAccept = openingVal > 0;
     const resetShift: CashierShiftData = {
       shiftNumber: newShiftNumber,
       openedAt: newOpenedAt,
       openingCash: openingVal,
+      openingApprovalStatus: needsManagerAccept ? "pending" : "none",
       totalSales: 0,
       cashSales: 0,
       cardSales: 0,
@@ -1346,13 +1381,14 @@ export function PosPage() {
     setUserShifts((prev) => ({ ...prev, [activeCashier.id]: resetShift }));
 
     try {
-      await supabase.from("pos_shifts").insert({
+      await (supabase as any).from("pos_shifts").insert({
         shift_number: newShiftNumber,
         branch_id: selectedBranch.id,
         cashier_id: activeCashier.id,
         cashier_name: pick(activeCashier.name.ar, activeCashier.name.en),
         status: "open",
         opening_cash: openingVal,
+        notes: needsManagerAccept ? "[OPENING_PENDING_MANAGER_APPROVAL]" : null,
         total_sales: 0,
         cash_sales: 0,
         card_sales: 0,
@@ -4364,33 +4400,48 @@ export function PosPage() {
                   shiftCloseStep === "input" ? (
                     <div className="space-y-4">
                       {/* Opening Cash Float Editor */}
-                      <div className="p-3 rounded-2xl bg-muted/30 border border-border/70 flex items-center justify-between gap-2">
-                        <div className="flex-1 min-w-0">
-                          <span className="text-[10px] font-bold text-muted-foreground block">
-                            {lang === "ar" ? "عهدة بداية الوردية (الافتتاحي):" : "Opening Cash Float:"}
-                          </span>
-                          <span className="text-xs font-mono font-black text-foreground">
-                            {money(activeShift.openingCash)}
-                          </span>
+                      <div className="p-3 rounded-2xl bg-muted/30 border border-border/70 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex-1 min-w-0">
+                            <span className="text-[10px] font-bold text-muted-foreground block">
+                              {lang === "ar" ? "عهدة بداية الوردية (الافتتاحي):" : "Opening Cash Float:"}
+                            </span>
+                            <span className="text-xs font-mono font-black text-foreground">
+                              {money(activeShift.openingCash)}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <input
+                              type="number"
+                              min="0"
+                              step="any"
+                              value={openingCashInput}
+                              onChange={(e) => setOpeningCashInput(e.target.value)}
+                              placeholder={String(activeShift.openingCash)}
+                              className="w-24 px-2 py-1 text-xs font-mono font-bold rounded-lg border border-border bg-card text-foreground text-center"
+                            />
+                            <button
+                              type="button"
+                              onClick={handleUpdateOpeningCash}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                            >
+                              {lang === "ar" ? "حفظ" : "Save"}
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <input
-                            type="number"
-                            min="0"
-                            step="any"
-                            value={openingCashInput}
-                            onChange={(e) => setOpeningCashInput(e.target.value)}
-                            placeholder={String(activeShift.openingCash)}
-                            className="w-24 px-2 py-1 text-xs font-mono font-bold rounded-lg border border-border bg-card text-foreground text-center"
-                          />
-                          <button
-                            type="button"
-                            onClick={handleUpdateOpeningCash}
-                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                        {activeShift.openingCash > 0 && (
+                          <div
+                            className={`text-[10px] font-bold px-2.5 py-1 rounded-lg flex items-center gap-1.5 ${
+                              activeShift.openingApprovalStatus === "approved"
+                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+                                : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                            }`}
                           >
-                            {lang === "ar" ? "اعتماد" : "Save"}
-                          </button>
-                        </div>
+                            {activeShift.openingApprovalStatus === "approved"
+                              ? (lang === "ar" ? "✅ تم قبول واعتماد الرصيد الافتتاحي من مدير الفرع" : "✅ Opening cash accepted by Branch Manager")
+                              : (lang === "ar" ? "⏳ بانتظار قبول واعتماد مدير الفرع للرصيد الافتتاحي" : "⏳ Pending Branch Manager acceptance of opening cash")}
+                          </div>
+                        )}
                       </div>
 
                       {/* Input: Write down Cash on Hand */}
@@ -4549,33 +4600,72 @@ export function PosPage() {
                             </div>
                           </div>
 
-                          <div className="flex gap-2 pt-1">
-                            <button
-                              type="button"
-                              disabled={isSubmittingShiftClose}
-                              onClick={async () => {
-                                await handleConfirmShiftClose();
-                                setShiftCloseStep("input");
-                              }}
-                              className="flex-1 py-3 px-4 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                            >
-                              <CheckCircle2 className="w-4 h-4" />
-                              <span>
-                                {isSubmittingShiftClose
-                                  ? (lang === "ar" ? "جاري إغلاق الوردية..." : "Closing Shift...")
-                                  : (lang === "ar" ? "تأكيد الإغلاق" : "Confirm Close")}
-                              </span>
-                            </button>
+                          {shiftCloseStep === "confirm" ? (
+                            <div className="p-4 rounded-2xl bg-rose-500/10 border-2 border-rose-500/40 space-y-3">
+                              <div className="flex items-start gap-2.5">
+                                <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                                <div>
+                                  <div className="text-xs font-black text-rose-700 dark:text-rose-300">
+                                    {lang === "ar"
+                                      ? "هل أنت متأكد من إغلاق الوردية نهائياً؟"
+                                      : "Are you sure you want to permanently close this shift?"}
+                                  </div>
+                                  <div className="text-[11px] text-muted-foreground mt-0.5">
+                                    {lang === "ar"
+                                      ? "لا يمكن التراجع بعد تأكيد الإغلاق وإرسال الجرد لمدير الفرع."
+                                      : "This action cannot be undone once submitted to the branch manager."}
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  disabled={isSubmittingShiftClose}
+                                  onClick={async () => {
+                                    await handleConfirmShiftClose();
+                                    setShiftCloseStep("input");
+                                  }}
+                                  className="flex-1 py-3 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                                >
+                                  <CheckCircle2 className="w-4 h-4" />
+                                  <span>
+                                    {isSubmittingShiftClose
+                                      ? (lang === "ar" ? "جاري إغلاق الوردية..." : "Closing Shift...")
+                                      : (lang === "ar" ? "نعم، تأكيد إغلاق الوردية" : "Yes, Close Shift")}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isSubmittingShiftClose}
+                                  onClick={() => setShiftCloseStep("review")}
+                                  className="px-4 py-3 rounded-xl border border-border/70 bg-card text-muted-foreground hover:text-foreground hover:bg-muted font-bold text-xs transition-all cursor-pointer"
+                                >
+                                  {lang === "ar" ? "تراجع" : "Cancel"}
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex gap-2 pt-1">
+                              <button
+                                type="button"
+                                disabled={isSubmittingShiftClose}
+                                onClick={() => setShiftCloseStep("confirm")}
+                                className="flex-1 py-3 px-4 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                              >
+                                <CheckCircle2 className="w-4 h-4" />
+                                <span>{lang === "ar" ? "تأكيد الإغلاق" : "Confirm Close"}</span>
+                              </button>
 
-                            <button
-                              type="button"
-                              disabled={isSubmittingShiftClose}
-                              onClick={() => setShiftCloseStep("input")}
-                              className="px-4 py-3 rounded-xl border border-border/70 bg-card text-muted-foreground hover:text-foreground hover:bg-muted font-bold text-xs transition-all cursor-pointer"
-                            >
-                              {lang === "ar" ? "تعديل المبلغ" : "Edit"}
-                            </button>
-                          </div>
+                              <button
+                                type="button"
+                                disabled={isSubmittingShiftClose}
+                                onClick={() => setShiftCloseStep("input")}
+                                className="px-4 py-3 rounded-xl border border-border/70 bg-card text-muted-foreground hover:text-foreground hover:bg-muted font-bold text-xs transition-all cursor-pointer"
+                              >
+                                {lang === "ar" ? "تعديل المبلغ" : "Edit"}
+                              </button>
+                            </div>
+                          )}
                         </div>
                       );
                     })()
