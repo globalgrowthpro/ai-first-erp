@@ -5244,6 +5244,9 @@
             try { localStorage.setItem("wazeer_pos_branches_cache", JSON.stringify(rows)); } catch (e) {}
             const isEn = typeof currentLanguage !== "undefined" && currentLanguage === "en";
             ALL_BRANCHES = rows.map(b => isEn ? (b.name_en || b.name_ar) : (b.name_ar || b.name_en)).filter(Boolean);
+            if (typeof renderProducts === "function" && Array.isArray(PRODUCTS) && PRODUCTS.length > 0) {
+              renderProducts();
+            }
           }
         }
       } catch (err) {
@@ -5623,6 +5626,10 @@
         });
         let headers = makeHdrs(tok);
 
+        if (typeof syncLiveBranchesFromCloud === "function") {
+          await syncLiveBranchesFromCloud(tok);
+        }
+
         let [prodRes, catRes, stockRes, whRes, discRes, bomRes, bomLinesRes] = await Promise.all([
           fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,reorder_level,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat&order=name_ar&limit=5000", { headers, cache: "no-store" }).catch(() => null),
           fetch(SUPABASE_CONFIG.url + "/rest/v1/categories?select=id,code,name_ar,name_en&order=name_ar&limit=1000", { headers, cache: "no-store" }).catch(() => null),
@@ -5630,7 +5637,8 @@
           fetch(SUPABASE_CONFIG.url + "/rest/v1/warehouses?select=id,code,name_ar,name_en&limit=1000", { headers, cache: "no-store" }).catch(() => null),
           fetch(SUPABASE_CONFIG.url + "/rest/v1/discounts?select=*&is_active=eq.true&limit=1000", { headers, cache: "no-store" }).catch(() => null),
           fetch(SUPABASE_CONFIG.url + "/rest/v1/boms?select=id,product_id,is_active&is_active=eq.true&limit=5000", { headers, cache: "no-store" }).catch(() => null),
-          fetch(SUPABASE_CONFIG.url + "/rest/v1/bom_lines?select=bom_id,component_product_id,quantity&limit=10000", { headers, cache: "no-store" }).catch(() => null)
+          fetch(SUPABASE_CONFIG.url + "/rest/v1/bom_lines?select=bom_id,component_product_id,quantity&limit=10000", { headers, cache: "no-store" }).catch(() => null),
+          syncLiveBranchesFromCloud(tok).catch(() => null)
         ]);
 
         if (prodRes && prodRes.status === 401) {
@@ -5668,6 +5676,9 @@
               isActive: Boolean(d.is_active)
             }));
             try { localStorage.setItem("wazeer_erp_discounts_v1", JSON.stringify(mappedDisc)); } catch (e) {}
+            if (typeof renderProducts === "function" && Array.isArray(PRODUCTS) && PRODUCTS.length > 0) {
+              renderProducts();
+            }
           }
         }
 
@@ -6045,6 +6056,9 @@
       const ordersSub = document.getElementById("orders-modal-cashier-sub");
       if (ordersSub && activeCashier) {
         ordersSub.textContent = `${activeCashier.name} (${activeCashier.code || "POS"}) • 📍 ${branchName} • طلبات الكاشير الحالية`;
+      }
+      if (typeof renderProducts === "function" && Array.isArray(PRODUCTS) && PRODUCTS.length > 0) {
+        renderProducts();
       }
     }
 
@@ -6907,10 +6921,13 @@
       const currentName = typeof currentBranchName === "string" ? currentBranchName : "";
       const matchedBranchObj =
         typeof matchBranchFromList === "function"
-          ? (matchBranchFromList(currentName) || matchBranchFromList(currentCode) || matchBranchFromList(currentBranchId))
+          ? (matchBranchFromList(currentName) ||
+             matchBranchFromList(currentCode) ||
+             matchBranchFromList(currentBranchId) ||
+             matchBranchFromList(activeCashier && (activeCashier.branchCode || activeCashier.branch)))
           : null;
-      const currentBranchUuid = matchedBranchObj && matchedBranchObj.id ? String(matchedBranchObj.id) : "";
-      const currentBranchSlug = (matchedBranchObj && matchedBranchObj.code ? String(matchedBranchObj.code) : "") || currentCode || currentBranchId;
+      const currentBranchUuid = matchedBranchObj && matchedBranchObj.id ? String(matchedBranchObj.id).trim().toLowerCase() : "";
+      const currentBranchSlug = ((matchedBranchObj && matchedBranchObj.code ? String(matchedBranchObj.code) : "") || currentCode || currentBranchId).trim().toLowerCase();
       const now = new Date();
       const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
@@ -6920,10 +6937,11 @@
         if (rule.endDate && todayStr > rule.endDate) continue;
 
         if (Array.isArray(rule.branchIds) && rule.branchIds.length > 0 && !rule.branchIds.includes("all")) {
+          const normalizedRuleBranches = rule.branchIds.map(b => String(b || "").trim().toLowerCase());
           const matchesBranch =
-            (currentBranchUuid && rule.branchIds.includes(currentBranchUuid)) ||
-            (currentBranchId && rule.branchIds.includes(currentBranchId)) ||
-            (currentBranchSlug && rule.branchIds.includes(currentBranchSlug));
+            (currentBranchUuid && normalizedRuleBranches.includes(currentBranchUuid)) ||
+            (currentBranchId && normalizedRuleBranches.includes(String(currentBranchId).trim().toLowerCase())) ||
+            (currentBranchSlug && normalizedRuleBranches.includes(currentBranchSlug));
           if (!matchesBranch) continue;
         }
 
