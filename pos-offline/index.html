@@ -6738,6 +6738,8 @@
 
       try {
         if (navigator.onLine && loginEmail) {
+          const authAbort = new AbortController();
+          const authTimer = setTimeout(() => authAbort.abort(), 4000);
           try {
             const authRes = await fetch(`${SUPABASE_CONFIG.url}/auth/v1/token?grant_type=password`, {
               method: "POST",
@@ -6745,8 +6747,10 @@
                 "apikey": SUPABASE_CONFIG.anonKey,
                 "Content-Type": "application/json"
               },
-              body: JSON.stringify({ email: loginEmail, password: rawPassword })
+              body: JSON.stringify({ email: loginEmail, password: rawPassword }),
+              signal: authAbort.signal
             });
+            clearTimeout(authTimer);
             if (authRes.ok) {
               const authData = await authRes.json();
               if (authData && authData.access_token) {
@@ -6767,7 +6771,8 @@
               return;
             }
           } catch (netErr) {
-            console.warn("Online Supabase login failed, falling back to offline cache:", netErr);
+            clearTimeout(authTimer);
+            console.warn("Online Supabase login failed/timed out, falling back to offline cache:", netErr);
           }
         }
 
@@ -6821,14 +6826,16 @@
 
         if (pInput) pInput.value = "";
 
-        // Fetch live cashier profile, role, & branch name dynamically from Supabase, then sync catalog & orders
+        // Fetch live cashier profile, role, & branch name dynamically in background, then sync catalog & orders
         if (navigator.onLine) {
-          const tok = liveAuthToken || await getSupabaseAuthToken(true).catch(() => null);
-          if (tok) {
-            await syncActiveCashierAndBranchFromCloud(tok, liveAuthUser);
-            syncLiveCatalogFromCloud();
-            syncPendingOrdersToDatabase();
-          }
+          (async () => {
+            const tok = liveAuthToken || await getSupabaseAuthToken(true).catch(() => null);
+            if (tok) {
+              await syncActiveCashierAndBranchFromCloud(tok, liveAuthUser).catch(() => null);
+              syncLiveCatalogFromCloud();
+              syncPendingOrdersToDatabase();
+            }
+          })();
         }
       } finally {
         if (btn) { btn.disabled = false; btn.classList.remove("opacity-70"); }
