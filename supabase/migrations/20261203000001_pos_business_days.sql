@@ -13,6 +13,10 @@ CREATE TABLE IF NOT EXISTS public.pos_operating_hours (
   closes_at time NOT NULL DEFAULT '03:00:00',
   weekdays integer[] NOT NULL DEFAULT ARRAY[0,1,2,3,4,5,6],
   allow_overtime_sales boolean NOT NULL DEFAULT false,
+  shift_templates jsonb NOT NULL DEFAULT '[
+    {"id":"morning","nameAr":"الوردية الصباحية","nameEn":"Morning Shift","startTime":"10:00","endTime":"18:00","isActive":true,"icon":"sun"},
+    {"id":"evening","nameAr":"الوردية المسائية","nameEn":"Evening Shift","startTime":"18:00","endTime":"03:00","isActive":true,"icon":"moon"}
+  ]'::jsonb,
   updated_by text,
   reason text,
   created_at timestamptz NOT NULL DEFAULT now(),
