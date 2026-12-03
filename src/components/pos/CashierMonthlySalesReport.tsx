@@ -724,10 +724,10 @@ export function CashierMonthlySalesReport({
                     <span
                       className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-black shrink-0 ${
                         isSelected
-                          ? "bg-purple-800 text-white shadow-xs"
+                          ? "bg-emerald-900 text-white shadow-xs ring-2 ring-emerald-300"
                           : hasActivity
-                            ? "bg-slate-900 text-white"
-                            : "bg-slate-700/80 text-white"
+                            ? "bg-emerald-800 text-white"
+                            : "bg-emerald-900/60 text-white"
                       }`}
                     >
                       {d.dayNum}
