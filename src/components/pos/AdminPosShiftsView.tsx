@@ -1605,13 +1605,34 @@ export function AdminPosShiftsView() {
           branchLabel={
             effectiveBranch === "all"
               ? (lang === "ar" ? "الإعداد الافتراضي لكافة الفروع" : "Company Default (All Branches)")
-              : resolveBranchName(effectiveBranch, dynamicBranchNamesMap)[lang === "ar" ? "ar" : "en"]
+              : resolveBranchName(effectiveBranch, dynamicBranchMap)[lang === "ar" ? "ar" : "en"]
           }
-          branchOrders={liveOrders.filter((o) => effectiveBranch === "all" || o.branchId === effectiveBranch)}
+          branchOrders={orders.filter((o) => effectiveBranch === "all" || o.branchId === effectiveBranch)}
           openShiftsCount={
             shifts.filter((s) => s.status === "open" && (effectiveBranch === "all" || s.branchId === effectiveBranch)).length
           }
           isAdminMode={!isBranchRestricted}
+          branchShifts={shifts
+            .filter((s) => effectiveBranch === "all" || s.branchId === effectiveBranch)
+            .map((s) => ({
+              id: s.id,
+              shiftNumber: s.shiftNumber,
+              cashierId: s.cashierId,
+              cashierName: s.cashierName,
+              branchId: s.branchId,
+              openedAt: s.openedAt,
+              closedAt: s.closedAt,
+              openingCash: s.startingAmount,
+              totalSales: s.totalSales,
+              cashSales: s.cashSales,
+              cardSales: s.cardSales,
+              walletSales: s.walletSales,
+              ordersCount: s.totalEntries,
+              status: s.status,
+              actualCash: s.closingCashierAddAmount,
+              variance: s.variance,
+              notes: s.notes,
+            }))}
         />
       )}
 

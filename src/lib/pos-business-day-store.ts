@@ -1,6 +1,21 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
+export interface ShiftTemplate {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  startTime: string; // HH:mm
+  endTime: string;   // HH:mm
+  isActive: boolean;
+  icon?: "sun" | "moon" | undefined;
+}
+
+export const DEFAULT_SHIFT_TEMPLATES: ShiftTemplate[] = [
+  { id: "morning", nameAr: "الوردية الصباحية", nameEn: "Morning Shift", startTime: "10:00", endTime: "18:00", isActive: true, icon: "sun" },
+  { id: "evening", nameAr: "الوردية المسائية", nameEn: "Evening Shift", startTime: "18:00", endTime: "03:00", isActive: true, icon: "moon" },
+];
+
 export interface PosOperatingHours {
   id: string;
   branchId: string;
@@ -9,6 +24,7 @@ export interface PosOperatingHours {
   opensAt: string;
   closesAt: string;
   allowOvertimeSales: boolean;
+  shiftTemplates: ShiftTemplate[];
   updatedBy?: string | undefined;
   reason?: string | undefined;
   updatedAt?: string | undefined;
@@ -29,6 +45,73 @@ export interface PosBusinessDay {
   status: "open" | "closing" | "closed";
   notes?: string | undefined;
   closingSnapshot?: Record<string, any> | null | undefined;
+}
+
+export function timeToMinutes(hhmm: string): number {
+  const [h = 0, m = 0] = String(hhmm || "00:00").split(":").map(Number);
+  return h * 60 + m;
+}
+
+export function formatTime12h(hhmm: string, isAr: boolean): string {
+  const [hRaw = 0, mRaw = 0] = String(hhmm || "00:00").split(":").map(Number);
+  const ampm = hRaw >= 12 ? (isAr ? "م" : "PM") : (isAr ? "ص" : "AM");
+  const h12 = hRaw % 12 === 0 ? 12 : hRaw % 12;
+  return `${String(h12).padStart(2, "0")}:${String(mRaw).padStart(2, "0")} ${ampm}`;
+}
+
+export function computeShiftDurationHours(startTime: string, endTime: string): { hours: number; nextDay: boolean } {
+  const s = timeToMinutes(startTime);
+  const e = timeToMinutes(endTime);
+  const nextDay = e <= s;
+  const mins = nextDay ? 24 * 60 - s + e : e - s;
+  return { hours: Math.round((mins / 60) * 100) / 100, nextDay };
+}
+
+export function validateShiftTemplates(
+  opensAt: string,
+  closesAt: string,
+  shifts: ShiftTemplate[]
+): { valid: boolean; noOverlap: boolean; withinDay: boolean; messageAr: string; messageEn: string } {
+  const openM = timeToMinutes(opensAt);
+  const closeRaw = timeToMinutes(closesAt);
+  const closeM = closeRaw <= openM ? closeRaw + 24 * 60 : closeRaw;
+
+  const toRel = (t: string) => {
+    const m = timeToMinutes(t);
+    return m < openM ? m + 24 * 60 : m;
+  };
+
+  const activeShifts = shifts.filter((s) => s.isActive);
+  let withinDay = true;
+  const intervals: Array<{ start: number; end: number }> = [];
+
+  for (const sh of activeShifts) {
+    const sRel = toRel(sh.startTime);
+    let eRel = toRel(sh.endTime);
+    if (eRel <= sRel) eRel += 24 * 60;
+    if (sRel < openM || eRel > closeM) {
+      withinDay = false;
+    }
+    intervals.push({ start: sRel, end: eRel });
+  }
+
+  intervals.sort((a, b) => a.start - b.start);
+  let noOverlap = true;
+  for (let i = 1; i < intervals.length; i++) {
+    if (intervals[i]!.start < intervals[i - 1]!.end) {
+      noOverlap = false;
+      break;
+    }
+  }
+
+  const valid = withinDay && noOverlap && openM !== closeRaw;
+  return {
+    valid,
+    noOverlap,
+    withinDay,
+    messageAr: valid ? "الإعدادات صحيحة" : !noOverlap ? "يوجد تداخل بين الورديات" : "بعض الورديات خارج ساعات يوم التشغيل",
+    messageEn: valid ? "Configuration is valid" : !noOverlap ? "Overlap detected between shifts" : "Shifts exceed business day hours",
+  };
 }
 
 export function computeSchedulePreview(
@@ -53,6 +136,9 @@ export function computeSchedulePreview(
 }
 
 function mapHours(row: any): PosOperatingHours {
+  const templates = Array.isArray(row.shift_templates) && row.shift_templates.length > 0
+    ? row.shift_templates
+    : DEFAULT_SHIFT_TEMPLATES;
   return {
     id: row.id,
     branchId: row.branch_id,
@@ -61,6 +147,7 @@ function mapHours(row: any): PosOperatingHours {
     opensAt: String(row.opens_at || "10:00:00").slice(0, 5),
     closesAt: String(row.closes_at || "03:00:00").slice(0, 5),
     allowOvertimeSales: Boolean(row.allow_overtime_sales),
+    shiftTemplates: templates,
     updatedBy: row.updated_by || undefined,
     reason: row.reason || undefined,
     updatedAt: row.updated_at || undefined,
@@ -149,12 +236,13 @@ export function usePosBusinessDayStore(branchId?: string) {
       branchId: string;
       opensAt: string;
       closesAt: string;
-      timezone?: string;
-      effectiveFrom?: string;
-      allowOvertimeSales?: boolean;
-      updatedBy?: string;
-      reason?: string;
-    }): Promise<{ ok: boolean; error?: string }> => {
+      timezone?: string | undefined;
+      effectiveFrom?: string | undefined;
+      allowOvertimeSales?: boolean | undefined;
+      shiftTemplates?: ShiftTemplate[] | undefined;
+      updatedBy?: string | undefined;
+      reason?: string | undefined;
+    }): Promise<{ ok: boolean; error?: string | undefined }> => {
       if (params.opensAt === params.closesAt) {
         return { ok: false, error: "Opening and closing times cannot be identical" };
       }
@@ -168,6 +256,7 @@ export function usePosBusinessDayStore(branchId?: string) {
           opens_at: params.opensAt.length === 5 ? `${params.opensAt}:00` : params.opensAt,
           closes_at: params.closesAt.length === 5 ? `${params.closesAt}:00` : params.closesAt,
           allow_overtime_sales: Boolean(params.allowOvertimeSales),
+          shift_templates: params.shiftTemplates || DEFAULT_SHIFT_TEMPLATES,
           updated_by: params.updatedBy || null,
           reason: params.reason || null,
           updated_at: new Date().toISOString(),
@@ -184,10 +273,10 @@ export function usePosBusinessDayStore(branchId?: string) {
   const openBusinessDay = useCallback(
     async (params: {
       branchId: string;
-      businessDate?: string;
-      openedBy?: string;
-      notes?: string;
-    }): Promise<{ ok: boolean; day?: PosBusinessDay; error?: string }> => {
+      businessDate?: string | undefined;
+      openedBy?: string | undefined;
+      notes?: string | undefined;
+    }): Promise<{ ok: boolean; day?: PosBusinessDay | undefined; error?: string | undefined }> => {
       const sb = supabase as any;
       const { data, error } = await sb.rpc("open_pos_business_day", {
         p_branch_id: params.branchId,
@@ -205,9 +294,9 @@ export function usePosBusinessDayStore(branchId?: string) {
   const closeBusinessDay = useCallback(
     async (params: {
       businessDayId: string;
-      closedBy?: string;
-      notes?: string;
-    }): Promise<{ ok: boolean; day?: PosBusinessDay; error?: string }> => {
+      closedBy?: string | undefined;
+      notes?: string | undefined;
+    }): Promise<{ ok: boolean; day?: PosBusinessDay | undefined; error?: string | undefined }> => {
       const sb = supabase as any;
       const { data, error } = await sb.rpc("close_pos_business_day", {
         p_business_day_id: params.businessDayId,

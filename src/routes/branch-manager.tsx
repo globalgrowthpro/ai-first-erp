@@ -1105,6 +1105,7 @@ function BranchManagerPage() {
               branchOrders={branchOrders}
               openShiftsCount={openShifts.length}
               isAdminMode={isAdmin}
+              branchShifts={enrichedShifts}
             />
           )}
 
