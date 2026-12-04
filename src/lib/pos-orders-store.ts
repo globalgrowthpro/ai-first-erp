@@ -351,37 +351,77 @@ export function generateRealisticPosSeedOrders(): AdminPosOrder[] {
 }
 
 export let cachedLatestPosOrders: AdminPosOrder[] = [];
+let inFlightPosOrdersPromise: Promise<AdminPosOrder[]> | null = null;
+
+async function fetchAllPaginated(
+  table: "pos_orders" | "pos_order_items",
+  columns: string,
+  orderCol: string,
+  maxRows = 50000
+): Promise<any[]> {
+  const PAGE_SIZE = 1000;
+  const firstRes = await (supabase as any)
+    .from(table)
+    .select(columns, { count: "exact" })
+    .order(orderCol, { ascending: false })
+    .range(0, PAGE_SIZE - 1);
+
+  if (firstRes.error) {
+    console.error(`Supabase ${table} query error:`, firstRes.error);
+    return [];
+  }
+
+  const firstBatch: any[] = Array.isArray(firstRes.data) ? firstRes.data : [];
+  if (firstBatch.length < PAGE_SIZE) return firstBatch;
+
+  const totalCount = Math.min(Number(firstRes.count) || maxRows, maxRows);
+  const offsets: number[] = [];
+  for (let from = PAGE_SIZE; from < totalCount; from += PAGE_SIZE) {
+    offsets.push(from);
+  }
+
+  if (offsets.length === 0) return firstBatch;
+
+  const restPages = await Promise.all(
+    offsets.map(async (from) => {
+      const res = await (supabase as any)
+        .from(table)
+        .select(columns)
+        .order(orderCol, { ascending: false })
+        .range(from, from + PAGE_SIZE - 1);
+      return Array.isArray(res.data) ? res.data : [];
+    })
+  );
+
+  return [firstBatch, ...restPages].flat();
+}
 
 export async function fetchLivePosOrders(): Promise<AdminPosOrder[]> {
-  try {
-    const PAGE_SIZE = 1000;
-    const MAX_ROWS = 50000;
-    const dbOrders: any[] = [];
+  if (inFlightPosOrdersPromise) return inFlightPosOrdersPromise;
 
-    for (let from = 0; from < MAX_ROWS; from += PAGE_SIZE) {
-      const { data: batch, error: dbErr } = await supabase
-        .from("pos_orders")
-        .select("*, pos_order_items(*)")
-        .order("created_at", { ascending: false })
-        .range(from, from + PAGE_SIZE - 1);
+  inFlightPosOrdersPromise = (async () => {
+    try {
+      // Fetch pos_orders and pos_order_items separately in parallel (avoids slow PostgREST lateral join with RLS)
+      const [dbOrders, dbItems] = await Promise.all([
+        fetchAllPaginated("pos_orders", "*", "created_at", 50000),
+        fetchAllPaginated(
+          "pos_order_items",
+          "id,order_id,sku,name_ar,name_en,quantity,unit_price,total_price,notes",
+          "id",
+          100000
+        ),
+      ]);
 
-      if (dbErr) {
-        console.error("Supabase pos_orders query error:", dbErr);
+      if (dbOrders.length === 0 && cachedLatestPosOrders.length > 0) {
         return cachedLatestPosOrders;
       }
 
-      if (!Array.isArray(batch) || batch.length === 0) break;
-      dbOrders.push(...batch);
-      if (batch.length < PAGE_SIZE) break;
-    }
-
-    const mappedDbOrders: AdminPosOrder[] = [];
-
-    if (dbOrders.length > 0) {
-      for (const row of dbOrders) {
-        const brInfo = parseBranchInfo(row.branch_id);
-
-        const items: PosOrderItemRecord[] = (row.pos_order_items || []).map((it: any) => ({
+      const itemsByOrderId = new Map<string, PosOrderItemRecord[]>();
+      for (const it of dbItems) {
+        const oid = String(it.order_id || "");
+        if (!oid) continue;
+        const list = itemsByOrderId.get(oid) ?? [];
+        list.push({
           id: it.id || `item-${Math.random()}`,
           sku: it.sku || "SKU-001",
           name: parseItemName(it.name_ar ? { ar: it.name_ar, en: it.name_en || it.name_ar } : it.sku),
@@ -389,7 +429,15 @@ export async function fetchLivePosOrders(): Promise<AdminPosOrder[]> {
           unitPrice: Number(it.unit_price) || 0,
           totalPrice: Number(it.total_price || (it.quantity * it.unit_price) || 0),
           notes: it.notes || undefined,
-        }));
+        });
+        itemsByOrderId.set(oid, list);
+      }
+
+      const mappedDbOrders: AdminPosOrder[] = [];
+
+      for (const row of dbOrders) {
+        const brInfo = parseBranchInfo(row.branch_id);
+        const items: PosOrderItemRecord[] = itemsByOrderId.get(String(row.id)) ?? [];
 
         const plat = row.order_platform || "direct";
         const platInfo = PLATFORM_NAMES_MAP[plat];
@@ -429,17 +477,21 @@ export async function fetchLivePosOrders(): Promise<AdminPosOrder[]> {
           items,
         });
       }
+
+      // Strictly reflect real live database orders (no fake/seed fallback when DB is empty)
+      mappedDbOrders.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+      cachedLatestPosOrders = mappedDbOrders;
+      return mappedDbOrders;
+    } catch (e: any) {
+      console.error("Error fetching live POS orders:", e);
+      return cachedLatestPosOrders;
+    } finally {
+      inFlightPosOrdersPromise = null;
     }
+  })();
 
-    // Strictly reflect real live database orders (no fake/seed fallback when DB is empty)
-    mappedDbOrders.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-
-    cachedLatestPosOrders = mappedDbOrders;
-    return mappedDbOrders;
-  } catch (e: any) {
-    console.error("Error fetching live POS orders:", e);
-    return cachedLatestPosOrders;
-  }
+  return inFlightPosOrdersPromise;
 }
 
 // Background prefetch live orders on load
