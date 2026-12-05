@@ -1442,31 +1442,38 @@ export function InventoryImportModal({
             vipClientsRaw.includes("الكل") ||
             vipClientsRaw.includes("شامل")
           ) {
-            vipClientIds = ["all"];
+            vipClientIds = ["ALL_VIP"];
           } else {
-            const parts = vipClientsRaw.split(/[,،;\n]+/).map((s) => s.trim()).filter(Boolean);
+            const parts = vipClientsRaw
+              .split(/[,،;\n]+/)
+              .map((s) => s.replace(/^⭐\s*/, "").trim())
+              .filter(Boolean);
             vipClientIds = parts.map((part) => {
+              const pLow = part.toLowerCase();
               const match = partners.find(
                 (p) =>
                   p.id === part ||
-                  p.name.ar.toLowerCase() === part.toLowerCase() ||
-                  p.name.en?.toLowerCase() === part.toLowerCase() ||
-                  p.name.ar.includes(part) ||
-                  part.includes(p.name.ar)
+                  p.name.ar.trim().toLowerCase() === pLow ||
+                  p.name.en?.trim().toLowerCase() === pLow ||
+                  p.name.ar.trim().toLowerCase().includes(pLow) ||
+                  pLow.includes(p.name.ar.trim().toLowerCase())
               );
               if (match) return match.id;
               const matchKnown = KNOWN_VIP_CLIENTS.find(
                 (k) =>
                   k.id === part ||
-                  k.name.toLowerCase() === part.toLowerCase() ||
-                  k.nameEn.toLowerCase() === part.toLowerCase() ||
-                  k.name.includes(part) ||
-                  part.includes(k.name)
+                  k.name.trim().toLowerCase() === pLow ||
+                  k.nameEn.trim().toLowerCase() === pLow ||
+                  k.name.trim().toLowerCase().includes(pLow) ||
+                  pLow.includes(k.name.trim().toLowerCase())
               );
               if (matchKnown) return matchKnown.id;
               return part;
             });
           }
+        }
+        if (vipPrice && vipPrice > 0 && vipClientIds.length === 0) {
+          vipClientIds = ["ALL_VIP"];
         }
 
         const vipValidUntilRaw = String(

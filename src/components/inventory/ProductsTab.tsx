@@ -729,11 +729,12 @@ export function ProductsTab({
       if (selectedVipFilter !== "all") {
         const hasVip = Boolean(p.vipPrice && Number(p.vipPrice) > 0);
         if (!hasVip) return false;
+        const ids = p.vipClientIds || [];
+        const isGlobalVip = ids.some((c) => c === "ALL_VIP" || c === "*" || String(c).toLowerCase() === "all");
         if (selectedVipFilter === "ALL_VIP") {
-          if (!p.vipClientIds?.includes("ALL_VIP")) return false;
+          if (!isGlobalVip) return false;
         } else if (selectedVipFilter !== "any_vip") {
-          const ids = p.vipClientIds || [];
-          if (!ids.includes(selectedVipFilter) && !ids.includes("ALL_VIP")) return false;
+          if (!ids.includes(selectedVipFilter) && !isGlobalVip) return false;
         }
       }
       if (!q) return true;

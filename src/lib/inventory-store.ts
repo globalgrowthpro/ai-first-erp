@@ -585,7 +585,9 @@ export function getEffectiveProductPrice(
   }
 
   const cleanTarget = clientIdOrName.trim().toLowerCase();
-  const isAllVip = clientIds.some((c) => c === "ALL_VIP" || c === "*");
+  const isAllVip = clientIds.some(
+    (c) => c === "ALL_VIP" || c === "*" || String(c).toLowerCase() === "all"
+  );
   const matchesClient =
     isAllVip ||
     clientIds.some((idOrName) => {
@@ -939,8 +941,13 @@ export async function fetchDatabaseState() {
           group: p.product_group || undefined,
           branchId: p.branch_id || undefined,
           showOnPos: p.show_on_pos !== undefined ? Boolean(p.show_on_pos) : (isRaw ? false : true),
-          vipPrice: p.vip_price !== undefined && p.vip_price !== null ? Number(p.vip_price) : readCachedVipRules().get(p.sku?.toUpperCase() || p.id?.toUpperCase())?.vipPrice,
-          vipClientIds: p.vip_client_ids || readCachedVipRules().get(p.sku?.toUpperCase() || p.id?.toUpperCase())?.vipClientIds || [],
+          vipPrice: p.vip_price !== undefined && p.vip_price !== null && Number(p.vip_price) > 0
+            ? Number(p.vip_price)
+            : readCachedVipRules().get(p.sku?.toUpperCase() || p.id?.toUpperCase())?.vipPrice,
+          vipClientIds:
+            Array.isArray(p.vip_client_ids) && p.vip_client_ids.length > 0
+              ? p.vip_client_ids
+              : readCachedVipRules().get(p.sku?.toUpperCase() || p.id?.toUpperCase())?.vipClientIds || [],
           vipValidUntil: p.vip_valid_until || readCachedVipRules().get(p.sku?.toUpperCase() || p.id?.toUpperCase())?.vipValidUntil || undefined,
           vat: p.vat !== undefined && p.vat !== null ? Number(p.vat) : (readCachedVatRules().get(p.sku?.toUpperCase() || p.id?.toUpperCase()) ?? 14),
         };
@@ -1274,6 +1281,9 @@ export function useInventoryStore() {
       product_group: prod.group || null,
       branch_id: resolvedBranchId,
       show_on_pos: resolvedShowOnPos,
+      ...(prod.vipPrice !== undefined ? { vip_price: prod.vipPrice && prod.vipPrice > 0 ? prod.vipPrice : null } : {}),
+      ...(prod.vipClientIds !== undefined ? { vip_client_ids: prod.vipClientIds } : {}),
+      ...(prod.vipValidUntil !== undefined ? { vip_valid_until: prod.vipValidUntil || null } : {}),
     };
 
     let savedRow: any = null;
@@ -1354,6 +1364,9 @@ export function useInventoryStore() {
       dbUpdate.branch_id = isValidUuid(updates.branchId) ? updates.branchId : null;
     }
     if (updates.showOnPos !== undefined) dbUpdate.show_on_pos = updates.showOnPos;
+    if (updates.vipPrice !== undefined) dbUpdate.vip_price = updates.vipPrice && updates.vipPrice > 0 ? updates.vipPrice : null;
+    if (updates.vipClientIds !== undefined) dbUpdate.vip_client_ids = updates.vipClientIds;
+    if (updates.vipValidUntil !== undefined) dbUpdate.vip_valid_until = updates.vipValidUntil || null;
 
     // Optimistically update in-memory state so user edits take effect immediately
     const normalizedUpdates = {
