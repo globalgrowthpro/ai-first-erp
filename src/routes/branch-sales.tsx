@@ -53,26 +53,48 @@ function BranchSalesReportPage() {
   const { orders, loading, refresh } = usePosOrdersStore();
   const [mounted, setMounted] = useState(false);
   const [fallbackShifts, setFallbackShifts] = useState<any[]>([]);
+  const [dbBranches, setDbBranches] = useState<Array<{ id: string; code: string; ar: string; en: string }>>([]);
   const [branchMap, setBranchMap] = useState<Map<string, { ar: string; en: string }>>(new Map());
+
+  const loadLiveMeta = async () => {
+    try {
+      const [{ data: sh }, { data: br }] = await Promise.all([
+        supabase.from("pos_shifts").select("*").order("opened_at", { ascending: false }).limit(200),
+        supabase
+          .from("branches")
+          .select("id, code, name_ar, name_en, is_active")
+          .order("created_at", { ascending: true }),
+      ]);
+      if (sh) setFallbackShifts(sh);
+      if (br) {
+        const m = new Map<string, { ar: string; en: string }>();
+        const list: Array<{ id: string; code: string; ar: string; en: string }> = [];
+        for (const b of br as any[]) {
+          const ar = String(b.name_ar || b.code || b.id || "").trim();
+          const en = String(b.name_en || b.name_ar || b.code || b.id || "").trim();
+          if (b.id) m.set(String(b.id), { ar, en });
+          if (b.code) {
+            m.set(String(b.code), { ar, en });
+            m.set(String(b.code).toLowerCase(), { ar, en });
+          }
+          if (b.is_active !== false && (b.code || b.id)) {
+            list.push({
+              id: String(b.id || b.code),
+              code: String(b.code || b.id),
+              ar,
+              en,
+            });
+          }
+        }
+        setBranchMap(m);
+        setDbBranches(list);
+      }
+    } catch {}
+  };
 
   useEffect(() => {
     setMounted(true);
-    Promise.all([
-      supabase.from("pos_shifts").select("*").order("opened_at", { ascending: false }).limit(200),
-      supabase.from("branches").select("id, code, name_ar, name_en"),
-    ])
-      .then(([{ data: sh }, { data: br }]) => {
-        if (sh) setFallbackShifts(sh);
-        if (br) {
-          const m = new Map<string, { ar: string; en: string }>();
-          for (const b of br as any[]) {
-            if (b.id) m.set(b.id, { ar: b.name_ar || b.code, en: b.name_en || b.code });
-            if (b.code) m.set(b.code, { ar: b.name_ar || b.code, en: b.name_en || b.code });
-          }
-          setBranchMap(m);
-        }
-      })
-      .catch(() => {});
+    loadLiveMeta();
   }, []);
 
   const isAdmin = mounted ? currentUser.role === "admin" : true;
@@ -258,12 +280,54 @@ function BranchSalesReportPage() {
     );
   }, [branchRows]);
 
+  // Dynamic branch options from live Supabase `branches` table + any branch found in live orders/shifts
   const branchFilterOptions = useMemo(() => {
-    const entries = Object.entries(BRANCH_NAMES_MAP).filter(
-      ([id]) => !id.includes("-")
+    const byKey = new Map<string, { id: string; ar: string; en: string }>();
+    const seenLabels = new Set<string>();
+
+    const addOption = (id: string, ar: string, en: string) => {
+      const cleanId = String(id || "").trim();
+      const cleanAr = String(ar || cleanId).trim();
+      const cleanEn = String(en || cleanAr).trim();
+      if (!cleanId) return;
+      const labelKey = cleanAr.toLowerCase();
+      if (byKey.has(cleanId.toLowerCase()) || seenLabels.has(labelKey)) return;
+      byKey.set(cleanId.toLowerCase(), { id: cleanId, ar: cleanAr, en: cleanEn });
+      seenLabels.add(labelKey);
+    };
+
+    for (const b of dbBranches) {
+      addOption(b.code || b.id, b.ar, b.en);
+    }
+
+    for (const o of orders) {
+      if (!o.branchId) continue;
+      const resolved = resolveBranchName(o.branchId, branchMap);
+      addOption(o.branchId, resolved.ar || o.branchName?.ar || o.branchId, resolved.en || o.branchName?.en || o.branchId);
+    }
+
+    for (const s of fallbackShifts) {
+      const rawBr = String(s.branch_id || "").trim();
+      if (!rawBr) continue;
+      const resolved = resolveBranchName(rawBr, branchMap);
+      addOption(rawBr, resolved.ar, resolved.en);
+    }
+
+    return Array.from(byKey.values());
+  }, [dbBranches, orders, fallbackShifts, branchMap]);
+
+  const effectiveBranchLabel = useMemo(() => {
+    if (effectiveBranch === "all") return { ar: "الكل", en: "All" };
+    const opt = branchFilterOptions.find(
+      (b) => b.id.toLowerCase() === effectiveBranch.toLowerCase()
     );
-    return entries.map(([id, info]) => ({ id, ar: info.ar, en: info.en }));
-  }, []);
+    if (opt) return { ar: opt.ar, en: opt.en };
+    const resolved = resolveBranchName(effectiveBranch, branchMap);
+    return {
+      ar: resolved.ar || BRANCH_NAMES_MAP[effectiveBranch]?.ar || effectiveBranch,
+      en: resolved.en || BRANCH_NAMES_MAP[effectiveBranch]?.en || effectiveBranch,
+    };
+  }, [effectiveBranch, branchFilterOptions, branchMap]);
 
   const handleExportCsv = () => {
     const header = [
@@ -345,7 +409,10 @@ function BranchSalesReportPage() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={refresh}
+              onClick={() => {
+                refresh();
+                loadLiveMeta();
+              }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-background hover:bg-muted text-xs font-bold cursor-pointer"
             >
               <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
@@ -379,10 +446,7 @@ function BranchSalesReportPage() {
             </span>
             {isBranchRestricted ? (
               <span className="rounded-lg border border-border bg-muted/60 px-2.5 py-1 text-xs font-bold text-foreground">
-                {pick(
-                  BRANCH_NAMES_MAP[effectiveBranch]?.ar || effectiveBranch,
-                  BRANCH_NAMES_MAP[effectiveBranch]?.en || effectiveBranch
-                )}
+                {pick(effectiveBranchLabel.ar, effectiveBranchLabel.en)}
               </span>
             ) : (
               <select
@@ -459,12 +523,7 @@ function BranchSalesReportPage() {
         <div className="bg-cyan-100 dark:bg-cyan-950/60 border-b border-cyan-300 dark:border-cyan-800 px-4 py-2 flex flex-wrap items-center justify-around gap-4 text-xs font-black text-slate-900 dark:text-cyan-100">
           <span>
             {pick("السلسلة:", "Chain:")}{" "}
-            {effectiveBranch === "all"
-              ? pick("الكل", "All")
-              : pick(
-                  BRANCH_NAMES_MAP[effectiveBranch]?.ar || effectiveBranch,
-                  BRANCH_NAMES_MAP[effectiveBranch]?.en || effectiveBranch
-                )}
+            {pick(effectiveBranchLabel.ar, effectiveBranchLabel.en)}
           </span>
           <span>
             {pick("من:", "From:")} <span className="font-mono">{fromDate || "—"}</span>
