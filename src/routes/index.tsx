@@ -349,6 +349,10 @@ function Dashboard() {
 
   const dailyOperatingExpenses = Math.round(liveExpenses / 30);
 
+  // Temporary display override: show zero balance for Inventory Value, Receivables, Cash, and Net Profit
+  // while keeping all underlying calculation logic intact. Flip to `false` to restore live balances.
+  const SHOW_ZERO_DASHBOARD_BALANCES = true;
+
   // Daily Net Profit = Daily Gross Sales - Daily Material Purchases - Prorated Daily OpEx
   const liveNetProfit = useMemo(() => {
     if (liveTotalSales === 0 && liveTotalPurchases === 0) return 0;
@@ -613,14 +617,14 @@ function Dashboard() {
         <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
           <KpiCard label={t("kpi_sales")} value={money(liveTotalSales)} color="rose" />
           <KpiCard label={t("kpi_purchases")} value={money(liveTotalPurchases)} color="blue" />
-          <KpiCard label={t("kpi_netProfit")} value={money(liveNetProfit)} color="amber" />
-          <KpiCard label={t("kpi_cash")} value={money(liveCash)} color="emerald" />
+          <KpiCard label={t("kpi_netProfit")} value={money(SHOW_ZERO_DASHBOARD_BALANCES ? 0 : liveNetProfit)} color="amber" />
+          <KpiCard label={t("kpi_cash")} value={money(SHOW_ZERO_DASHBOARD_BALANCES ? 0 : liveCash)} color="emerald" />
           <KpiCard label={t("kpi_operatingExpenses")} value={money(liveExpenses)} color="orange" />
           <KpiCard label={pick("ضريبة القيمة المضافة اليوم", "Today's VAT (14%)")} value={money(todayTaxAmount)} color="violet" />
 
-          <KpiCard label={t("kpi_receivables")} value={money(liveReceivables)} color="indigo" />
+          <KpiCard label={t("kpi_receivables")} value={money(SHOW_ZERO_DASHBOARD_BALANCES ? 0 : liveReceivables)} color="indigo" />
           <KpiCard label={t("kpi_payables")} value={money(livePayables)} color="purple" />
-          <KpiCard label={t("kpi_stockValue")} value={money(liveStockValuation)} color="cyan" />
+          <KpiCard label={t("kpi_stockValue")} value={money(SHOW_ZERO_DASHBOARD_BALANCES ? 0 : liveStockValuation)} color="cyan" />
           <KpiCard label={t("kpi_orders")} value={`${n(totalOrdersCount)} ${pick("طلب / فاتورة", "Orders")}`} color="fuchsia" />
           <KpiCard label={t("kpi_avgTicket")} value={money(avgTicket)} color="teal" />
           <KpiCard label={pick("إجمالي الخصومات اليوم", "Today's Discounts")} value={money(todayDiscountAmount)} color="sky" />
