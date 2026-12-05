@@ -1,5 +1,6 @@
 import { useState, useMemo, useRef } from "react";
 import { Link } from "@tanstack/react-router";
+import { getBusinessDateKey, getCurrentBusinessDateKey, usePosBusinessDayStore } from "@/lib/pos-business-day-store";
 import {
   Store,
   Calendar,
@@ -198,39 +199,42 @@ export function SalesAnalysisReportView({
     return `${y}-${m}-${d}`;
   };
 
+  usePosBusinessDayStore();
   // Handle Preset Changes
   const handlePresetChange = (preset: DatePreset) => {
     setDateRangePreset(preset);
-    const now = new Date();
+    const todayStr = getCurrentBusinessDateKey() || formatYmd(new Date());
+    const baseDate = new Date(`${todayStr}T12:00:00Z`);
     if (preset === "all") {
       setDateFrom("");
       setDateTo("");
     } else if (preset === "today") {
-      const todayStr = formatYmd(now);
       setDateFrom(todayStr);
       setDateTo(todayStr);
     } else if (preset === "yesterday") {
-      const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-      const yestStr = formatYmd(yest);
+      const yest = new Date(baseDate);
+      yest.setUTCDate(yest.getUTCDate() - 1);
+      const yestStr = yest.toISOString().slice(0, 10);
       setDateFrom(yestStr);
       setDateTo(yestStr);
     } else if (preset === "last_7_days") {
-      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
-      setDateFrom(formatYmd(start));
-      setDateTo(formatYmd(now));
+      const start = new Date(baseDate);
+      start.setUTCDate(start.getUTCDate() - 6);
+      setDateFrom(start.toISOString().slice(0, 10));
+      setDateTo(todayStr);
     } else if (preset === "this_month") {
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const y = baseDate.getUTCFullYear();
+      const m = String(baseDate.getUTCMonth() + 1).padStart(2, "0");
       setDateFrom(`${y}-${m}-01`);
-      setDateTo(`${y}-${m}-${String(new Date(y, now.getMonth() + 1, 0).getDate()).padStart(2, "0")}`);
+      setDateTo(`${y}-${m}-${String(new Date(Date.UTC(y, baseDate.getUTCMonth() + 1, 0)).getUTCDate()).padStart(2, "0")}`);
     } else if (preset === "last_month") {
-      const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      const y = prev.getFullYear();
-      const m = String(prev.getMonth() + 1).padStart(2, "0");
+      const prev = new Date(Date.UTC(baseDate.getUTCFullYear(), baseDate.getUTCMonth() - 1, 1));
+      const y = prev.getUTCFullYear();
+      const m = String(prev.getUTCMonth() + 1).padStart(2, "0");
       setDateFrom(`${y}-${m}-01`);
-      setDateTo(`${y}-${m}-${String(new Date(y, prev.getMonth() + 1, 0).getDate()).padStart(2, "0")}`);
+      setDateTo(`${y}-${m}-${String(new Date(Date.UTC(y, prev.getUTCMonth() + 1, 0)).getUTCDate()).padStart(2, "0")}`);
     } else if (preset === "all_time") {
-      const y = now.getFullYear();
+      const y = baseDate.getUTCFullYear();
       setDateFrom(`${y}-01-01`);
       setDateTo(`${y}-12-31`);
     }
@@ -248,7 +252,7 @@ export function SalesAnalysisReportView({
           (selectedObj && (ord.branchId === selectedObj.id || ord.branchId === selectedObj.uuid || ord.branchId === selectedObj.code));
         if (!matchesBranch) return false;
       }
-      const orderDate = (ord.createdAt || "").slice(0, 10);
+      const orderDate = getBusinessDateKey(ord.createdAt || "", ord.branchId);
       if (dateFrom && orderDate < dateFrom) return false;
       if (dateTo && orderDate > dateTo) return false;
       return true;
@@ -570,7 +574,7 @@ export function SalesAnalysisReportView({
 
     // Filter all orders in date range across all branches
     const dateFilteredOrders = (livePosOrders || []).filter((ord) => {
-      const orderDate = (ord.createdAt || "").slice(0, 10);
+      const orderDate = getBusinessDateKey(ord.createdAt || "", ord.branchId);
       if (dateFrom && orderDate < dateFrom) return false;
       if (dateTo && orderDate > dateTo) return false;
       return true;

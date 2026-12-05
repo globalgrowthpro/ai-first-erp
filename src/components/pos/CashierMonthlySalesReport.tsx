@@ -16,6 +16,7 @@ import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
 import { safeDownloadWorkbook } from "@/lib/excel-utils";
+import { getBusinessDateKey, usePosBusinessDayStore } from "@/lib/pos-business-day-store";
 
 export interface MonthlySalesOrder {
   id: string;
@@ -54,18 +55,7 @@ interface DayBucket {
 }
 
 function getCairoDateKey(dateLike: string | Date): string {
-  const d = typeof dateLike === "string" ? new Date(dateLike) : dateLike;
-  if (Number.isNaN(d.getTime())) return "";
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Cairo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(d);
-  const y = parts.find((p) => p.type === "year")?.value ?? "2026";
-  const m = parts.find((p) => p.type === "month")?.value ?? "01";
-  const day = parts.find((p) => p.type === "day")?.value ?? "01";
-  return `${y}-${m}-${day}`;
+  return getBusinessDateKey(dateLike);
 }
 
 function classifyPayment(order: MonthlySalesOrder): "cash" | "visa" | "instapay" | "other" {
@@ -128,8 +118,12 @@ export function CashierMonthlySalesReport({
   const { lang } = useI18n();
   const isAr = lang === "ar";
   const pick = (ar: string, en: string) => (isAr ? ar : en);
+  const { activeSchedule } = usePosBusinessDayStore();
 
-  const todayCairo = useMemo(() => getCairoDateKey(new Date()), []);
+  const todayCairo = useMemo(
+    () => getBusinessDateKey(new Date(), activeSchedule),
+    [activeSchedule]
+  );
   const [initYear, initMonth] = useMemo(() => {
     const [y, m] = todayCairo.split("-").map(Number);
     return [y || 2026, (m || 12) - 1];

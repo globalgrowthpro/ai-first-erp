@@ -52,6 +52,95 @@ export function timeToMinutes(hhmm: string): number {
   return h * 60 + m;
 }
 
+export interface OperatingScheduleWindow {
+  opensAt: string;
+  closesAt: string;
+  timezone: string;
+}
+
+const DEFAULT_OPERATING_WINDOW: OperatingScheduleWindow = {
+  opensAt: "10:00",
+  closesAt: "03:00",
+  timezone: "Africa/Cairo",
+};
+
+// Module-level cache of loaded pos_operating_hours so every report respects live configured hours
+const operatingHoursCache = new Map<string, OperatingScheduleWindow>();
+
+export function getBranchOperatingSchedule(branchId?: string | null): OperatingScheduleWindow {
+  if (branchId && operatingHoursCache.has(branchId)) {
+    return operatingHoursCache.get(branchId)!;
+  }
+  if (operatingHoursCache.has("default")) {
+    return operatingHoursCache.get("default")!;
+  }
+  return DEFAULT_OPERATING_WINDOW;
+}
+
+/**
+ * Computes the Business Date (YYYY-MM-DD) for any timestamp according to the branch's
+ * configured operating hours (e.g. 10:00 AM -> 03:00 AM next day in Africa/Cairo).
+ * When a schedule crosses midnight (closesAt <= opensAt), any timestamp after midnight
+ * and before opensAt (e.g. 00:00–09:59) rolls back to the previous calendar day.
+ */
+export function getBusinessDateKey(
+  dateInput: string | number | Date,
+  branchOrSchedule?: string | Partial<OperatingScheduleWindow> | null
+): string {
+  try {
+    // If already a plain YYYY-MM-DD date string (no time component), return as-is
+    if (typeof dateInput === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dateInput.trim())) {
+      return dateInput.trim();
+    }
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    if (Number.isNaN(d.getTime())) return "";
+
+    const schedule: OperatingScheduleWindow =
+      typeof branchOrSchedule === "string" || branchOrSchedule == null
+        ? getBranchOperatingSchedule(branchOrSchedule)
+        : {
+            opensAt: branchOrSchedule.opensAt || DEFAULT_OPERATING_WINDOW.opensAt,
+            closesAt: branchOrSchedule.closesAt || DEFAULT_OPERATING_WINDOW.closesAt,
+            timezone: branchOrSchedule.timezone || DEFAULT_OPERATING_WINDOW.timezone,
+          };
+
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: schedule.timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(d);
+
+    const year = Number(parts.find((p) => p.type === "year")?.value ?? "2026");
+    const month = Number(parts.find((p) => p.type === "month")?.value ?? "1");
+    const day = Number(parts.find((p) => p.type === "day")?.value ?? "1");
+    const rawHour = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
+    const hour = rawHour === 24 ? 0 : rawHour;
+    const minute = Number(parts.find((p) => p.type === "minute")?.value ?? "0");
+
+    const openM = timeToMinutes(schedule.opensAt);
+    const closeM = timeToMinutes(schedule.closesAt);
+    const isOvernight = closeM <= openM;
+    const nowM = hour * 60 + minute;
+
+    const biz = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+    if (isOvernight && nowM < openM) {
+      biz.setUTCDate(biz.getUTCDate() - 1);
+    }
+
+    return `${biz.getUTCFullYear()}-${String(biz.getUTCMonth() + 1).padStart(2, "0")}-${String(biz.getUTCDate()).padStart(2, "0")}`;
+  } catch {
+    return "";
+  }
+}
+
+export function getCurrentBusinessDateKey(branchId?: string | null): string {
+  return getBusinessDateKey(new Date(), branchId);
+}
+
 export function formatTime12h(hhmm: string, isAr: boolean): string {
   const [hRaw = 0, mRaw = 0] = String(hhmm || "00:00").split(":").map(Number);
   const ampm = hRaw >= 12 ? (isAr ? "م" : "PM") : (isAr ? "ص" : "AM");
@@ -208,7 +297,15 @@ export function usePosBusinessDayStore(branchId?: string) {
       }
 
       setMigrationReady(true);
-      setOperatingHours(Array.isArray(hRes.data) ? hRes.data.map(mapHours) : []);
+      const mappedHours: PosOperatingHours[] = Array.isArray(hRes.data) ? hRes.data.map(mapHours) : [];
+      for (const h of mappedHours) {
+        operatingHoursCache.set(h.branchId, {
+          opensAt: h.opensAt,
+          closesAt: h.closesAt,
+          timezone: h.timezone,
+        });
+      }
+      setOperatingHours(mappedHours);
       setBusinessDays(Array.isArray(dRes.data) ? dRes.data.map(mapBusinessDay) : []);
     } catch {
       // ignore

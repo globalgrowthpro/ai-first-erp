@@ -11,6 +11,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { useAuthStore } from "@/lib/auth-store";
 import { supabase } from "@/integrations/supabase/client";
+import { getBusinessDateKey, usePosBusinessDayStore } from "@/lib/pos-business-day-store";
 import { BRANCH_NAMES_MAP, usePosOrdersStore } from "@/lib/pos-orders-store";
 import { resolveBranchName } from "@/components/pos/AdminPosShiftsView";
 
@@ -28,16 +29,7 @@ export const Route = createFileRoute("/branch-sales")({
 });
 
 function getCairoDateKey(dateInput: string | number | Date): string {
-  try {
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Africa/Cairo",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date(dateInput));
-  } catch {
-    return "";
-  }
+  return getBusinessDateKey(dateInput);
 }
 
 interface BranchSummaryRow {
@@ -88,6 +80,7 @@ function BranchSalesReportPage() {
   const isBranchRestricted = !isAdmin && Boolean(userAssignedBranch);
 
   const todayCairo = useMemo(() => getCairoDateKey(new Date()), []);
+  usePosBusinessDayStore();
   const [fromDate, setFromDate] = useState<string>(todayCairo);
   const [toDate, setToDate] = useState<string>(todayCairo);
   const [selectedBranch, setSelectedBranch] = useState<string>("all");

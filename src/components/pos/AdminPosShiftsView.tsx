@@ -48,6 +48,7 @@ import { POS_BRANCHES, POS_BRANCH_CASHIERS, type PosCashierUser } from "@/routes
 import { formatShortShiftId } from "@/lib/utils";
 import { BRANCH_NAMES_MAP } from "@/lib/pos-orders-store";
 import { BusinessDayPanel } from "@/components/pos/BusinessDayPanel";
+import { getBusinessDateKey, getCurrentBusinessDateKey, usePosBusinessDayStore } from "@/lib/pos-business-day-store";
 
 export function resolveBranchName(
   rawIdOrName?: string | null,
@@ -139,16 +140,11 @@ export function normalizeDateOnly(rawDate?: string | Date | number | null): stri
       // If it is strictly YYYY-MM-DD or YYYY/MM/DD with NO time component
       if (/^\d{4}[/-]\d{1,2}[/-]\d{1,2}$/.test(trimmed)) {
         const parts = trimmed.split(/[/-]/);
-        return `${parts[0]}-${parts[1].padStart(2, "0")}-${parts[2].padStart(2, "0")}`;
+        return `${parts[0]}-${(parts[1] || "01").padStart(2, "0")}-${(parts[2] || "01").padStart(2, "0")}`;
       }
     }
-    const d = new Date(rawDate);
-    if (!isNaN(d.getTime())) {
-      const year = d.getFullYear();
-      const month = String(d.getMonth() + 1).padStart(2, "0");
-      const day = String(d.getDate()).padStart(2, "0");
-      return `${year}-${month}-${day}`;
-    }
+    const bizDate = getBusinessDateKey(rawDate);
+    if (bizDate) return bizDate;
   } catch {}
   return String(rawDate).slice(0, 10).replace(/\//g, "-");
 }
@@ -362,28 +358,29 @@ export function AdminPosShiftsView() {
   const [isSubmittingClose, setIsSubmittingClose] = useState(false);
 
   // Helper date generators using local calendar
+  usePosBusinessDayStore();
   const formatLocalDate = (d: Date) => {
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, "0");
     const day = String(d.getDate()).padStart(2, "0");
     return `${y}-${m}-${day}`;
   };
-  const getTodayStr = () => formatLocalDate(new Date());
+  const getTodayStr = () => getCurrentBusinessDateKey() || formatLocalDate(new Date());
   const getYesterdayStr = () => {
-    const d = new Date();
-    d.setDate(d.getDate() - 1);
-    return formatLocalDate(d);
+    const todayKey = getTodayStr();
+    const d = new Date(`${todayKey}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - 1);
+    return d.toISOString().slice(0, 10);
   };
   const getDaysAgoStr = (days: number) => {
-    const d = new Date();
-    d.setDate(d.getDate() - days);
-    return formatLocalDate(d);
+    const todayKey = getTodayStr();
+    const d = new Date(`${todayKey}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - days);
+    return d.toISOString().slice(0, 10);
   };
   const getStartOfMonthStr = () => {
-    const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    return `${y}-${m}-01`;
+    const todayKey = getTodayStr();
+    return `${todayKey.slice(0, 7)}-01`;
   };
 
   const handleApplyPreset = (preset: "all" | "today" | "yesterday" | "week" | "month") => {

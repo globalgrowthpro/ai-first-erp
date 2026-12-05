@@ -32,6 +32,7 @@ import { useOrgStore } from "@/lib/org-store";
 import { BRANCH_NAMES_MAP, PAYMENT_METHOD_NAMES_MAP, usePosOrdersStore, type AdminPosOrder } from "@/lib/pos-orders-store";
 import { BusinessDayPanel } from "@/components/pos/BusinessDayPanel";
 import { CashierMonthlySalesReport } from "@/components/pos/CashierMonthlySalesReport";
+import { getBusinessDateKey, usePosBusinessDayStore } from "@/lib/pos-business-day-store";
 import { resolveBranchName } from "@/components/pos/AdminPosShiftsView";
 import { useHrStore } from "@/lib/hr-store";
 import { supabase } from "@/integrations/supabase/client";
@@ -71,16 +72,7 @@ interface BranchShiftRow {
 }
 
 function getCairoDateKey(dateInput: string | number | Date): string {
-  try {
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Africa/Cairo",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date(dateInput));
-  } catch {
-    return "";
-  }
+  return getBusinessDateKey(dateInput);
 }
 
 function BranchManagerPage() {
@@ -88,6 +80,7 @@ function BranchManagerPage() {
   const { currentUser } = useAuthStore();
   const isAdmin = currentUser.role === "admin";
   const { canPerformAction } = usePermission();
+  usePosBusinessDayStore();
   const canOpenShift = canPerformAction("pos.shift_open");
   const canCloseShift = canPerformAction("pos.shift_close");
   const { orders, loading: ordersLoading, refreshing, refresh: refreshOrders, updateOrderPaymentMethod } = usePosOrdersStore();

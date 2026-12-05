@@ -18,6 +18,7 @@ import {
 import * as XLSX from "xlsx";
 import { safeDownloadWorkbook } from "@/lib/excel-utils";
 import { useI18n } from "@/lib/i18n";
+import { getBusinessDateKey, getCurrentBusinessDateKey, usePosBusinessDayStore } from "@/lib/pos-business-day-store";
 import { DataTable, KpiCard, Panel, Td, TablePagination, usePagination } from "@/components/kit";
 import {
   usePosOrdersStore,
@@ -67,28 +68,19 @@ function safePickBranchName(
   return String(branch);
 }
 
-// Date helper functions for POS orders
-function getOrderDateOnly(dateStr?: string): string {
+// Date helper functions for POS orders (Business-Day aware: e.g. 10:00 AM -> 03:00 AM next day)
+function getOrderDateOnly(dateStr?: string, branchId?: string): string {
   if (!dateStr) return "";
-  try {
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return "";
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
-  } catch {
-    return "";
-  }
+  return getBusinessDateKey(dateStr, branchId);
 }
 
 function extractOrderDate(order: AdminPosOrder): string {
   if (order.createdAt) {
-    const parsed = getOrderDateOnly(order.createdAt);
+    const parsed = getOrderDateOnly(order.createdAt, order.branchId);
     if (parsed) return parsed;
   }
   if (order.formattedDate) {
-    const parsed = getOrderDateOnly(order.formattedDate);
+    const parsed = getOrderDateOnly(order.formattedDate, order.branchId);
     if (parsed) return parsed;
   }
   const dateStr = formatOrderDateTimeEnglish(order.createdAt || order.formattedDate);
@@ -102,36 +94,26 @@ function extractOrderDate(order: AdminPosOrder): string {
 }
 
 function getTodayStr(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  return getCurrentBusinessDateKey();
 }
 
 function getYesterdayStr(): string {
-  const d = new Date();
-  d.setDate(d.getDate() - 1);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  const todayKey = getTodayStr();
+  const d = new Date(`${todayKey}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
 }
 
 function getDaysAgoStr(days: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() - days);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  const todayKey = getTodayStr();
+  const d = new Date(`${todayKey}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - days);
+  return d.toISOString().slice(0, 10);
 }
 
 function getStartOfMonthStr(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  return `${y}-${m}-01`;
+  const todayKey = getTodayStr();
+  return `${todayKey.slice(0, 7)}-01`;
 }
 
 // Internal Error Boundary to prevent any POS table render crash from taking down the page
@@ -217,6 +199,7 @@ function AdminPosOrdersInner() {
   const [selectedStatus, setSelectedStatus] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  usePosBusinessDayStore();
   const [datePreset, setDatePreset] = useState<"all" | "today" | "yesterday" | "week" | "month" | "custom">("all");
 
   // Extract unique cashiers from the orders ledger for isolated per-cashier filtering
