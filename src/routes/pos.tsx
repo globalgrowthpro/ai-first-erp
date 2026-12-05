@@ -2797,15 +2797,33 @@ export function PosPage() {
                     b.name?.ar?.trim() === selectedBranch.ar?.trim() ||
                     b.name?.en?.trim().toLowerCase() === selectedBranch.en?.trim().toLowerCase()
                 );
-                const promoInfo = calculateProductDiscount({
-                  productId: prod.id || prod.sku,
-                  productSku: prod.sku,
-                  categoryId: prod.category,
-                  categoryCode: prod.category,
-                  unitPrice: prod.price,
-                  branchId: matchedDbBranch?.id || selectedBranch.id,
-                  branchCode: matchedDbBranch?.code || selectedBranch.id,
-                });
+                const cardVipInput = {
+                  sellingPrice: prod.price,
+                  price: prod.price,
+                  sku: prod.sku,
+                  ...(prod.id ? { id: prod.id } : {}),
+                  ...(prod.vipPrice ? { vipPrice: prod.vipPrice } : {}),
+                  ...(prod.vipClientIds ? { vipClientIds: prod.vipClientIds } : {}),
+                  ...(prod.vipValidUntil ? { vipValidUntil: prod.vipValidUntil } : {}),
+                };
+                const isCardWalkIn = !selectedCustomer.id;
+                let cardVipCheck = isCardWalkIn
+                  ? { effectivePrice: prod.price, isVipApplied: false, standardPrice: prod.price, savings: 0 }
+                  : getEffectiveProductPrice(cardVipInput, selectedCustomer.id);
+                if (!isCardWalkIn && !cardVipCheck.isVipApplied && selectedCustomer.name) {
+                  cardVipCheck = getEffectiveProductPrice(cardVipInput, selectedCustomer.name);
+                }
+                const promoInfo = cardVipCheck.isVipApplied
+                  ? { discountedPrice: cardVipCheck.effectivePrice, discountAmount: 0, appliedRule: null }
+                  : calculateProductDiscount({
+                      productId: prod.id || prod.sku,
+                      productSku: prod.sku,
+                      categoryId: prod.category,
+                      categoryCode: prod.category,
+                      unitPrice: prod.price,
+                      branchId: matchedDbBranch?.id || selectedBranch.id,
+                      branchCode: matchedDbBranch?.code || selectedBranch.id,
+                    });
 
                 return (
                   <div
@@ -2835,7 +2853,11 @@ export function PosPage() {
                         <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-black/60 backdrop-blur-xs text-white/90 truncate shadow-xs">
                           {prod.sku}
                         </span>
-                        {promoInfo.discountAmount > 0 ? (
+                        {cardVipCheck.isVipApplied ? (
+                          <span className="text-[9px] font-mono font-black px-1.5 py-0.5 rounded-md shadow-xs text-white bg-amber-500">
+                            ⭐ VIP
+                          </span>
+                        ) : promoInfo.discountAmount > 0 ? (
                           <span className="text-[9px] font-mono font-black px-1.5 py-0.5 rounded-md shadow-xs text-white bg-pink-600 animate-pulse">
                             {promoInfo.appliedRule?.type === "percentage" ? `-%${promoInfo.appliedRule.value}` : `-${promoInfo.appliedRule?.value}ج`}
                           </span>
@@ -2886,7 +2908,18 @@ export function PosPage() {
                     {/* Bottom Price & Add Action */}
                     <div className="flex items-center justify-between pt-1.5 border-t border-border/50">
                       <div>
-                        {promoInfo.discountAmount > 0 ? (
+                        {cardVipCheck.isVipApplied ? (
+                          <div className="flex items-baseline gap-1">
+                            <span className="text-sm sm:text-base font-black text-amber-600 dark:text-amber-400 font-mono">
+                              {cardVipCheck.effectivePrice.toFixed(2)} {currencySymbol}
+                            </span>
+                            {cardVipCheck.effectivePrice !== prod.price && (
+                              <span className="text-[10px] line-through text-muted-foreground font-mono">
+                                {prod.price.toFixed(2)}
+                              </span>
+                            )}
+                          </div>
+                        ) : promoInfo.discountAmount > 0 ? (
                           <div className="flex items-baseline gap-1">
                             <span className="text-sm sm:text-base font-black text-emerald-600 dark:text-emerald-400 font-mono">
                               {money(promoInfo.discountedPrice)}
@@ -3267,7 +3300,7 @@ export function PosPage() {
                 {applyVat && (
                   <span>
                     {lang === "ar" ? "ضريبة 14%:" : "VAT:"}{" "}
-                    <strong className="font-mono text-foreground">+{money(vatAmount)}</strong>
+                    <strong className="font-mono text-foreground">+{vatAmount.toFixed(2)} {currencySymbol}</strong>
                   </span>
                 )}
 
@@ -3521,7 +3554,7 @@ export function PosPage() {
                 </span>
                 <div className="flex items-baseline gap-1">
                   <span className="text-xl sm:text-2xl font-black text-emerald-700 dark:text-emerald-400 font-mono tracking-tight leading-none">
-                    {money(finalTotal)}
+                    {finalTotal.toFixed(2)} {currencySymbol}
                   </span>
                 </div>
                 <span className="text-[9px] text-muted-foreground leading-tight">

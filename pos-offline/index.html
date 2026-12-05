@@ -5627,7 +5627,11 @@
             if (Array.isArray(parsed) && parsed.length > 0) {
               PRODUCTS = parsed;
               updateCategoryTabsDynamic();
-              renderProducts();
+              if (typeof applyVipPricingToCartAndGrid === "function") {
+                applyVipPricingToCartAndGrid();
+              } else {
+                renderProducts();
+              }
               return true;
             }
           }
@@ -5819,7 +5823,11 @@
               } catch (e) {}
 
               updateCategoryTabsDynamic();
-              renderProducts();
+              if (typeof applyVipPricingToCartAndGrid === "function") {
+                applyVipPricingToCartAndGrid();
+              } else {
+                renderProducts();
+              }
               return true;
             }
           }
@@ -7374,7 +7382,7 @@
       
       tenderAmount = grandTotal;
       const tenderInput = document.getElementById("tender-amount-input");
-      if (tenderInput) tenderInput.value = Math.ceil(grandTotal);
+      if (tenderInput) tenderInput.value = grandTotal.toFixed(2);
       updateChangeDisplay(grandTotal);
 
       if (cart.length === 0) {
