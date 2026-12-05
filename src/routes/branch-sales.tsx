@@ -1,12 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Building2,
   Calendar,
+  Check,
+  ChevronDown,
   Download,
   Printer,
   RefreshCw,
+  Search,
   Store,
+  X,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useAuthStore } from "@/lib/auth-store";
@@ -31,6 +35,16 @@ export const Route = createFileRoute("/branch-sales")({
 
 function getCairoDateKey(dateInput: string | number | Date): string {
   return getBusinessDateKey(dateInput);
+}
+
+function normalizeBranchText(v?: string): string {
+  return String(v || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي")
+    .replace(/\s+/g, " ");
 }
 
 interface BranchSummaryRow {
@@ -131,7 +145,31 @@ function BranchSalesReportPage() {
   const [fromDate, setFromDate] = useState<string>(todayCairo);
   const [toDate, setToDate] = useState<string>(todayCairo);
   const [selectedBranch, setSelectedBranch] = useState<string>("all");
+  const [branchMenuOpen, setBranchMenuOpen] = useState<boolean>(false);
+  const [branchSearch, setBranchSearch] = useState<string>("");
+  const branchDropdownRef = useRef<HTMLDivElement | null>(null);
+  const branchSearchInputRef = useRef<HTMLInputElement | null>(null);
   const effectiveBranch = isBranchRestricted ? (userAssignedBranch as string) : selectedBranch;
+
+  useEffect(() => {
+    if (!branchMenuOpen) return;
+    const timer = setTimeout(() => branchSearchInputRef.current?.focus(), 20);
+    const handleOutside = (e: MouseEvent) => {
+      if (branchDropdownRef.current && !branchDropdownRef.current.contains(e.target as Node)) {
+        setBranchMenuOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setBranchMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [branchMenuOpen]);
 
   const applyPreset = (preset: "today" | "week" | "month" | "all") => {
     const now = new Date();
@@ -157,19 +195,36 @@ function BranchSalesReportPage() {
     if (!mounted) return [];
     const targetResolved =
       effectiveBranch !== "all" ? resolveBranchName(effectiveBranch, branchMap) : undefined;
+    const targetDb =
+      effectiveBranch !== "all"
+        ? dbBranches.find(
+            (b) =>
+              b.code.toLowerCase() === effectiveBranch.toLowerCase() ||
+              b.id.toLowerCase() === effectiveBranch.toLowerCase()
+          )
+        : undefined;
+    const targetArNorm = normalizeBranchText(targetDb?.ar || targetResolved?.ar);
+    const targetEnNorm = normalizeBranchText(targetDb?.en || targetResolved?.en);
+
     return orders.filter((o) => {
       if (o.status === "cancelled") return false;
       if (effectiveBranch !== "all") {
-        const bId = (o.branchId || "").toLowerCase();
-        const eff = effectiveBranch.toLowerCase();
-        const matchesId = bId === eff || bId.includes(eff) || eff.includes(bId);
+        const bId = (o.branchId || "").trim().toLowerCase();
+        const eff = effectiveBranch.trim().toLowerCase();
+        const dbCode = (targetDb?.code || "").trim().toLowerCase();
+        const dbUuid = (targetDb?.id || "").trim().toLowerCase();
+        const matchesId =
+          bId === eff ||
+          bId.includes(eff) ||
+          eff.includes(bId) ||
+          (Boolean(dbCode) && (bId === dbCode || bId.includes(dbCode))) ||
+          (Boolean(dbUuid) && bId === dbUuid);
         const orderResolved = resolveBranchName(o.branchId, branchMap);
+        const orderArNorm = normalizeBranchText(orderResolved.ar || o.branchName?.ar);
+        const orderEnNorm = normalizeBranchText(orderResolved.en || o.branchName?.en);
         const matchesName =
-          Boolean(targetResolved) &&
-          (o.branchName?.ar === targetResolved!.ar ||
-            o.branchName?.en === targetResolved!.en ||
-            orderResolved.ar === targetResolved!.ar ||
-            orderResolved.en === targetResolved!.en);
+          (Boolean(targetArNorm) && orderArNorm === targetArNorm) ||
+          (Boolean(targetEnNorm) && orderEnNorm === targetEnNorm);
         if (!matchesId && !matchesName) return false;
       }
       if (fromDate || toDate) {
@@ -180,7 +235,7 @@ function BranchSalesReportPage() {
       }
       return true;
     });
-  }, [mounted, orders, effectiveBranch, branchMap, fromDate, toDate]);
+  }, [mounted, orders, effectiveBranch, branchMap, dbBranches, fromDate, toDate]);
 
   const branchRows = useMemo<BranchSummaryRow[]>(() => {
     const map = new Map<string, BranchSummaryRow>();
@@ -315,7 +370,7 @@ function BranchSalesReportPage() {
       const cleanAr = String(ar || cleanId).trim();
       const cleanEn = String(en || cleanAr).trim();
       if (!cleanId) return;
-      const labelKey = cleanAr.toLowerCase();
+      const labelKey = normalizeBranchText(cleanAr);
       if (byKey.has(cleanId.toLowerCase()) || seenLabels.has(labelKey)) return;
       byKey.set(cleanId.toLowerCase(), { id: cleanId, ar: cleanAr, en: cleanEn });
       seenLabels.add(labelKey);
@@ -347,8 +402,21 @@ function BranchSalesReportPage() {
       addOption(rawBr, resolved.ar, resolved.en);
     }
 
-    return Array.from(byKey.values());
-  }, [dbBranches, inventoryBranches, orders, fallbackShifts, branchMap]);
+    return Array.from(byKey.values()).sort((a, b) =>
+      lang === "ar" ? a.ar.localeCompare(b.ar, "ar") : a.en.localeCompare(b.en, "en")
+    );
+  }, [dbBranches, inventoryBranches, orders, fallbackShifts, branchMap, lang]);
+
+  const filteredBranchOptions = useMemo(() => {
+    const q = normalizeBranchText(branchSearch);
+    if (!q) return branchFilterOptions;
+    return branchFilterOptions.filter(
+      (b) =>
+        normalizeBranchText(b.ar).includes(q) ||
+        normalizeBranchText(b.en).includes(q) ||
+        normalizeBranchText(b.id).includes(q)
+    );
+  }, [branchFilterOptions, branchSearch]);
 
   const effectiveBranchLabel = useMemo(() => {
     if (effectiveBranch === "all") return { ar: "الكل", en: "All" };
@@ -483,18 +551,103 @@ function BranchSalesReportPage() {
                 {pick(effectiveBranchLabel.ar, effectiveBranchLabel.en)}
               </span>
             ) : (
-              <select
-                value={selectedBranch}
-                onChange={(e) => setSelectedBranch(e.target.value)}
-                className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-bold"
-              >
-                <option value="all">{pick("الكل (جميع الفروع)", "All Branches")}</option>
-                {branchFilterOptions.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {pick(b.ar, b.en)}
-                  </option>
-                ))}
-              </select>
+              <div ref={branchDropdownRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setBranchMenuOpen((o) => !o)}
+                  className="inline-flex items-center justify-between gap-2 min-w-[230px] max-w-[320px] rounded-lg border border-border bg-background hover:bg-muted/40 px-2.5 py-1.5 text-xs font-bold text-foreground cursor-pointer transition-colors"
+                >
+                  <span className="truncate">
+                    {selectedBranch === "all"
+                      ? pick(`الكل (جميع الفروع - ${branchFilterOptions.length})`, `All Branches (${branchFilterOptions.length})`)
+                      : pick(effectiveBranchLabel.ar, effectiveBranchLabel.en)}
+                  </span>
+                  <ChevronDown className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${branchMenuOpen ? "rotate-180" : ""}`} />
+                </button>
+
+                {branchMenuOpen && (
+                  <div className="absolute start-0 top-full mt-1.5 z-50 w-72 sm:w-80 rounded-xl border border-border bg-card shadow-lg overflow-hidden">
+                    <div className="p-2 border-b border-border/70 bg-muted/30">
+                      <div className="relative flex items-center">
+                        <Search className="size-3.5 text-muted-foreground absolute start-2.5 pointer-events-none" />
+                        <input
+                          ref={branchSearchInputRef}
+                          type="text"
+                          value={branchSearch}
+                          onChange={(e) => setBranchSearch(e.target.value)}
+                          placeholder={pick("ابحث باسم الفرع أو الكود...", "Search branch name or code...")}
+                          className="w-full rounded-lg border border-border bg-background ps-8 pe-7 py-1.5 text-xs font-semibold text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        />
+                        {branchSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setBranchSearch("")}
+                            className="absolute end-2 text-muted-foreground hover:text-foreground cursor-pointer"
+                            aria-label={pick("مسح البحث", "Clear search")}
+                          >
+                            <X className="size-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="max-h-72 overflow-y-auto p-1 space-y-0.5">
+                      {!branchSearch.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedBranch("all");
+                            setBranchMenuOpen(false);
+                            setBranchSearch("");
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-bold text-start cursor-pointer transition-colors ${
+                            selectedBranch === "all"
+                              ? "bg-primary text-primary-foreground"
+                              : "hover:bg-muted text-foreground"
+                          }`}
+                        >
+                          <span>{pick(`الكل (جميع الفروع - ${branchFilterOptions.length})`, `All Branches (${branchFilterOptions.length})`)}</span>
+                          {selectedBranch === "all" && <Check className="size-3.5 shrink-0" />}
+                        </button>
+                      )}
+
+                      {filteredBranchOptions.length === 0 ? (
+                        <div className="py-6 text-center text-xs text-muted-foreground font-semibold">
+                          {pick("لا توجد فروع مطابقة للبحث", "No matching branches found")}
+                        </div>
+                      ) : (
+                        filteredBranchOptions.map((b) => {
+                          const isSelected = selectedBranch.toLowerCase() === b.id.toLowerCase();
+                          return (
+                            <button
+                              key={b.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedBranch(b.id);
+                                setBranchMenuOpen(false);
+                                setBranchSearch("");
+                              }}
+                              className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-bold text-start cursor-pointer transition-colors ${
+                                isSelected
+                                  ? "bg-primary text-primary-foreground"
+                                  : "hover:bg-muted text-foreground"
+                              }`}
+                            >
+                              <span className="truncate">{pick(b.ar, b.en)}</span>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className={`text-[10px] font-mono ${isSelected ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
+                                  {b.id}
+                                </span>
+                                {isSelected && <Check className="size-3.5 shrink-0" />}
+                              </div>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
