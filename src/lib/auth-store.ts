@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { canAccessPage, canPerformAction, resolveRoleDefaults } from "@/lib/rbac";
 
@@ -575,7 +576,7 @@ export function useAuthStore() {
     return null;
   };
 
-  const loadUserProfile = async (userId: string, email: string) => {
+  const loadUserProfile = async (userId: string, email: string): Promise<boolean> => {
     const cleanEmail = email.trim().toLowerCase();
     const dynamicPages = await getDynamicPagesForUser(userId, cleanEmail);
 
@@ -684,6 +685,16 @@ export function useAuthStore() {
         .eq("id", targetUserId)
         .maybeSingle();
 
+      // Block inactive accounts from logging in or resuming a session
+      if (profile && (profile as any).is_active === false) {
+        try {
+          await supabase.auth.signOut();
+        } catch (_) {}
+        persistSession(null, false);
+        toast.error("هذا الحساب غير نشط (موقوف) — لا يمكن تسجيل الدخول / Account is inactive");
+        return false;
+      }
+
       const { data: roles } = await supabase
         .from("user_roles")
         .select("role")
@@ -781,6 +792,7 @@ export function useAuthStore() {
           true,
         );
       }
+      return true;
     } catch (_) {
       persistSession(
         {
@@ -794,6 +806,7 @@ export function useAuthStore() {
         },
         true,
       );
+      return true;
     }
   };
 
@@ -869,6 +882,26 @@ export function useAuthStore() {
               }
             },
           )
+          .on(
+            "postgres_changes",
+            { event: "UPDATE", schema: "public", table: "profiles" },
+            async (payload: any) => {
+              const current = globalUser;
+              if (!current || !payload.new) return;
+              const matchesUser =
+                payload.new.id === current.id ||
+                (payload.new.email &&
+                  current.email &&
+                  String(payload.new.email).toLowerCase().trim() === current.email.toLowerCase().trim());
+              if (matchesUser && payload.new.is_active === false) {
+                try {
+                  await supabase.auth.signOut();
+                } catch (_) {}
+                persistSession(null, false);
+                toast.error("تم إيقاف هذا الحساب من قبل مسؤول النظام / Your account has been deactivated");
+              }
+            },
+          )
           .subscribe();
       } catch (err) {
         console.warn("[Auth Store] Realtime channel setup error:", err);
@@ -918,8 +951,8 @@ export function useAuthStore() {
         password: pass,
       });
       if (!error && data?.user) {
-        await loadUserProfile(data.user.id, data.user.email || authEmail);
-        return true;
+        const isActive = await loadUserProfile(data.user.id, data.user.email || authEmail);
+        return isActive;
       }
     } catch (_) {}
 

@@ -5300,6 +5300,36 @@
           }
         }
 
+        // Sync active/inactive status of all profiles into localStorage for offline enforcement
+        try {
+          const allProfsRes = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/profiles?select=email,is_active&limit=500`, { headers: hdrs }).catch(() => null);
+          if (allProfsRes && allProfsRes.ok) {
+            const allProfs = await allProfsRes.json();
+            if (Array.isArray(allProfs)) {
+              const statusMap = getOfflineAccountStatusMap();
+              for (const row of allProfs) {
+                if (row && row.email) {
+                  statusMap[String(row.email).toLowerCase().trim()] = {
+                    isActive: row.is_active !== false,
+                    updatedAt: Date.now()
+                  };
+                }
+              }
+              saveOfflineAccountStatusMap(statusMap);
+            }
+          }
+        } catch (e) {}
+
+        // If the current account is inactive, persist status & force logout immediately
+        if (profile && profile.is_active === false) {
+          setOfflineAccountActiveStatus(email, false);
+          forceLogoutInactiveCashier();
+          return null;
+        }
+        if (email) {
+          setOfflineAccountActiveStatus(email, true);
+        }
+
         let roleCode = meta.role || "";
         if (roleRes && roleRes.ok) {
           const rRows = await roleRes.json();
@@ -5336,7 +5366,8 @@
           branch: isEn ? branchEn : branchAr,
           branchAr,
           branchEn,
-          branchCode
+          branchCode,
+          isActive: profile ? profile.is_active !== false : true
         };
 
         try {
@@ -6707,6 +6738,67 @@
     }
 
 
+    const OFFLINE_ACCOUNT_STATUS_KEY = "wazeer_pos_account_status_map";
+
+    function getOfflineAccountStatusMap() {
+      try {
+        const raw = localStorage.getItem(OFFLINE_ACCOUNT_STATUS_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function saveOfflineAccountStatusMap(map) {
+      try {
+        localStorage.setItem(OFFLINE_ACCOUNT_STATUS_KEY, JSON.stringify(map || {}));
+      } catch (e) {}
+    }
+
+    function setOfflineAccountActiveStatus(email, isActive) {
+      if (!email) return;
+      const key = String(email).toLowerCase().trim();
+      const map = getOfflineAccountStatusMap();
+      map[key] = { isActive: Boolean(isActive), updatedAt: Date.now() };
+      saveOfflineAccountStatusMap(map);
+      try {
+        const profKey = `wazeer_pos_cashier_profile_${key}`;
+        const raw = localStorage.getItem(profKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          parsed.isActive = Boolean(isActive);
+          localStorage.setItem(profKey, JSON.stringify(parsed));
+        }
+      } catch (e) {}
+    }
+
+    function isOfflineAccountBlocked(email) {
+      if (!email) return false;
+      const key = String(email).toLowerCase().trim();
+      const map = getOfflineAccountStatusMap();
+      if (map[key] && map[key].isActive === false) return true;
+      try {
+        const raw = localStorage.getItem(`wazeer_pos_cashier_profile_${key}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.isActive === false) return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    function forceLogoutInactiveCashier() {
+      try {
+        localStorage.removeItem(SUPABASE_AUTH_STORAGE_KEY);
+        sessionStorage.removeItem("wazeer_pos_session_auth");
+      } catch (e) {}
+      isTerminalLocked = true;
+      activeCashier = null;
+      const modal = document.getElementById("cashier-login-modal");
+      if (modal) modal.classList.remove("hidden");
+      showLoginError("هذا الحساب غير نشط (موقوف) — لا يمكن تسجيل الدخول! تواصل مع مسؤول النظام.");
+    }
+
     async function submitCashierLogin() {
       const uInput = document.getElementById("login-username-input");
       const pInput = document.getElementById("login-password-input");
@@ -6758,6 +6850,36 @@
             if (authRes.ok) {
               const authData = await authRes.json();
               if (authData && authData.access_token) {
+                // Verify account is_active in Supabase profiles BEFORE allowing login
+                try {
+                  const pHdrs = { "apikey": SUPABASE_CONFIG.anonKey, "Authorization": `Bearer ${authData.access_token}` };
+                  let profRow = null;
+                  if (authData.user && authData.user.id) {
+                    const pr = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/profiles?id=eq.${encodeURIComponent(authData.user.id)}&select=id,email,is_active&limit=1`, { headers: pHdrs });
+                    if (pr.ok) {
+                      const rows = await pr.json();
+                      if (Array.isArray(rows) && rows[0]) profRow = rows[0];
+                    }
+                  }
+                  if (!profRow && loginEmail) {
+                    const pr2 = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/profiles?email=eq.${encodeURIComponent(loginEmail)}&select=id,email,is_active&limit=1`, { headers: pHdrs });
+                    if (pr2.ok) {
+                      const rows = await pr2.json();
+                      if (Array.isArray(rows) && rows[0]) profRow = rows[0];
+                    }
+                  }
+                  if (profRow && profRow.is_active === false) {
+                    setOfflineAccountActiveStatus(loginEmail, false);
+                    try { localStorage.removeItem(SUPABASE_AUTH_STORAGE_KEY); } catch (e) {}
+                    showLoginError("هذا الحساب غير نشط (موقوف) — لا يمكن تسجيل الدخول! تواصل مع مسؤول النظام.");
+                    if (pInput) { pInput.value = ""; pInput.focus(); }
+                    return;
+                  }
+                  setOfflineAccountActiveStatus(loginEmail, true);
+                } catch (profErr) {
+                  console.warn("Could not verify profile is_active:", profErr);
+                }
+
                 liveAuthToken = authData.access_token;
                 liveAuthUser = authData.user || null;
                 const expiresInSec = Number(authData.expires_in) || 3600;
@@ -6782,6 +6904,11 @@
 
         // Offline or network fallback validation
         if (!liveAuthToken) {
+          if (loginEmail && isOfflineAccountBlocked(loginEmail)) {
+            showLoginError("هذا الحساب غير نشط (موقوف) — لا يمكن تسجيل الدخول حتى في الوضع غير المتصل!");
+            if (pInput) { pInput.value = ""; pInput.focus(); }
+            return;
+          }
           if (!account) {
             showLoginError("اسم المستخدم أو كود الكاشير غير مسجل في النظام!");
             return;
