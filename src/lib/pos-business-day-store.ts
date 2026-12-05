@@ -66,6 +66,15 @@ const DEFAULT_OPERATING_WINDOW: OperatingScheduleWindow = {
 
 // Module-level cache of loaded pos_operating_hours so every report respects live configured hours
 const operatingHoursCache = new Map<string, OperatingScheduleWindow>();
+const businessDayStoreListeners = new Set<() => void>();
+
+function notifyBusinessDayStoreListeners() {
+  for (const fn of businessDayStoreListeners) {
+    try {
+      fn();
+    } catch {}
+  }
+}
 
 export function getBranchOperatingSchedule(branchId?: string | null): OperatingScheduleWindow {
   if (branchId && operatingHoursCache.has(branchId)) {
@@ -284,7 +293,8 @@ export function usePosBusinessDayStore(branchId?: string) {
       const hoursQuery = sb
         .from("pos_operating_hours")
         .select("*")
-        .order("effective_from", { ascending: false });
+        .order("effective_from", { ascending: false })
+        .order("updated_at", { ascending: false });
       const daysQuery = sb
         .from("pos_business_days")
         .select("*")
@@ -308,7 +318,11 @@ export function usePosBusinessDayStore(branchId?: string) {
 
       setMigrationReady(true);
       const mappedHours: PosOperatingHours[] = Array.isArray(hRes.data) ? hRes.data.map(mapHours) : [];
+      // mappedHours is ordered newest-first; only cache the newest schedule per branchId so older seed rows never overwrite newer saves
+      const seenBranches = new Set<string>();
       for (const h of mappedHours) {
+        if (seenBranches.has(h.branchId)) continue;
+        seenBranches.add(h.branchId);
         operatingHoursCache.set(h.branchId, {
           opensAt: h.opensAt,
           closesAt: h.closesAt,
@@ -326,6 +340,16 @@ export function usePosBusinessDayStore(branchId?: string) {
 
   useEffect(() => {
     refresh();
+    businessDayStoreListeners.add(refresh);
+    const { data: authSub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") {
+        refresh();
+      }
+    });
+    return () => {
+      businessDayStoreListeners.delete(refresh);
+      authSub?.subscription?.unsubscribe();
+    };
   }, [refresh]);
 
   const activeBusinessDay =
@@ -353,25 +377,43 @@ export function usePosBusinessDayStore(branchId?: string) {
       if (params.opensAt === params.closesAt) {
         return { ok: false, error: "Opening and closing times cannot be identical" };
       }
-      const effective = params.effectiveFrom || new Date().toISOString().slice(0, 10);
+      const effective = params.effectiveFrom || getCurrentBusinessDateKey(params.branchId) || new Date().toISOString().slice(0, 10);
       const sb = supabase as any;
-      const { error } = await sb.from("pos_operating_hours").upsert(
-        {
-          branch_id: params.branchId,
-          effective_from: effective,
-          timezone: params.timezone || "Africa/Cairo",
-          opens_at: params.opensAt.length === 5 ? `${params.opensAt}:00` : params.opensAt,
-          closes_at: params.closesAt.length === 5 ? `${params.closesAt}:00` : params.closesAt,
-          allow_overtime_sales: Boolean(params.allowOvertimeSales),
-          shift_templates: params.shiftTemplates || DEFAULT_SHIFT_TEMPLATES,
-          updated_by: params.updatedBy || null,
-          reason: params.reason || null,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "branch_id,effective_from" }
-      );
+      const { data: savedRow, error } = await sb
+        .from("pos_operating_hours")
+        .upsert(
+          {
+            branch_id: params.branchId,
+            effective_from: effective,
+            timezone: params.timezone || "Africa/Cairo",
+            opens_at: params.opensAt.length === 5 ? `${params.opensAt}:00` : params.opensAt,
+            closes_at: params.closesAt.length === 5 ? `${params.closesAt}:00` : params.closesAt,
+            allow_overtime_sales: Boolean(params.allowOvertimeSales),
+            shift_templates: params.shiftTemplates || DEFAULT_SHIFT_TEMPLATES,
+            updated_by: params.updatedBy || null,
+            reason: params.reason || null,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "branch_id,effective_from" }
+        )
+        .select("*")
+        .single();
       if (error) return { ok: false, error: error.message };
+      if (!savedRow) {
+        return { ok: false, error: "Could not verify saved schedule (please ensure you are signed in)" };
+      }
+      const mapped = mapHours(savedRow);
+      operatingHoursCache.set(mapped.branchId, {
+        opensAt: mapped.opensAt,
+        closesAt: mapped.closesAt,
+        timezone: mapped.timezone,
+      });
+      setOperatingHours((prev) => [
+        mapped,
+        ...prev.filter((h) => !(h.branchId === mapped.branchId && h.effectiveFrom === mapped.effectiveFrom)),
+      ]);
       await refresh();
+      notifyBusinessDayStoreListeners();
       return { ok: true };
     },
     [refresh]

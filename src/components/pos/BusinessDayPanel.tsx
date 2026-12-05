@@ -728,7 +728,19 @@ export function BusinessDayPanel({
                   <input
                     type="time"
                     value={draftOpen}
-                    onChange={(e) => setDraftOpen(e.target.value)}
+                    onChange={(e) => {
+                      const nextOpen = e.target.value;
+                      setDraftOpen(nextOpen);
+                      if (nextOpen) {
+                        setDraftTemplates((prev) =>
+                          prev.map((tpl, idx) =>
+                            idx === 0 && tpl.startTime === draftOpen
+                              ? { ...tpl, startTime: nextOpen }
+                              : tpl
+                          )
+                        );
+                      }
+                    }}
                     disabled={!isAdminMode && branchId === "all"}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
                   />
@@ -743,7 +755,19 @@ export function BusinessDayPanel({
                     <input
                       type="time"
                       value={draftClose}
-                      onChange={(e) => setDraftClose(e.target.value)}
+                      onChange={(e) => {
+                        const nextClose = e.target.value;
+                        setDraftClose(nextClose);
+                        if (nextClose) {
+                          setDraftTemplates((prev) =>
+                            prev.map((tpl, idx) =>
+                              idx === prev.length - 1 && tpl.endTime === draftClose
+                                ? { ...tpl, endTime: nextClose }
+                                : tpl
+                            )
+                          );
+                        }
+                      }}
                       disabled={!isAdminMode && branchId === "all"}
                       className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
                     />
