@@ -34,6 +34,11 @@ dist-ssr
 # Supabase CLI temp
 supabase/.temp/
 
+# Environment & Secrets (NEVER commit real .env files)
+.env
+.env.*
+!.env.example
+
 # Confidential credentials and scratch exports (Do NOT commit)
 scratch/
 *credentials*.xlsx

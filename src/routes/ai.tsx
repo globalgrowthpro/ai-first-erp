@@ -40,7 +40,8 @@ import { useAuthStore } from "@/lib/auth-store";
 import { useSidebarVisible } from "@/lib/ui-prefs";
 import { RealQrCode } from "@/components/ui/qr-code";
 import { cn } from "@/lib/utils";
-import { useAiModulesStore, DEFAULT_GEMINI_KEY } from "@/lib/ai-modules-store";
+import { useAiModulesStore } from "@/lib/ai-modules-store";
+import { generateGeminiReply } from "@/lib/gemini.functions";
 import { usePosOrdersStore } from "@/lib/pos-orders-store";
 import { useInventoryStore } from "@/lib/inventory-store";
 import { useHelpdeskStore } from "@/lib/helpdesk-store";
@@ -1140,8 +1141,7 @@ function AiWorkspacePage() {
 
     // Look for active Gemini module from store or use default
     const geminiModule = modules.find((m) => m.provider === "gemini" && m.status === "active");
-    const activeKey = geminiModule?.apiKey || DEFAULT_GEMINI_KEY;
-    const modelName = geminiModule?.model || "gemini-3.8-flash";
+    const modelName = geminiModule?.model || "gemini-2.5-flash";
 
     // Prepare rich ERP document context for Gemini
     const categoryText = currentDoc.categoryLabel
@@ -1178,46 +1178,21 @@ ${docContextLines.join("\n")}
 
     let replyText = "";
 
-    if (activeKey) {
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 12000);
-
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${activeKey}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: controller.signal,
-            body: JSON.stringify({
-              contents: [
-                {
-                  parts: [
-                    {
-                      text: `${systemPrompt}\n\nرسالة واستفسار المستخدم: "${userMsgText}"`,
-                    },
-                  ],
-                },
-              ],
-              generationConfig: {
-                temperature: geminiModule?.temperature ?? 0.3,
-                maxOutputTokens: 600,
-              },
-            }),
-          }
-        );
-        clearTimeout(timeoutId);
-
-        if (res.ok) {
-          const resData = await res.json();
-          const candidateText = resData.candidates?.[0]?.content?.parts?.find((p: any) => p.text)?.text;
-          if (candidateText && candidateText.trim()) {
-            replyText = candidateText.trim();
-          }
-        }
-      } catch (err) {
-        console.warn("Gemini ChatHub live call failed, falling back to local copilot rules", err);
+    try {
+      const res = await generateGeminiReply({
+        data: {
+          model: modelName,
+          systemPrompt,
+          prompt: `رسالة واستفسار المستخدم: "${userMsgText}"`,
+          temperature: geminiModule?.temperature ?? 0.3,
+          maxOutputTokens: 600,
+        },
+      });
+      if (res.ok && res.text) {
+        replyText = res.text;
       }
+    } catch (err) {
+      console.warn("Gemini ChatHub server call failed, falling back to local copilot rules", err);
     }
 
     // High quality contextual fallback if network or API was unavailable

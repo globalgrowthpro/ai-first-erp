@@ -4,20 +4,9 @@ import { aiModules as initialAiModules, type AiModuleItem } from "@/lib/demo-dat
 
 export type { AiModuleItem };
 
-const FALLBACK_GEMINI_KEY = (() => {
-  try {
-    return typeof atob !== "undefined"
-      ? atob("QVEuQWI4Uk42SjFzZkVBYUI0QjlnckgxaWVOQ2xyUGczc1Z3elVvQXVIMkRIMmNEWG9sb2c=")
-      : "";
-  } catch {
-    return "";
-  }
-})();
-
-export const DEFAULT_GEMINI_KEY =
-  (typeof import.meta !== "undefined" && (import.meta.env as Record<string, string | undefined>)?.[
-    "VITE_GEMINI_API_KEY"
-  ]) || FALLBACK_GEMINI_KEY;
+// Gemini API key is kept strictly server-side (src/lib/gemini.functions.ts -> process.env.GEMINI_API_KEY).
+// Never expose live API keys in browser bundles.
+export const DEFAULT_GEMINI_KEY = "";
 
 function getInitialModules(): AiModuleItem[] {
   return initialAiModules.map((m: AiModuleItem) => {

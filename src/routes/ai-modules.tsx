@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/dialog";
 import { aiModules as initialAiModules, type AiModuleItem } from "@/lib/demo-data";
 import { useAiModulesStore, DEFAULT_GEMINI_KEY } from "@/lib/ai-modules-store";
+import { generateGeminiReply } from "@/lib/gemini.functions";
 
 export const Route = createFileRoute("/ai-modules")({
   head: () => ({
@@ -293,32 +294,26 @@ function AiModulesPage() {
     setSandboxLogs((prev) => [...prev, { role: "user", text: userText, time: now }]);
     setIsSimulating(true);
 
-    // 1. Try real Google Gemini API call if provider is gemini and has apiKey
-    if (activeSandboxModule.provider === "gemini" && activeSandboxModule.apiKey) {
+    // 1. Try server-side Google Gemini API call if provider is gemini
+    if (activeSandboxModule.provider === "gemini") {
       try {
-        const modelName = activeSandboxModule.model || "gemini-3.8-flash";
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${activeSandboxModule.apiKey}`;
-        const res = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            systemInstruction: {
-              parts: [{ text: activeSandboxModule.systemPrompt || "أنت وكيل ذكي معتمد لسلسلة حلويات وزير الحلو، متخصص في مساعدة مسؤولي العمليات." }],
-            },
-            contents: [{ parts: [{ text: userText }] }],
-            generationConfig: {
-              temperature: activeSandboxModule.temperature ?? 0.2,
-            },
-          }),
+        const modelName = activeSandboxModule.model || "gemini-2.5-flash";
+        const res = await generateGeminiReply({
+          data: {
+            model: modelName,
+            systemPrompt:
+              activeSandboxModule.systemPrompt ||
+              "أنت وكيل ذكي معتمد لسلسلة حلويات وزير الحلو، متخصص في مساعدة مسؤولي العمليات.",
+            prompt: userText,
+            temperature: activeSandboxModule.temperature ?? 0.2,
+          },
         });
-        const data = await res.json();
-        if (res.ok && data.candidates?.[0]?.content?.parts?.[0]?.text) {
-          const liveReply = data.candidates[0].content.parts[0].text;
+        if (res.ok && res.text) {
           setSandboxLogs((prev) => [
             ...prev,
             {
               role: "assistant",
-              text: liveReply,
+              text: res.text,
               tools: ["gemini_live_api"],
               time: new Date().toLocaleTimeString(lang === "ar" ? "ar-EG" : "en-US", {
                 hour: "2-digit",

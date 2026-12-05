@@ -56,7 +56,6 @@ export const BRANCH_CASHIERS_REGISTRY: Array<{
   branchNameEn: string;
   email: string;
   username: string;
-  password: string;
   nameAr: string;
   code: string;
 }> = [
@@ -66,7 +65,6 @@ export const BRANCH_CASHIERS_REGISTRY: Array<{
     branchNameEn: "Korba",
     email: "cashier.korba@wazeer-elhelw.com",
     username: "cashier_korba",
-    password: "Korba@2026",
     nameAr: "أحمد سالم",
     code: "101",
   },
@@ -76,7 +74,6 @@ export const BRANCH_CASHIERS_REGISTRY: Array<{
     branchNameEn: "Abbas El-Akkad",
     email: "cashier.abbas@wazeer-elhelw.com",
     username: "cashier_abbas",
-    password: "Abbas@2026",
     nameAr: "محمد فتحي",
     code: "102",
   },
@@ -86,7 +83,6 @@ export const BRANCH_CASHIERS_REGISTRY: Array<{
     branchNameEn: "Helmeya",
     email: "cashier.helmeya@wazeer-elhelw.com",
     username: "cashier_helmeya",
-    password: "Helmeya@2026",
     nameAr: "خالد سعيد",
     code: "103",
   },
@@ -96,7 +92,6 @@ export const BRANCH_CASHIERS_REGISTRY: Array<{
     branchNameEn: "El-Khosoos",
     email: "cashier.khosoos@wazeer-elhelw.com",
     username: "cashier_khosoos",
-    password: "Khosoos@2026",
     nameAr: "محمود بدوي",
     code: "104",
   },
@@ -106,7 +101,6 @@ export const BRANCH_CASHIERS_REGISTRY: Array<{
     branchNameEn: "Downtown",
     email: "cashier.downtown@wazeer-elhelw.com",
     username: "cashier_downtown",
-    password: "Balad@2026",
     nameAr: "أشرف عثمان",
     code: "105",
   },
@@ -116,7 +110,6 @@ export const BRANCH_CASHIERS_REGISTRY: Array<{
     branchNameEn: "Giza",
     email: "cashier.giza@wazeer-elhelw.com",
     username: "cashier_giza",
-    password: "Giza@2026",
     nameAr: "حسام حسن",
     code: "106",
   },
@@ -126,7 +119,6 @@ export const BRANCH_CASHIERS_REGISTRY: Array<{
     branchNameEn: "Faisal",
     email: "cashier.faisal@wazeer-elhelw.com",
     username: "cashier_faisal",
-    password: "Faisal@2026",
     nameAr: "عادل رمزي",
     code: "107",
   },
@@ -136,7 +128,6 @@ export const BRANCH_CASHIERS_REGISTRY: Array<{
     branchNameEn: "Dar El-Salam",
     email: "cashier.darsalam@wazeer-elhelw.com",
     username: "cashier_darsalam",
-    password: "Salam@2026",
     nameAr: "كرم عبد العظيم",
     code: "108",
   },
@@ -146,7 +137,6 @@ export const BRANCH_CASHIERS_REGISTRY: Array<{
     branchNameEn: "October Gardens",
     email: "cashier.october@wazeer-elhelw.com",
     username: "cashier_october",
-    password: "October@2026",
     nameAr: "أيمن الشاذلي",
     code: "109",
   },
@@ -156,7 +146,6 @@ export const BRANCH_CASHIERS_REGISTRY: Array<{
     branchNameEn: "Ahram Gardens",
     email: "cashier.ahram@wazeer-elhelw.com",
     username: "cashier_ahram",
-    password: "Ahram@2026",
     nameAr: "ياسر مصطفى",
     code: "110",
   },
@@ -166,7 +155,6 @@ export const BRANCH_CASHIERS_REGISTRY: Array<{
     branchNameEn: "Al-Hosary",
     email: "cashier.hosary@wazeer-elhelw.com",
     username: "cashier_hosary",
-    password: "Hosary@2026",
     nameAr: "عمرو شريف",
     code: "111",
   },
@@ -176,7 +164,6 @@ export const BRANCH_CASHIERS_REGISTRY: Array<{
     branchNameEn: "Sheikh Zayed",
     email: "cashier.zayed@wazeer-elhelw.com",
     username: "cashier_zayed",
-    password: "Zayed@2026",
     nameAr: "عمر الدسوقي",
     code: "112",
   },
@@ -186,7 +173,6 @@ export const BRANCH_CASHIERS_REGISTRY: Array<{
     branchNameEn: "Mansoura",
     email: "cashier.mansoura@wazeer-elhelw.com",
     username: "cashier_mansoura",
-    password: "Mansoura@2026",
     nameAr: "سامح التابعي",
     code: "113",
   },
@@ -196,7 +182,6 @@ export const BRANCH_CASHIERS_REGISTRY: Array<{
     branchNameEn: "Banha",
     email: "cashier.banha@wazeer-elhelw.com",
     username: "cashier_banha",
-    password: "Banha@2026",
     nameAr: "نبيل شكري",
     code: "114",
   },
@@ -206,7 +191,6 @@ export const BRANCH_CASHIERS_REGISTRY: Array<{
     branchNameEn: "10th Ramadan",
     email: "cashier.tenth@wazeer-elhelw.com",
     username: "cashier_tenth",
-    password: "Tenth@2026",
     nameAr: "طارق سليم",
     code: "115",
   },
@@ -215,13 +199,11 @@ export const BRANCH_CASHIERS_REGISTRY: Array<{
 export const POS_CASHIER_CREDENTIALS = {
   email: "cashier@wazeer-elhelw.com",
   username: "cashier",
-  password: "Pos@123456",
 } as const;
 
 export const ADMIN_ACCOUNT_CREDENTIALS = {
   email: "wazeerAdmin@erp.org",
   username: "wazeerAdmin",
-  password: "#786$Wazeri",
 } as const;
 
 export const DEFAULT_USER: AppUser = {
