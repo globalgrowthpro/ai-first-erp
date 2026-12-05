@@ -89,6 +89,7 @@ export function ProductsTab({
     "all" | "branch" | "factory" | "on_demand" | "raw" | "finished"
   >("all");
   const [showLowStockOnly, setShowLowStockOnly] = useState(false);
+  const [selectedVipFilter, setSelectedVipFilter] = useState<string>("all");
 
   // Modal states
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
@@ -342,7 +343,7 @@ export function ProductsTab({
     } catch (e: unknown) {
       // If fetch fails (CORS etc.) but URL looks like an image path, allow it
       const ext = url.split(".").pop()?.toLowerCase() || "";
-      if (!["png","jpg","jpeg","webp"].includes(ext)) {
+      if (!["png", "jpg", "jpeg", "webp"].includes(ext)) {
         throw new Error(pick("تعذر التحقق من الرابط — يجب أن ينتهي بـ png/jpg/webp", "Cannot verify URL — must end with png/jpg/webp"));
       }
     }
@@ -525,10 +526,10 @@ export function ProductsTab({
       (p.isRawMaterial
         ? "RAW_MATERIAL"
         : p.productType === "factory"
-        ? "SEMI_FINISHED"
-        : p.sku === "BRN-1041"
-        ? "FINISHED"
-        : "ON_DEMAND_ASSEMBLY");
+          ? "SEMI_FINISHED"
+          : p.sku === "BRN-1041"
+            ? "FINISHED"
+            : "ON_DEMAND_ASSEMBLY");
     setTechnicalType(techType);
     setGroup(p.group || "");
     setBranchId(p.branchId || "");
@@ -602,8 +603,8 @@ export function ProductsTab({
     const effectiveBranchId = isAllBranches
       ? "ALL"
       : selectedWarehouseIds.length > 1
-      ? selectedWarehouseIds.join(",")
-      : branchId || undefined;
+        ? selectedWarehouseIds.join(",")
+        : branchId || undefined;
 
     let targetProductId = editingProduct?.id;
 
@@ -725,6 +726,16 @@ export function ProductsTab({
       if (selectedCategory !== "all" && p.categoryId !== selectedCategory) return false;
       if (selectedWarehouse !== "all" && p.warehouseId !== selectedWarehouse) return false;
       if (selectedGroup !== "all" && p.group !== selectedGroup) return false;
+      if (selectedVipFilter !== "all") {
+        const hasVip = Boolean(p.vipPrice && Number(p.vipPrice) > 0);
+        if (!hasVip) return false;
+        if (selectedVipFilter === "ALL_VIP") {
+          if (!p.vipClientIds?.includes("ALL_VIP")) return false;
+        } else if (selectedVipFilter !== "any_vip") {
+          const ids = p.vipClientIds || [];
+          if (!ids.includes(selectedVipFilter) && !ids.includes("ALL_VIP")) return false;
+        }
+      }
       if (!q) return true;
       return (
         p.sku.toLowerCase().includes(q) ||
@@ -733,7 +744,7 @@ export function ProductsTab({
         (p.group && p.group.toLowerCase().includes(q))
       );
     });
-  }, [products, searchQuery, selectedCategory, selectedWarehouse, selectedGroup, selectedProductType, showLowStockOnly]);
+  }, [products, searchQuery, selectedCategory, selectedWarehouse, selectedGroup, selectedProductType, showLowStockOnly, selectedVipFilter]);
 
   const {
     currentPage: productPage,
@@ -807,8 +818,8 @@ export function ProductsTab({
             p.qty <= 0
               ? pick("نفد الرصيد", "Out of Stock")
               : p.qty <= p.minStock
-              ? pick("نواقص (أقل من حد الأمان)", "Low Stock")
-              : pick("متوفر بشكل كافي", "In Stock"),
+                ? pick("نواقص (أقل من حد الأمان)", "Low Stock")
+                : pick("متوفر بشكل كافي", "In Stock"),
           [pick("سعر التكلفة (ج.م)", "Cost Price (EGP)")]: p.costPrice || 0,
           [pick("سعر البيع (ج.م)", "Selling Price (EGP)")]: p.sellingPrice || 0,
           [pick("ضريبة القيمة المضافة (ج.م)", "VAT (EGP)")]: p.vat !== undefined ? Number(p.vat) : 14,
@@ -959,6 +970,28 @@ export function ProductsTab({
             {warehouses.map((w) => (
               <option key={w.id} value={w.id}>
                 {pick(w.name.ar, w.name.en)}
+              </option>
+            ))}
+          </select>
+
+          {/* VIP Client Price Filter */}
+          <select
+            value={selectedVipFilter}
+            onChange={(e) => setSelectedVipFilter(e.target.value)}
+            className={cn(
+              "rounded-lg border px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-amber-500",
+              selectedVipFilter !== "all"
+                ? "border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+                : "border-border bg-background text-foreground"
+            )}
+            title={pick("فلترة الأصناف حسب سعر VIP المخصص للعميل", "Filter products by VIP client price")}
+          >
+            <option value="all">{pick("⭐ أسعار VIP للعملاء (الكل)", "⭐ VIP Client Prices (All)")}</option>
+            <option value="any_vip">{pick("⭐ كل الأصناف ذات سعر VIP فقط", "⭐ All Products with VIP Price")}</option>
+            <option value="ALL_VIP">{pick("⭐ جميع عملاء VIP (سعر عام)", "⭐ All VIP Clients (Global)")}</option>
+            {allClientOptions.map((c) => (
+              <option key={c.id} value={c.id}>
+                {`⭐ ${pick(c.name, c.nameEn || c.name)}`}
               </option>
             ))}
           </select>
@@ -1181,7 +1214,7 @@ export function ProductsTab({
 
                       <div className="flex items-center gap-1 flex-wrap mt-1">
                         {p.technicalType === "ON_DEMAND_ASSEMBLY" ||
-                        (!p.isRawMaterial && p.sku.startsWith("BRN-") && p.technicalType !== "FINISHED") ? (
+                          (!p.isRawMaterial && p.sku.startsWith("BRN-") && p.technicalType !== "FINISHED") ? (
                           <span className="inline-flex items-center gap-0.5 rounded bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30 px-1 py-0.2 text-[9px] font-bold">
                             <span>⚡</span>
                             <span>{pick("تجميع بالفرع", "Assembly")}</span>
@@ -1295,337 +1328,337 @@ export function ProductsTab({
         {/* Desktop Table View (md+) */}
         <div className="hidden md:block overflow-x-auto">
           <DataTable
-          head={[
-            pick("الصورة والكود", "Image & SKU"),
-            pick("اسم الصنف / المنتج", "Product Name"),
-            pick("المجموعة والتصنيف", "Group & Category"),
-            pick("الموقع / المخزن", "Warehouse"),
-            pick("الرصيد والوحدة", "Stock & Unit"),
-            t("costPrice"),
-            t("sellingPrice"),
-            pick("عرض في POS", "Show on POS"),
-            t("value"),
-            pick("الإجراءات", "Actions"),
-          ]}
-        >
-          {filteredProducts.length === 0 ? (
-            <tr>
-              <td colSpan={10} className="py-12 text-center text-muted-foreground">
-                <Boxes className="mx-auto size-8 opacity-40 mb-2" />
-                <p className="font-semibold">
-                  {pick("لا توجد أصناف مطابقة للبحث", "No products matching your search")}
-                </p>
-              </td>
-            </tr>
-          ) : (
-            (paginatedProducts || []).map((p) => {
-              const cat = categories.find((c) => c.id === p.categoryId);
-              const wh = warehouses.find((w) => w.id === p.warehouseId);
-              const unit = units.find((u) => u.id === p.unitId);
-              const isLow = p.qty <= p.minStock;
-              const margin = p.sellingPrice > 0 ? Math.round(((p.sellingPrice - p.costPrice) / p.sellingPrice) * 100) : 0;
+            head={[
+              pick("الصورة والكود", "Image & SKU"),
+              pick("اسم الصنف / المنتج", "Product Name"),
+              pick("المجموعة والتصنيف", "Group & Category"),
+              pick("الموقع / المخزن", "Warehouse"),
+              pick("الرصيد والوحدة", "Stock & Unit"),
+              t("costPrice"),
+              t("sellingPrice"),
+              pick("عرض في POS", "Show on POS"),
+              t("value"),
+              pick("الإجراءات", "Actions"),
+            ]}
+          >
+            {filteredProducts.length === 0 ? (
+              <tr>
+                <td colSpan={10} className="py-12 text-center text-muted-foreground">
+                  <Boxes className="mx-auto size-8 opacity-40 mb-2" />
+                  <p className="font-semibold">
+                    {pick("لا توجد أصناف مطابقة للبحث", "No products matching your search")}
+                  </p>
+                </td>
+              </tr>
+            ) : (
+              (paginatedProducts || []).map((p) => {
+                const cat = categories.find((c) => c.id === p.categoryId);
+                const wh = warehouses.find((w) => w.id === p.warehouseId);
+                const unit = units.find((u) => u.id === p.unitId);
+                const isLow = p.qty <= p.minStock;
+                const margin = p.sellingPrice > 0 ? Math.round(((p.sellingPrice - p.costPrice) / p.sellingPrice) * 100) : 0;
 
-              return (
-                <tr key={p.id} className="hover:bg-secondary/40 transition-colors">
-                  {/* Image & SKU Combined */}
-                  <Td>
-                    <div className="flex items-center gap-2">
-                      {p.image ? (
-                        <img
-                          src={p.image}
-                          alt={pick(p.name.ar, p.name.en)}
-                          className="w-10 h-10 rounded-lg object-cover border border-border shadow-xs bg-secondary shrink-0"
-                          onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
-                        />
-                      ) : (
-                        <div className="w-10 h-10 rounded-lg border border-dashed border-border bg-secondary/60 flex items-center justify-center shrink-0">
-                          <Package className="size-4 text-muted-foreground/50" />
-                        </div>
-                      )}
-                      <span className="font-mono text-xs font-bold bg-secondary border border-border px-2 py-0.5 rounded-md whitespace-nowrap">
-                        {p.sku}
-                      </span>
-                    </div>
-                  </Td>
-
-                  {/* Name */}
-                  <Td className="font-bold text-foreground">
-                    <div>
-                      <p>{pick(p.name.ar, p.name.en)}</p>
-                      <div className="flex flex-wrap items-center gap-1 mt-0.5">
-                        {p.technicalType === "ON_DEMAND_ASSEMBLY" ||
-                        (!p.isRawMaterial && p.sku.startsWith("BRN-") && p.technicalType !== "FINISHED") ? (
-                          <span className="inline-flex items-center gap-1 rounded bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30 px-1.5 py-0.2 text-[9px] font-bold uppercase">
-                            <span>⚡</span>
-                            <span>{pick("تجميع عند الطلب بالفرع", "On-Demand Assembly")}</span>
-                          </span>
-                        ) : p.technicalType === "SEMI_FINISHED" ||
-                          (p.productType === "factory" && !p.isRawMaterial) ? (
-                          <span className="inline-flex items-center gap-1 rounded bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 px-1.5 py-0.2 text-[9px] font-bold uppercase">
-                            <span>🏭</span>
-                            <span>{pick("منتج مصنع (نصف مصنع)", "Factory Semi-Finished")}</span>
-                          </span>
-                        ) : p.technicalType === "RAW_MATERIAL" || p.isRawMaterial ? (
-                          <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 px-1.5 py-0.2 text-[9px] font-bold uppercase">
-                            <span>📦</span>
-                            <span>{pick("مادة خام أولية", "Raw Material")}</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 px-1.5 py-0.2 text-[9px] font-bold uppercase">
-                            <span>🏷️</span>
-                            <span>{pick("منتج تام مخزن", "Stocked Finished")}</span>
-                          </span>
-                        )}
-
-                        {/* Recipe / Components badge */}
-                        {(() => {
-                          const itemBom =
-                            boms.find((b) => b.finishedProductId === p.id && b.status === "active") ||
-                            boms.find((b) => b.finishedProductId === p.id);
-                          const compCount = itemBom?.components?.length || 0;
-                          if (compCount > 0) {
-                            return (
-                              <button
-                                type="button"
-                                onClick={() => openEditModalWithComponents(p)}
-                                className="inline-flex items-center gap-1 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 px-1.5 py-0.2 text-[9px] font-black uppercase hover:bg-indigo-500/25 transition-colors cursor-pointer"
-                                title={pick("عرض وتعديل مكونات وخامات الصنف", "View and edit recipe components")}
-                              >
-                                <span>🍳</span>
-                                <span>{pick(`${compCount} مكونات`, `${compCount} components`)}</span>
-                              </button>
-                            );
-                          }
-                          if (
-                            p.technicalType === "ON_DEMAND_ASSEMBLY" ||
-                            p.technicalType === "SEMI_FINISHED" ||
-                            (!p.isRawMaterial && p.sku.startsWith("BRN-"))
-                          ) {
-                            return (
-                              <button
-                                type="button"
-                                onClick={() => openEditModalWithComponents(p)}
-                                className="inline-flex items-center gap-1 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-dashed border-amber-500/40 px-1.5 py-0.2 text-[9px] font-bold hover:bg-amber-500/20 transition-colors cursor-pointer"
-                                title={pick("اضغط لإضافة مكونات وخامات الصنف", "Click to add product components")}
-                              >
-                                <Plus className="size-2.5" />
-                                <span>{pick("إضافة مكونات", "Add Components")}</span>
-                              </button>
-                            );
-                          }
-                          return null;
-                        })()}
-                      </div>
-                    </div>
-                  </Td>
-
-                  {/* Group & Category Combined */}
-                  <Td>
-                    <div className="flex flex-col gap-1 items-start">
-                      {p.group && (
-                        <span className="inline-block rounded-md bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
-                          {p.group}
-                        </span>
-                      )}
-                      {cat ? (
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10px] font-bold shadow-2xs whitespace-nowrap",
-                            getCategoryStyle(cat).className
-                          )}
-                        >
-                          <span
-                            className={cn(
-                              "size-1.5 rounded-full shrink-0",
-                              getCategoryStyle(cat).dot
-                            )}
+                return (
+                  <tr key={p.id} className="hover:bg-secondary/40 transition-colors">
+                    {/* Image & SKU Combined */}
+                    <Td>
+                      <div className="flex items-center gap-2">
+                        {p.image ? (
+                          <img
+                            src={p.image}
+                            alt={pick(p.name.ar, p.name.en)}
+                            className="w-10 h-10 rounded-lg object-cover border border-border shadow-xs bg-secondary shrink-0"
+                            onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
                           />
-                          <span>{pick(cat.name.ar, cat.name.en)}</span>
-                        </span>
-                      ) : (
-                        !p.group && (
-                          <span className="text-muted-foreground text-xs">—</span>
-                        )
-                      )}
-                    </div>
-                  </Td>
-
-                  {/* Warehouse / Branch Scope */}
-                  <Td className="text-xs text-muted-foreground">
-                    {!p.branchId || p.branchId === "ALL" ? (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap">
-                        🌐 {pick("كل الفروع (تعميم على الجميع)", "All Branches")}
-                      </span>
-                    ) : (
-                      (() => {
-                        const matchedBranch = branches.find((b) => b.id === p.branchId);
-                        if (matchedBranch) return pick(matchedBranch.name.ar, matchedBranch.name.en);
-                        const matchedWh = warehouses.find((w) => w.id === p.branchId);
-                        if (matchedWh) return pick(matchedWh.name.ar, matchedWh.name.en);
-                        return wh ? pick(wh.name.ar, wh.name.en) : "—";
-                      })()
-                    )}
-                  </Td>
-
-                  {/* Qty & Unit */}
-                  <Td>
-                    {p.technicalType === "ON_DEMAND_ASSEMBLY" ||
-                    (!p.isRawMaterial && p.sku.startsWith("BRN-") && p.technicalType !== "FINISHED") ? (
-                      (() => {
-                        const buildable = calculateBuildableQuantity(p, products, boms || []);
-                        const isZero = buildable.maxBuildable === 0;
-                        return (
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-1.5">
-                              <span
-                                className={cn(
-                                  "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-black shadow-2xs border",
-                                  isZero
-                                    ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30"
-                                    : "bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30"
-                                )}
-                                title={
-                                  buildable.bottleneck
-                                    ? `${pick("المكون المقيد", "Limiting component")}: ${pick(buildable.bottleneck.componentName.ar, buildable.bottleneck.componentName.en)} (${pick("المتاح", "Avail")}: ${buildable.bottleneck.availableQty})`
-                                    : undefined
-                                }
-                              >
-                                <span>{isZero ? "⚠️" : "✨"}</span>
-                                <span>{pick("متاح للتجهيز", "Buildable")}:</span>
-                                <span className="font-mono text-sm underline decoration-dotted">{n(buildable.maxBuildable)}</span>
-                                <span className="text-[10px] font-normal">{unit ? pick(unit.name.ar, unit.code) : pick("وجبة", "units")}</span>
-                              </span>
-                            </div>
-                            {buildable.bottleneck && (
-                              <p className="text-[10px] text-muted-foreground truncate max-w-[200px]">
-                                {isZero ? (
-                                  <span className="text-destructive font-medium">
-                                    {pick("نقص في", "Shortage in")}: {pick(buildable.bottleneck.componentName.ar, buildable.bottleneck.componentName.en)}
-                                  </span>
-                                ) : (
-                                  <span>
-                                    {pick("مقيد برصيد", "Constrained by")}: {pick(buildable.bottleneck.componentName.ar, buildable.bottleneck.componentName.en)}
-                                  </span>
-                                )}
-                              </p>
-                            )}
-                            <p className="text-[9px] text-purple-600/70 dark:text-purple-400/70 font-semibold">
-                              {pick("تجميع عند الطلب (بدون رصيد مسبق)", "On-Demand Assembly")}
-                            </p>
+                        ) : (
+                          <div className="w-10 h-10 rounded-lg border border-dashed border-border bg-secondary/60 flex items-center justify-center shrink-0">
+                            <Package className="size-4 text-muted-foreground/50" />
                           </div>
-                        );
-                      })()
-                    ) : (
+                        )}
+                        <span className="font-mono text-xs font-bold bg-secondary border border-border px-2 py-0.5 rounded-md whitespace-nowrap">
+                          {p.sku}
+                        </span>
+                      </div>
+                    </Td>
+
+                    {/* Name */}
+                    <Td className="font-bold text-foreground">
                       <div>
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className={cn(
-                              "num font-extrabold text-sm",
-                              isLow ? "text-destructive" : "text-foreground"
-                            )}
-                          >
-                            {n(p.qty)}
-                          </span>
-                          <span className="text-[11px] text-muted-foreground font-medium">
-                            {unit ? pick(unit.name.ar, unit.code) : ""}
-                          </span>
-                          {isLow && (
-                            <span className="ms-1 rounded bg-destructive/15 text-destructive border border-destructive/30 px-1.5 py-0.2 text-[9px] font-bold uppercase">
-                              {pick("ناقص", "Low")}
+                        <p>{pick(p.name.ar, p.name.en)}</p>
+                        <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                          {p.technicalType === "ON_DEMAND_ASSEMBLY" ||
+                            (!p.isRawMaterial && p.sku.startsWith("BRN-") && p.technicalType !== "FINISHED") ? (
+                            <span className="inline-flex items-center gap-1 rounded bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30 px-1.5 py-0.2 text-[9px] font-bold uppercase">
+                              <span>⚡</span>
+                              <span>{pick("تجميع عند الطلب بالفرع", "On-Demand Assembly")}</span>
+                            </span>
+                          ) : p.technicalType === "SEMI_FINISHED" ||
+                            (p.productType === "factory" && !p.isRawMaterial) ? (
+                            <span className="inline-flex items-center gap-1 rounded bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 px-1.5 py-0.2 text-[9px] font-bold uppercase">
+                              <span>🏭</span>
+                              <span>{pick("منتج مصنع (نصف مصنع)", "Factory Semi-Finished")}</span>
+                            </span>
+                          ) : p.technicalType === "RAW_MATERIAL" || p.isRawMaterial ? (
+                            <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 px-1.5 py-0.2 text-[9px] font-bold uppercase">
+                              <span>📦</span>
+                              <span>{pick("مادة خام أولية", "Raw Material")}</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 px-1.5 py-0.2 text-[9px] font-bold uppercase">
+                              <span>🏷️</span>
+                              <span>{pick("منتج تام مخزن", "Stocked Finished")}</span>
                             </span>
                           )}
+
+                          {/* Recipe / Components badge */}
+                          {(() => {
+                            const itemBom =
+                              boms.find((b) => b.finishedProductId === p.id && b.status === "active") ||
+                              boms.find((b) => b.finishedProductId === p.id);
+                            const compCount = itemBom?.components?.length || 0;
+                            if (compCount > 0) {
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModalWithComponents(p)}
+                                  className="inline-flex items-center gap-1 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 px-1.5 py-0.2 text-[9px] font-black uppercase hover:bg-indigo-500/25 transition-colors cursor-pointer"
+                                  title={pick("عرض وتعديل مكونات وخامات الصنف", "View and edit recipe components")}
+                                >
+                                  <span>🍳</span>
+                                  <span>{pick(`${compCount} مكونات`, `${compCount} components`)}</span>
+                                </button>
+                              );
+                            }
+                            if (
+                              p.technicalType === "ON_DEMAND_ASSEMBLY" ||
+                              p.technicalType === "SEMI_FINISHED" ||
+                              (!p.isRawMaterial && p.sku.startsWith("BRN-"))
+                            ) {
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModalWithComponents(p)}
+                                  className="inline-flex items-center gap-1 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-dashed border-amber-500/40 px-1.5 py-0.2 text-[9px] font-bold hover:bg-amber-500/20 transition-colors cursor-pointer"
+                                  title={pick("اضغط لإضافة مكونات وخامات الصنف", "Click to add product components")}
+                                >
+                                  <Plus className="size-2.5" />
+                                  <span>{pick("إضافة مكونات", "Add Components")}</span>
+                                </button>
+                              );
+                            }
+                            return null;
+                          })()}
                         </div>
-                        <span className="text-[10px] text-muted-foreground font-mono">
-                          {pick("حد الأمان", "Min")}: {n(p.minStock)}
+                      </div>
+                    </Td>
+
+                    {/* Group & Category Combined */}
+                    <Td>
+                      <div className="flex flex-col gap-1 items-start">
+                        {p.group && (
+                          <span className="inline-block rounded-md bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
+                            {p.group}
+                          </span>
+                        )}
+                        {cat ? (
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10px] font-bold shadow-2xs whitespace-nowrap",
+                              getCategoryStyle(cat).className
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "size-1.5 rounded-full shrink-0",
+                                getCategoryStyle(cat).dot
+                              )}
+                            />
+                            <span>{pick(cat.name.ar, cat.name.en)}</span>
+                          </span>
+                        ) : (
+                          !p.group && (
+                            <span className="text-muted-foreground text-xs">—</span>
+                          )
+                        )}
+                      </div>
+                    </Td>
+
+                    {/* Warehouse / Branch Scope */}
+                    <Td className="text-xs text-muted-foreground">
+                      {!p.branchId || p.branchId === "ALL" ? (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap">
+                          🌐 {pick("كل الفروع (تعميم على الجميع)", "All Branches")}
+                        </span>
+                      ) : (
+                        (() => {
+                          const matchedBranch = branches.find((b) => b.id === p.branchId);
+                          if (matchedBranch) return pick(matchedBranch.name.ar, matchedBranch.name.en);
+                          const matchedWh = warehouses.find((w) => w.id === p.branchId);
+                          if (matchedWh) return pick(matchedWh.name.ar, matchedWh.name.en);
+                          return wh ? pick(wh.name.ar, wh.name.en) : "—";
+                        })()
+                      )}
+                    </Td>
+
+                    {/* Qty & Unit */}
+                    <Td>
+                      {p.technicalType === "ON_DEMAND_ASSEMBLY" ||
+                        (!p.isRawMaterial && p.sku.startsWith("BRN-") && p.technicalType !== "FINISHED") ? (
+                        (() => {
+                          const buildable = calculateBuildableQuantity(p, products, boms || []);
+                          const isZero = buildable.maxBuildable === 0;
+                          return (
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className={cn(
+                                    "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-black shadow-2xs border",
+                                    isZero
+                                      ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30"
+                                      : "bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30"
+                                  )}
+                                  title={
+                                    buildable.bottleneck
+                                      ? `${pick("المكون المقيد", "Limiting component")}: ${pick(buildable.bottleneck.componentName.ar, buildable.bottleneck.componentName.en)} (${pick("المتاح", "Avail")}: ${buildable.bottleneck.availableQty})`
+                                      : undefined
+                                  }
+                                >
+                                  <span>{isZero ? "⚠️" : "✨"}</span>
+                                  <span>{pick("متاح للتجهيز", "Buildable")}:</span>
+                                  <span className="font-mono text-sm underline decoration-dotted">{n(buildable.maxBuildable)}</span>
+                                  <span className="text-[10px] font-normal">{unit ? pick(unit.name.ar, unit.code) : pick("وجبة", "units")}</span>
+                                </span>
+                              </div>
+                              {buildable.bottleneck && (
+                                <p className="text-[10px] text-muted-foreground truncate max-w-[200px]">
+                                  {isZero ? (
+                                    <span className="text-destructive font-medium">
+                                      {pick("نقص في", "Shortage in")}: {pick(buildable.bottleneck.componentName.ar, buildable.bottleneck.componentName.en)}
+                                    </span>
+                                  ) : (
+                                    <span>
+                                      {pick("مقيد برصيد", "Constrained by")}: {pick(buildable.bottleneck.componentName.ar, buildable.bottleneck.componentName.en)}
+                                    </span>
+                                  )}
+                                </p>
+                              )}
+                              <p className="text-[9px] text-purple-600/70 dark:text-purple-400/70 font-semibold">
+                                {pick("تجميع عند الطلب (بدون رصيد مسبق)", "On-Demand Assembly")}
+                              </p>
+                            </div>
+                          );
+                        })()
+                      ) : (
+                        <div>
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={cn(
+                                "num font-extrabold text-sm",
+                                isLow ? "text-destructive" : "text-foreground"
+                              )}
+                            >
+                              {n(p.qty)}
+                            </span>
+                            <span className="text-[11px] text-muted-foreground font-medium">
+                              {unit ? pick(unit.name.ar, unit.code) : ""}
+                            </span>
+                            {isLow && (
+                              <span className="ms-1 rounded bg-destructive/15 text-destructive border border-destructive/30 px-1.5 py-0.2 text-[9px] font-bold uppercase">
+                                {pick("ناقص", "Low")}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[10px] text-muted-foreground font-mono">
+                            {pick("حد الأمان", "Min")}: {n(p.minStock)}
+                          </span>
+                        </div>
+                      )}
+                    </Td>
+
+                    {/* Cost Price */}
+                    <Td className="num text-xs text-muted-foreground">{money(p.costPrice)}</Td>
+
+                    {/* Selling Price */}
+                    <Td className="num font-bold text-foreground">
+                      <div>
+                        <span>{money(p.sellingPrice)}</span>
+                        {p.vat !== undefined && p.vat > 0 && (
+                          <div
+                            className="text-[9.5px] text-muted-foreground font-medium mt-0.5 whitespace-nowrap cursor-help"
+                            title={pick(`السعر شامل ضريبة القيمة المضافة: ${money(p.sellingPrice + p.vat)}`, `Price with VAT: ${money(p.sellingPrice + p.vat)}`)}
+                          >
+                            +{money(p.vat)} {pick("ضريبة", "VAT")}
+                          </div>
+                        )}
+                        {p.vipPrice && p.vipPrice > 0 && (
+                          <div
+                            className="flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-400 font-extrabold mt-0.5 whitespace-nowrap cursor-help"
+                            title={pick(
+                              `سعر VIP خاص (${money(p.vipPrice)}) مخصص لـ: ${p.vipClientIds?.includes("ALL_VIP") ? "جميع عملاء VIP" : (p.vipClientIds && p.vipClientIds.length > 0 ? p.vipClientIds.join("، ") : "عملاء محددين")} ${p.vipValidUntil ? `— صالح حتى: ${p.vipValidUntil}` : ""}`,
+                              `VIP Price (${money(p.vipPrice)}) for ${p.vipClientIds?.includes("ALL_VIP") ? "All VIP Clients" : (p.vipClientIds?.join(", ") || "Selected Clients")} ${p.vipValidUntil ? `— Valid until: ${p.vipValidUntil}` : ""}`
+                            )}
+                          >
+                            <span>⭐ VIP: {money(p.vipPrice)}</span>
+                          </div>
+                        )}
+                      </div>
+                    </Td>
+
+                    {/* Show on POS on/off Switch */}
+                    <Td className="text-center">
+                      <div className="flex items-center justify-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                        <Switch
+                          checked={Boolean(p.showOnPos)}
+                          onCheckedChange={(checked) => onUpdateProduct(p.id, { showOnPos: checked })}
+                        />
+                        <span className={cn("text-[10px] font-bold min-w-[28px]", p.showOnPos ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
+                          {p.showOnPos ? pick("مفعّل", "ON") : pick("إخفاء", "OFF")}
                         </span>
                       </div>
-                    )}
-                  </Td>
+                    </Td>
 
-                  {/* Cost Price */}
-                  <Td className="num text-xs text-muted-foreground">{money(p.costPrice)}</Td>
+                    {/* Valuation */}
+                    <Td className="num font-bold">{money(p.qty * p.costPrice)}</Td>
 
-                  {/* Selling Price */}
-                  <Td className="num font-bold text-foreground">
-                    <div>
-                      <span>{money(p.sellingPrice)}</span>
-                      {p.vat !== undefined && p.vat > 0 && (
-                        <div
-                          className="text-[9.5px] text-muted-foreground font-medium mt-0.5 whitespace-nowrap cursor-help"
-                          title={pick(`السعر شامل ضريبة القيمة المضافة: ${money(p.sellingPrice + p.vat)}`, `Price with VAT: ${money(p.sellingPrice + p.vat)}`)}
-                        >
-                          +{money(p.vat)} {pick("ضريبة", "VAT")}
-                        </div>
-                      )}
-                      {p.vipPrice && p.vipPrice > 0 && (
-                        <div
-                          className="flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-400 font-extrabold mt-0.5 whitespace-nowrap cursor-help"
-                          title={pick(
-                            `سعر VIP خاص (${money(p.vipPrice)}) مخصص لـ: ${p.vipClientIds?.includes("ALL_VIP") ? "جميع عملاء VIP" : (p.vipClientIds && p.vipClientIds.length > 0 ? p.vipClientIds.join("، ") : "عملاء محددين")} ${p.vipValidUntil ? `— صالح حتى: ${p.vipValidUntil}` : ""}`,
-                            `VIP Price (${money(p.vipPrice)}) for ${p.vipClientIds?.includes("ALL_VIP") ? "All VIP Clients" : (p.vipClientIds?.join(", ") || "Selected Clients")} ${p.vipValidUntil ? `— Valid until: ${p.vipValidUntil}` : ""}`
+                    {/* Actions */}
+                    <Td className="text-center">
+                      <div className="flex items-center justify-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => openEditModalWithComponents(p)}
+                          className={cn(
+                            "rounded-lg border p-1 transition-colors shadow-xs cursor-pointer",
+                            boms.some((b) => b.finishedProductId === p.id && b.components && b.components.length > 0)
+                              ? "border-indigo-500/40 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-600 hover:text-white"
+                              : "border-border bg-card text-muted-foreground hover:bg-indigo-50 dark:hover:bg-indigo-950/40 hover:text-indigo-600 hover:border-indigo-300"
                           )}
+                          title={pick("إدارة مكونات ومقادير الصنف (Recipe BOM)", "Manage Recipe & Components")}
                         >
-                          <span>⭐ VIP: {money(p.vipPrice)}</span>
-                        </div>
-                      )}
-                    </div>
-                  </Td>
-
-                  {/* Show on POS on/off Switch */}
-                  <Td className="text-center">
-                    <div className="flex items-center justify-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                      <Switch
-                        checked={Boolean(p.showOnPos)}
-                        onCheckedChange={(checked) => onUpdateProduct(p.id, { showOnPos: checked })}
-                      />
-                      <span className={cn("text-[10px] font-bold min-w-[28px]", p.showOnPos ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
-                        {p.showOnPos ? pick("مفعّل", "ON") : pick("إخفاء", "OFF")}
-                      </span>
-                    </div>
-                  </Td>
-
-                  {/* Valuation */}
-                  <Td className="num font-bold">{money(p.qty * p.costPrice)}</Td>
-
-                  {/* Actions */}
-                  <Td className="text-center">
-                    <div className="flex items-center justify-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => openEditModalWithComponents(p)}
-                        className={cn(
-                          "rounded-lg border p-1 transition-colors shadow-xs cursor-pointer",
-                          boms.some((b) => b.finishedProductId === p.id && b.components && b.components.length > 0)
-                            ? "border-indigo-500/40 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-600 hover:text-white"
-                            : "border-border bg-card text-muted-foreground hover:bg-indigo-50 dark:hover:bg-indigo-950/40 hover:text-indigo-600 hover:border-indigo-300"
-                        )}
-                        title={pick("إدارة مكونات ومقادير الصنف (Recipe BOM)", "Manage Recipe & Components")}
-                      >
-                        <ChefHat className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(p)}
-                        className="rounded-lg border border-border bg-card p-1 text-muted-foreground hover:bg-primary hover:text-primary-foreground hover:border-primary transition-colors shadow-sm"
-                        title={t("edit")}
-                      >
-                        <Edit2 className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteCandidate(p)}
-                        className="rounded-lg border border-border bg-card p-1 text-muted-foreground hover:bg-destructive hover:text-destructive-foreground hover:border-destructive transition-colors shadow-sm"
-                        title={pick("حذف", "Delete")}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    </div>
-                  </Td>
-                </tr>
-              );
-            })
-          )}
-        </DataTable>
+                          <ChefHat className="size-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(p)}
+                          className="rounded-lg border border-border bg-card p-1 text-muted-foreground hover:bg-primary hover:text-primary-foreground hover:border-primary transition-colors shadow-sm"
+                          title={t("edit")}
+                        >
+                          <Edit2 className="size-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteCandidate(p)}
+                          className="rounded-lg border border-border bg-card p-1 text-muted-foreground hover:bg-destructive hover:text-destructive-foreground hover:border-destructive transition-colors shadow-sm"
+                          title={pick("حذف", "Delete")}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                    </Td>
+                  </tr>
+                );
+              })
+            )}
+          </DataTable>
         </div>
         <TablePagination
           currentPage={productPage}
@@ -1737,13 +1770,13 @@ export function ProductsTab({
               {/* URL / Upload tabs */}
               <div className="border border-border/60 rounded-xl overflow-hidden shrink-0">
                 <div className="flex">
-                  {(["url","upload"] as const).map(src => (
+                  {(["url", "upload"] as const).map(src => (
                     <button key={src} type="button" onClick={() => setImageSource(src)}
                       className={cn("flex-1 flex items-center justify-center gap-1 py-1 text-[9px] font-bold transition-all",
                         imageSource === src ? "bg-primary/15 text-primary border-b-2 border-primary" : "text-muted-foreground hover:bg-secondary"
                       )}>
                       {src === "url" ? <Link className="size-2.5" /> : <Upload className="size-2.5" />}
-                      {src === "url" ? pick("رابط","URL") : pick("رفع","Upload")}
+                      {src === "url" ? pick("رابط", "URL") : pick("رفع", "Upload")}
                     </button>
                   ))}
                 </div>
@@ -1755,7 +1788,7 @@ export function ProductsTab({
                         className="flex-1 min-w-0 rounded-lg border border-border bg-background px-2 py-1 text-[9px] focus:outline-none focus:ring-1 focus:ring-primary" />
                       <button type="button" onClick={() => handleUrlScan(imageUrl)}
                         disabled={!imageUrl || scanStatus === "scanning"}
-                        title={pick("فحص الرابط","Scan URL")}
+                        title={pick("فحص الرابط", "Scan URL")}
                         className="shrink-0 flex items-center justify-center w-6 h-6 rounded-lg bg-primary/10 border border-primary/30 text-primary hover:bg-primary/20 disabled:opacity-40 transition-all">
                         {scanStatus === "scanning" ? <Loader2 className="size-3 animate-spin" /> : <ShieldCheck className="size-3" />}
                       </button>
@@ -1769,7 +1802,7 @@ export function ProductsTab({
                         disabled={scanStatus === "scanning"}
                         className="w-full flex items-center justify-center gap-1 py-1.5 rounded-lg border border-dashed border-border text-[9px] font-bold text-muted-foreground hover:bg-background hover:border-primary/40 transition-all disabled:opacity-40">
                         {scanStatus === "scanning" ? <Loader2 className="size-3 animate-spin" /> : <Upload className="size-3" />}
-                        {pick("رفع صورة (ضغط فوري تلقائي)","Upload Photo (Auto-Compressed)")}
+                        {pick("رفع صورة (ضغط فوري تلقائي)", "Upload Photo (Auto-Compressed)")}
                       </button>
                     </>
                   )}
@@ -1779,7 +1812,7 @@ export function ProductsTab({
               {/* Type toggle */}
               <div className="shrink-0 space-y-2">
                 <div>
-                  <p className="text-[9px] font-black uppercase text-muted-foreground mb-1 text-center tracking-widest">{pick("جهة الإنتاج / التكويد","Production / Coding")}</p>
+                  <p className="text-[9px] font-black uppercase text-muted-foreground mb-1 text-center tracking-widest">{pick("جهة الإنتاج / التكويد", "Production / Coding")}</p>
                   <div className="grid grid-cols-2 gap-1.5">
                     {[
                       { v: "factory", isRaw: true, ar: "منتج مصنع", en: "Factory Product", icon: "🏭", prefix: "FAC-" },
@@ -1810,7 +1843,7 @@ export function ProductsTab({
 
                 {/* Technical Classification (ERP Guide Standard) */}
                 <div>
-                  <p className="text-[9px] font-black uppercase text-muted-foreground mb-1 text-center tracking-widest">{pick("التصنيف الفني (دليل ERP)","Technical Type")}</p>
+                  <p className="text-[9px] font-black uppercase text-muted-foreground mb-1 text-center tracking-widest">{pick("التصنيف الفني (دليل ERP)", "Technical Type")}</p>
                   <div className="space-y-1">
                     {[
                       {
@@ -1904,7 +1937,7 @@ export function ProductsTab({
                     : "bg-secondary border-border text-muted-foreground"
                 )}>
                 <Switch checked={showOnPos} onCheckedChange={setShowOnPos} onClick={(e) => e.stopPropagation()} />
-                <span>{showOnPos ? pick("🟢 ظاهر في POS","🟢 On POS") : pick("⚫ مخفي من POS","⚫ Off POS")}</span>
+                <span>{showOnPos ? pick("🟢 ظاهر في POS", "🟢 On POS") : pick("⚫ مخفي من POS", "⚫ Off POS")}</span>
               </button>
             </div>
 
@@ -1962,804 +1995,804 @@ export function ProductsTab({
               {formModalTab === "details" && (
                 <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3.5">
 
-                {/* Identity section */}
-                <div className="flex items-center gap-2">
-                  <div className="h-px flex-1 bg-border/50" />
-                  <span className="text-[9px] font-black uppercase text-muted-foreground tracking-widest">{pick("هوية الصنف","Product Identity")}</span>
-                  <div className="h-px flex-1 bg-border/50" />
-                </div>
-
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-[10px] font-bold uppercase text-muted-foreground">
-                        {pick("كود SKU","SKU")} <span className="text-destructive">*</span>
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = generateSkuForType(isRawMaterial ? "factory" : "branch");
-                          setSku(next);
-                          setSkuError(null);
-                        }}
-                        className="text-[9px] font-extrabold text-primary hover:underline flex items-center gap-0.5 cursor-pointer"
-                        title={pick("توليد كود تلقائي متسلسل", "Generate sequential SKU")}
-                      >
-                        <RotateCcw className="size-2.5" />
-                        <span>{isRawMaterial ? "FAC-#" : "BRN-#"}</span>
-                      </button>
-                    </div>
-                    <input type="text" required value={sku}
-                      onChange={(e) => { setSku(e.target.value.toUpperCase()); setSkuError(null); }}
-                      placeholder={isRawMaterial ? "FAC-1001" : "BRN-1001"}
-                      className={cn(
-                        "w-full rounded-lg border bg-background px-2.5 py-1.5 text-xs font-mono font-extrabold tracking-wider focus:outline-none focus:ring-1 focus:ring-primary transition-all uppercase",
-                        skuError ? "border-destructive bg-destructive/5" : "border-border hover:border-primary/40"
-                      )} />
-                    <div className="flex items-center justify-between mt-0.5">
-                      <span className="text-[8.5px] text-muted-foreground font-semibold">
-                        {isRawMaterial
-                          ? pick("🏭 كود المصنع (يبدأ بـ FAC-)", "🏭 Factory SKU (starts with FAC-)")
-                          : pick("🏪 كود الفرع (يبدأ بـ BRN-)", "🏪 Branch SKU (starts with BRN-)")}
-                      </span>
-                    </div>
-                    {skuError && <p className="mt-0.5 text-[9px] text-destructive font-bold">{skuError}</p>}
+                  {/* Identity section */}
+                  <div className="flex items-center gap-2">
+                    <div className="h-px flex-1 bg-border/50" />
+                    <span className="text-[9px] font-black uppercase text-muted-foreground tracking-widest">{pick("هوية الصنف", "Product Identity")}</span>
+                    <div className="h-px flex-1 bg-border/50" />
                   </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">
-                      {pick("اسم (عربي)","Name (AR)")} <span className="text-destructive">*</span>
-                    </label>
-                    <input type="text" required dir="rtl" value={nameAr}
-                      onChange={(e) => setNameAr(e.target.value)} placeholder="كشري حلو كيندر"
-                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary transition-all" />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">{pick("اسم (إنجليزي)","Name (EN)")}</label>
-                    <input type="text" dir="ltr" value={nameEn}
-                      onChange={(e) => setNameEn(e.target.value)} placeholder="Sweet Koshary Kinder"
-                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary transition-all" />
-                  </div>
-                </div>
 
-                {/* Classification section */}
-                <div className="flex items-center gap-2">
-                  <div className="h-px flex-1 bg-border/50" />
-                  <span className="text-[9px] font-black uppercase text-muted-foreground tracking-widest">{pick("التصنيف والموقع","Classification & Location")}</span>
-                  <div className="h-px flex-1 bg-border/50" />
-                </div>
-
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">{pick("التصنيف","Category")}</label>
-                    <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}
-                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer">
-                      {categories.map(c => <option key={c.id} value={c.id}>{pick(c.name.ar, c.name.en)}</option>)}
-                    </select>
-                  </div>
-                  <div className="relative">
-                    <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">
-                      {pick("المخزن / الفروع (متعدد)", "Warehouse / Branches (Multi)")}
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setWarehouseDropdownOpen((o) => !o)}
-                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer flex items-center justify-between gap-1 text-start"
-                    >
-                      <span className="truncate">
-                        {isAllBranches
-                          ? pick("🌐 جميع الفروع والمخازن", "🌐 All Branches & Warehouses")
-                          : selectedWarehouseIds.length === 0
-                          ? pick("اختر المخزن / الفروع...", "Select branches...")
-                          : selectedWarehouseIds.length === 1
-                          ? (() => {
-                              const w = warehouses.find((x) => x.id === selectedWarehouseIds[0]);
-                              return w ? pick(w.name.ar, w.name.en) : selectedWarehouseIds[0];
-                            })()
-                          : pick(`تم تحديد ${selectedWarehouseIds.length} فروع`, `${selectedWarehouseIds.length} branches selected`)}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground shrink-0">▾</span>
-                    </button>
-
-                    {warehouseDropdownOpen && (
-                      <div className="absolute z-50 mt-1 w-full min-w-[240px] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg p-2 space-y-1.5 max-h-64 overflow-y-auto">
-                        <label className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-primary/10 text-primary font-bold text-xs cursor-pointer hover:bg-primary/15">
-                          <input
-                            type="checkbox"
-                            checked={isAllBranches}
-                            onChange={(e) => {
-                              const checked = e.target.checked;
-                              setIsAllBranches(checked);
-                              if (checked) {
-                                setSelectedWarehouseIds([]);
-                              } else if (selectedWarehouseIds.length === 0 && warehouses[0]?.id) {
-                                setSelectedWarehouseIds([warehouses[0].id]);
-                                setWarehouseId(warehouses[0].id);
-                              }
-                            }}
-                            className="rounded border-primary text-primary"
-                          />
-                          <span>{pick("🌐 كل الفروع (تعميم على الجميع)", "🌐 All Branches")}</span>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-[10px] font-bold uppercase text-muted-foreground">
+                          {pick("كود SKU", "SKU")} <span className="text-destructive">*</span>
                         </label>
-
-                        <div className="border-t border-border/60 pt-1 space-y-0.5">
-                          {Array.from(
-                            new Map(warehouses.map((w) => [pick(w.name.ar, w.name.en), w])).values()
-                          ).map((w) => {
-                            const checked = !isAllBranches && selectedWarehouseIds.includes(w.id);
-                            return (
-                              <label
-                                key={w.id}
-                                className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-muted text-xs cursor-pointer"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  disabled={isAllBranches}
-                                  onChange={(e) => {
-                                    setIsAllBranches(false);
-                                    if (e.target.checked) {
-                                      const next = [...selectedWarehouseIds, w.id];
-                                      setSelectedWarehouseIds(next);
-                                      setWarehouseId(next[0] || "");
-                                    } else {
-                                      const next = selectedWarehouseIds.filter((id) => id !== w.id);
-                                      setSelectedWarehouseIds(next);
-                                      setWarehouseId(next[0] || warehouses[0]?.id || "");
-                                    }
-                                  }}
-                                  className="rounded border-border text-primary"
-                                />
-                                <span className="truncate">{pick(w.name.ar, w.name.en)}</span>
-                              </label>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">{pick("الوحدة","Unit")}</label>
-                    <select value={unitId} onChange={(e) => setUnitId(e.target.value)}
-                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer">
-                      {units.map(u => <option key={u.id} value={u.id}>{pick(u.name.ar, u.name.en)} ({u.code})</option>)}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">{pick("المجموعة (Group)","Product Group")}</label>
-                    <input type="text" value={group} onChange={(e) => setGroup(e.target.value)}
-                      list="product-group-suggestions"
-                      placeholder={pick("مثال: عشاق الرز...","e.g. Rice Pudding...")}
-                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary transition-all" />
-                    <datalist id="product-group-suggestions">
-                      {["عشاق الرز","الفتة الملكية","دنيا الدلع","طواجن ساخنة","شاورما الحلو","كيك وتشييز","كشري الحلو","القشطوطة الأصلية","علب الهدايا","مشروبات وإضافات"].map(g => <option key={g} value={g} />)}
-                    </datalist>
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">{pick("الفرع (اختياري)","Branch (Optional)")}</label>
-                    <select value={branchId} onChange={(e) => setBranchId(e.target.value)}
-                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer">
-                      <option value="">{pick("🌐 جميع الفروع","🌐 All Branches")}</option>
-                      {branches.map(b => <option key={b.id} value={b.id}>📍 {pick(b.name.ar, b.name.en)} {b.isWazeerOwned ? "" : pick("(فرنشايز)","(Franchise)")}</option>)}
-                    </select>
-                  </div>
-                </div>
-
-                {/* Pricing & Stock section */}
-                <div className="flex items-center gap-2">
-                  <div className="h-px flex-1 bg-border/50" />
-                  <span className="text-[9px] font-black uppercase text-muted-foreground tracking-widest">{pick("الأسعار والمخزون","Pricing & Stock")}</span>
-                  <div className="h-px flex-1 bg-border/50" />
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                  {/* Cost Price — EGP badge addon */}
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">
-                      {pick("سعر التكلفة","Cost")} <span className="text-destructive">*</span>
-                    </label>
-                    <div className="flex rounded-lg border border-border overflow-hidden hover:border-primary/40 focus-within:ring-1 focus-within:ring-primary focus-within:border-primary transition-all bg-background">
-                      <span className="flex items-center px-2 bg-muted border-e border-border text-[10px] font-black text-muted-foreground shrink-0 select-none whitespace-nowrap">
-                        {pick("ج.م","EGP")}
-                      </span>
-                      <input type="number" required min={0} step="any" value={costPrice}
-                        onChange={(e) => setCostPrice(Number(e.target.value))}
-                        className="flex-1 min-w-0 bg-transparent px-2 py-1.5 text-sm num font-extrabold focus:outline-none" />
-                    </div>
-                  </div>
-
-                  {/* Selling Price — EGP badge addon */}
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">
-                      {pick("سعر البيع","Sell")} <span className="text-destructive">*</span>
-                    </label>
-                    <div className="flex rounded-lg border border-border overflow-hidden hover:border-primary/40 focus-within:ring-1 focus-within:ring-primary focus-within:border-primary transition-all bg-background">
-                      <span className="flex items-center px-2 bg-muted border-e border-border text-[10px] font-black text-muted-foreground shrink-0 select-none whitespace-nowrap">
-                        {pick("ج.م","EGP")}
-                      </span>
-                      <input type="number" required min={0} step="any" value={sellingPrice}
-                        onChange={(e) => setSellingPrice(Number(e.target.value))}
-                        className="flex-1 min-w-0 bg-transparent px-2 py-1.5 text-sm num font-extrabold focus:outline-none" />
-                    </div>
-                  </div>
-
-                  {/* VAT — EGP badge addon (Default 14 EGP) */}
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-[10px] font-bold uppercase text-muted-foreground truncate">
-                        {pick("ضريبة VAT","VAT")}
-                      </label>
-                      {sellingPrice > 0 && vat > 0 && (
-                        <span className="text-[9px] font-bold text-primary/80">
-                          {((vat / sellingPrice) * 100).toFixed(0)}%
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex rounded-lg border border-border overflow-hidden hover:border-primary/40 focus-within:ring-1 focus-within:ring-primary focus-within:border-primary transition-all bg-background">
-                      <span className="flex items-center px-2 bg-muted border-e border-border text-[10px] font-black text-muted-foreground shrink-0 select-none whitespace-nowrap">
-                        {pick("ج.م","EGP")}
-                      </span>
-                      <input type="number" min={0} step="any" value={vat}
-                        onChange={(e) => setVat(e.target.value === "" ? 0 : Number(e.target.value))}
-                        placeholder="14"
-                        className="flex-1 min-w-0 bg-transparent px-2 py-1.5 text-sm num font-extrabold focus:outline-none" />
-                    </div>
-                    {sellingPrice > 0 && (
-                      <p className="mt-0.5 text-[8.5px] text-muted-foreground truncate" title={pick(`شامل الضريبة: ${(sellingPrice + (Number(vat) || 0)).toFixed(2)} ج.م`, `Total with VAT: ${(sellingPrice + (Number(vat) || 0)).toFixed(2)} EGP`)}>
-                        {pick(`شامل: ${(sellingPrice + (Number(vat) || 0)).toFixed(1)} ج.م`, `Total: ${(sellingPrice + (Number(vat) || 0)).toFixed(1)}`)}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Qty */}
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">
-                      {pick("الرصيد","Qty")} <span className="text-destructive">*</span>
-                    </label>
-                    <input type="number" required min={0} value={qty}
-                      onChange={(e) => setQty(Number(e.target.value))}
-                      className={cn(
-                        "w-full rounded-lg border bg-background px-2.5 py-1.5 text-sm num font-extrabold hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary transition-all",
-                        qty <= minStock && qty > 0 ? "border-amber-400 bg-amber-500/5" : qty === 0 ? "border-destructive/50 bg-destructive/5" : "border-border"
-                      )} />
-                    {qty <= minStock && qty > 0 && <p className="mt-0.5 text-[9px] text-amber-600 font-bold">⚠ {pick("تحت حد الأمان","Below min")}</p>}
-                    {qty === 0 && <p className="mt-0.5 text-[9px] text-destructive font-bold">❌ {pick("نفد","Out of stock")}</p>}
-                  </div>
-
-                  {/* Min Stock */}
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">
-                      {pick("حد الأمان","Min Stock")} <span className="text-destructive">*</span>
-                    </label>
-                    <input type="number" required min={0} value={minStock}
-                      onChange={(e) => setMinStock(Number(e.target.value))}
-                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-sm num font-extrabold hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary transition-all" />
-                  </div>
-                </div>
-
-                {/* ── VIP Client Pricing Card ── */}
-                <div className="rounded-xl border border-amber-500/35 bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-transparent p-3.5 space-y-3.5 shadow-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/20 pb-2">
-                    <div className="flex items-center gap-2">
-                      <div className="size-7 rounded-lg bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-sm shadow-xs border border-amber-500/30">
-                        ⭐
-                      </div>
-                      <div>
-                        <h4 className="text-xs font-black text-foreground flex items-center gap-1.5">
-                          <span>{pick("سعر العميل المميز VIP (اختيار متعدد للعملاء)", "VIP Client Pricing (Multi-Client)")}</span>
-                          <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.2 rounded-md">
-                            {pick("تلقائي عند الطلب", "Auto-Applied on Order")}
-                          </span>
-                        </h4>
-                        <p className="text-[10px] text-muted-foreground mt-0.5">
-                          {pick(
-                            "عند اختيار أي من هؤلاء العملاء في فاتورة المبيعات أو شاشة الكاشير، يُطبّق سعر VIP تلقائياً بعد التحقق من تاريخ الصلاحية",
-                            "When any of these clients has an order/invoice, system automatically checks valid date and applies this VIP price"
-                          )}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Top row: VIP Price + Valid Date */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {/* VIP Price Input */}
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">
-                        {pick("سعر VIP للعملاء المحددين (ج.م)", "VIP Price for Selected Clients (EGP)")}
-                      </label>
-                      <div className="flex rounded-lg border border-amber-500/50 overflow-hidden hover:border-amber-500 focus-within:ring-1 focus-within:ring-amber-500 transition-all bg-background shadow-2xs">
-                        <span className="flex items-center px-2.5 bg-amber-500/15 border-e border-amber-500/30 text-[10px] font-black text-amber-700 dark:text-amber-300 shrink-0 select-none">
-                          VIP
-                        </span>
-                        <input
-                          type="number"
-                          min={0}
-                          step="any"
-                          value={vipPrice !== undefined ? vipPrice : ""}
-                          onChange={(e) => setVipPrice(e.target.value ? Number(e.target.value) : undefined)}
-                          placeholder={sellingPrice ? String(Math.round(sellingPrice * 0.85)) : "0"}
-                          className="flex-1 min-w-0 bg-transparent px-2.5 py-1.5 text-sm num font-extrabold focus:outline-none"
-                        />
-                      </div>
-                      {vipPrice !== undefined && sellingPrice > 0 && (
-                        <p className="mt-1 text-[9.5px] font-bold text-emerald-600 dark:text-emerald-400">
-                          {vipPrice < sellingPrice
-                            ? pick(
-                                `🏷️ خصم ${Math.round(((sellingPrice - vipPrice) / sellingPrice) * 100)}% عن السعر العادي (${sellingPrice - vipPrice} ج.م توفير)`,
-                                `${Math.round(((sellingPrice - vipPrice) / sellingPrice) * 100)}% discount vs standard (${sellingPrice - vipPrice} EGP savings)`
-                              )
-                            : pick("سعر مخصص للعملاء المحددين", "Custom client rate")}
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Valid Until Expiry Date */}
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">
-                        {pick("تاريخ الصلاحية (صالح حتى)", "Price Valid Until")}
-                      </label>
-                      <input
-                        type="date"
-                        value={vipValidUntil}
-                        onChange={(e) => setVipValidUntil(e.target.value)}
-                        className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-mono font-bold hover:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500 cursor-pointer shadow-2xs"
-                      />
-                      {vipValidUntil ? (
-                        <div className="mt-1 text-[9.5px]">
-                          {new Date().toISOString().slice(0, 10) > vipValidUntil ? (
-                            <span className="text-destructive font-bold">❌ {pick("انتهت صلاحية السعر", "Price expired")}</span>
-                          ) : (
-                            <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-                              ✔ {pick(`سارٍ حتى ${vipValidUntil}`, `Valid until ${vipValidUntil}`)}
-                            </span>
-                          )}
-                        </div>
-                      ) : (
-                        <p className="mt-1 text-[9px] text-muted-foreground">
-                          {pick("اتركه فارغاً لصلاحية مفتوحة ودائمة", "Leave blank for permanent validity")}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Multi-client selection box */}
-                  <div className="space-y-2 pt-1">
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <label className="block text-[10px] font-bold uppercase text-muted-foreground">
-                        {pick("العملاء المصرح لهم بسعر VIP (اختيار متعدد)", "Eligible VIP Clients (Multi-Select)")}
-                      </label>
-                      <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => {
-                            if (selectedVipClientIds.includes("ALL_VIP")) {
-                              setSelectedVipClientIds([]);
-                            } else {
-                              setSelectedVipClientIds(["ALL_VIP"]);
-                            }
+                            const next = generateSkuForType(isRawMaterial ? "factory" : "branch");
+                            setSku(next);
+                            setSkuError(null);
                           }}
-                          className={cn(
-                            "px-2 py-0.5 rounded text-[10px] font-extrabold transition-colors border cursor-pointer",
-                            selectedVipClientIds.includes("ALL_VIP")
-                              ? "bg-amber-500 text-white border-amber-600 shadow-xs"
-                              : "bg-background text-amber-600 border-amber-500/40 hover:bg-amber-500/10"
-                          )}
+                          className="text-[9px] font-extrabold text-primary hover:underline flex items-center gap-0.5 cursor-pointer"
+                          title={pick("توليد كود تلقائي متسلسل", "Generate sequential SKU")}
                         >
-                          {pick("⭐ كل عملاء VIP (شامل)", "⭐ All VIP Clients")}
+                          <RotateCcw className="size-2.5" />
+                          <span>{isRawMaterial ? "FAC-#" : "BRN-#"}</span>
                         </button>
-                        {selectedVipClientIds.length > 0 && !selectedVipClientIds.includes("ALL_VIP") && (
-                          <button
-                            type="button"
-                            onClick={() => setSelectedVipClientIds([])}
-                            className="text-muted-foreground hover:text-destructive text-[10px] font-bold underline px-1 cursor-pointer"
-                          >
-                            {pick("إلغاء التحديد", "Clear all")}
-                          </button>
+                      </div>
+                      <input type="text" required value={sku}
+                        onChange={(e) => { setSku(e.target.value.toUpperCase()); setSkuError(null); }}
+                        placeholder={isRawMaterial ? "FAC-1001" : "BRN-1001"}
+                        className={cn(
+                          "w-full rounded-lg border bg-background px-2.5 py-1.5 text-xs font-mono font-extrabold tracking-wider focus:outline-none focus:ring-1 focus:ring-primary transition-all uppercase",
+                          skuError ? "border-destructive bg-destructive/5" : "border-border hover:border-primary/40"
+                        )} />
+                      <div className="flex items-center justify-between mt-0.5">
+                        <span className="text-[8.5px] text-muted-foreground font-semibold">
+                          {isRawMaterial
+                            ? pick("🏭 كود المصنع (يبدأ بـ FAC-)", "🏭 Factory SKU (starts with FAC-)")
+                            : pick("🏪 كود الفرع (يبدأ بـ BRN-)", "🏪 Branch SKU (starts with BRN-)")}
+                        </span>
+                      </div>
+                      {skuError && <p className="mt-0.5 text-[9px] text-destructive font-bold">{skuError}</p>}
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">
+                        {pick("اسم (عربي)", "Name (AR)")} <span className="text-destructive">*</span>
+                      </label>
+                      <input type="text" required dir="rtl" value={nameAr}
+                        onChange={(e) => setNameAr(e.target.value)} placeholder="كشري حلو كيندر"
+                        className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary transition-all" />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">{pick("اسم (إنجليزي)", "Name (EN)")}</label>
+                      <input type="text" dir="ltr" value={nameEn}
+                        onChange={(e) => setNameEn(e.target.value)} placeholder="Sweet Koshary Kinder"
+                        className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary transition-all" />
+                    </div>
+                  </div>
+
+                  {/* Classification section */}
+                  <div className="flex items-center gap-2">
+                    <div className="h-px flex-1 bg-border/50" />
+                    <span className="text-[9px] font-black uppercase text-muted-foreground tracking-widest">{pick("التصنيف والموقع", "Classification & Location")}</span>
+                    <div className="h-px flex-1 bg-border/50" />
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">{pick("التصنيف", "Category")}</label>
+                      <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}
+                        className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer">
+                        {categories.map(c => <option key={c.id} value={c.id}>{pick(c.name.ar, c.name.en)}</option>)}
+                      </select>
+                    </div>
+                    <div className="relative">
+                      <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">
+                        {pick("المخزن / الفروع (متعدد)", "Warehouse / Branches (Multi)")}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setWarehouseDropdownOpen((o) => !o)}
+                        className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer flex items-center justify-between gap-1 text-start"
+                      >
+                        <span className="truncate">
+                          {isAllBranches
+                            ? pick("🌐 جميع الفروع والمخازن", "🌐 All Branches & Warehouses")
+                            : selectedWarehouseIds.length === 0
+                              ? pick("اختر المخزن / الفروع...", "Select branches...")
+                              : selectedWarehouseIds.length === 1
+                                ? (() => {
+                                  const w = warehouses.find((x) => x.id === selectedWarehouseIds[0]);
+                                  return w ? pick(w.name.ar, w.name.en) : selectedWarehouseIds[0];
+                                })()
+                                : pick(`تم تحديد ${selectedWarehouseIds.length} فروع`, `${selectedWarehouseIds.length} branches selected`)}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground shrink-0">▾</span>
+                      </button>
+
+                      {warehouseDropdownOpen && (
+                        <div className="absolute z-50 mt-1 w-full min-w-[240px] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg p-2 space-y-1.5 max-h-64 overflow-y-auto">
+                          <label className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-primary/10 text-primary font-bold text-xs cursor-pointer hover:bg-primary/15">
+                            <input
+                              type="checkbox"
+                              checked={isAllBranches}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setIsAllBranches(checked);
+                                if (checked) {
+                                  setSelectedWarehouseIds([]);
+                                } else if (selectedWarehouseIds.length === 0 && warehouses[0]?.id) {
+                                  setSelectedWarehouseIds([warehouses[0].id]);
+                                  setWarehouseId(warehouses[0].id);
+                                }
+                              }}
+                              className="rounded border-primary text-primary"
+                            />
+                            <span>{pick("🌐 كل الفروع", "🌐 All Branches")}</span>
+                          </label>
+
+                          <div className="border-t border-border/60 pt-1 space-y-0.5">
+                            {Array.from(
+                              new Map(warehouses.map((w) => [pick(w.name.ar, w.name.en), w])).values()
+                            ).map((w) => {
+                              const checked = !isAllBranches && selectedWarehouseIds.includes(w.id);
+                              return (
+                                <label
+                                  key={w.id}
+                                  className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-muted text-xs cursor-pointer"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    disabled={isAllBranches}
+                                    onChange={(e) => {
+                                      setIsAllBranches(false);
+                                      if (e.target.checked) {
+                                        const next = [...selectedWarehouseIds, w.id];
+                                        setSelectedWarehouseIds(next);
+                                        setWarehouseId(next[0] || "");
+                                      } else {
+                                        const next = selectedWarehouseIds.filter((id) => id !== w.id);
+                                        setSelectedWarehouseIds(next);
+                                        setWarehouseId(next[0] || warehouses[0]?.id || "");
+                                      }
+                                    }}
+                                    className="rounded border-border text-primary"
+                                  />
+                                  <span className="truncate">{pick(w.name.ar, w.name.en)}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">{pick("الوحدة", "Unit")}</label>
+                      <select value={unitId} onChange={(e) => setUnitId(e.target.value)}
+                        className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer">
+                        {units.map(u => <option key={u.id} value={u.id}>{pick(u.name.ar, u.name.en)} ({u.code})</option>)}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">{pick("المجموعة (Group)", "Product Group")}</label>
+                      <input type="text" value={group} onChange={(e) => setGroup(e.target.value)}
+                        list="product-group-suggestions"
+                        placeholder={pick("مثال: عشاق الرز...", "e.g. Rice Pudding...")}
+                        className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary transition-all" />
+                      <datalist id="product-group-suggestions">
+                        {["عشاق الرز", "الفتة الملكية", "دنيا الدلع", "طواجن ساخنة", "شاورما الحلو", "كيك وتشييز", "كشري الحلو", "القشطوطة الأصلية", "علب الهدايا", "مشروبات وإضافات"].map(g => <option key={g} value={g} />)}
+                      </datalist>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">{pick("الفرع (اختياري)", "Branch (Optional)")}</label>
+                      <select value={branchId} onChange={(e) => setBranchId(e.target.value)}
+                        className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer">
+                        <option value="">{pick("🌐 جميع الفروع", "🌐 All Branches")}</option>
+                        {branches.map(b => <option key={b.id} value={b.id}>📍 {pick(b.name.ar, b.name.en)} {b.isWazeerOwned ? "" : pick("(فرنشايز)", "(Franchise)")}</option>)}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Pricing & Stock section */}
+                  <div className="flex items-center gap-2">
+                    <div className="h-px flex-1 bg-border/50" />
+                    <span className="text-[9px] font-black uppercase text-muted-foreground tracking-widest">{pick("الأسعار والمخزون", "Pricing & Stock")}</span>
+                    <div className="h-px flex-1 bg-border/50" />
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    {/* Cost Price — EGP badge addon */}
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">
+                        {pick("سعر التكلفة", "Cost")} <span className="text-destructive">*</span>
+                      </label>
+                      <div className="flex rounded-lg border border-border overflow-hidden hover:border-primary/40 focus-within:ring-1 focus-within:ring-primary focus-within:border-primary transition-all bg-background">
+                        <span className="flex items-center px-2 bg-muted border-e border-border text-[10px] font-black text-muted-foreground shrink-0 select-none whitespace-nowrap">
+                          {pick("ج.م", "EGP")}
+                        </span>
+                        <input type="number" required min={0} step="any" value={costPrice}
+                          onChange={(e) => setCostPrice(Number(e.target.value))}
+                          className="flex-1 min-w-0 bg-transparent px-2 py-1.5 text-sm num font-extrabold focus:outline-none" />
+                      </div>
+                    </div>
+
+                    {/* Selling Price — EGP badge addon */}
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">
+                        {pick("سعر البيع", "Sell")} <span className="text-destructive">*</span>
+                      </label>
+                      <div className="flex rounded-lg border border-border overflow-hidden hover:border-primary/40 focus-within:ring-1 focus-within:ring-primary focus-within:border-primary transition-all bg-background">
+                        <span className="flex items-center px-2 bg-muted border-e border-border text-[10px] font-black text-muted-foreground shrink-0 select-none whitespace-nowrap">
+                          {pick("ج.م", "EGP")}
+                        </span>
+                        <input type="number" required min={0} step="any" value={sellingPrice}
+                          onChange={(e) => setSellingPrice(Number(e.target.value))}
+                          className="flex-1 min-w-0 bg-transparent px-2 py-1.5 text-sm num font-extrabold focus:outline-none" />
+                      </div>
+                    </div>
+
+                    {/* VAT — EGP badge addon (Default 14 EGP) */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-[10px] font-bold uppercase text-muted-foreground truncate">
+                          {pick("ضريبة VAT", "VAT")}
+                        </label>
+                        {sellingPrice > 0 && vat > 0 && (
+                          <span className="text-[9px] font-bold text-primary/80">
+                            {((vat / sellingPrice) * 100).toFixed(0)}%
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex rounded-lg border border-border overflow-hidden hover:border-primary/40 focus-within:ring-1 focus-within:ring-primary focus-within:border-primary transition-all bg-background">
+                        <span className="flex items-center px-2 bg-muted border-e border-border text-[10px] font-black text-muted-foreground shrink-0 select-none whitespace-nowrap">
+                          {pick("ج.م", "EGP")}
+                        </span>
+                        <input type="number" min={0} step="any" value={vat}
+                          onChange={(e) => setVat(e.target.value === "" ? 0 : Number(e.target.value))}
+                          placeholder="14"
+                          className="flex-1 min-w-0 bg-transparent px-2 py-1.5 text-sm num font-extrabold focus:outline-none" />
+                      </div>
+                      {sellingPrice > 0 && (
+                        <p className="mt-0.5 text-[8.5px] text-muted-foreground truncate" title={pick(`شامل الضريبة: ${(sellingPrice + (Number(vat) || 0)).toFixed(2)} ج.م`, `Total with VAT: ${(sellingPrice + (Number(vat) || 0)).toFixed(2)} EGP`)}>
+                          {pick(`شامل: ${(sellingPrice + (Number(vat) || 0)).toFixed(1)} ج.م`, `Total: ${(sellingPrice + (Number(vat) || 0)).toFixed(1)}`)}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Qty */}
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">
+                        {pick("الرصيد", "Qty")} <span className="text-destructive">*</span>
+                      </label>
+                      <input type="number" required min={0} value={qty}
+                        onChange={(e) => setQty(Number(e.target.value))}
+                        className={cn(
+                          "w-full rounded-lg border bg-background px-2.5 py-1.5 text-sm num font-extrabold hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary transition-all",
+                          qty <= minStock && qty > 0 ? "border-amber-400 bg-amber-500/5" : qty === 0 ? "border-destructive/50 bg-destructive/5" : "border-border"
+                        )} />
+                      {qty <= minStock && qty > 0 && <p className="mt-0.5 text-[9px] text-amber-600 font-bold">⚠ {pick("تحت حد الأمان", "Below min")}</p>}
+                      {qty === 0 && <p className="mt-0.5 text-[9px] text-destructive font-bold">❌ {pick("نفد", "Out of stock")}</p>}
+                    </div>
+
+                    {/* Min Stock */}
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">
+                        {pick("حد الأمان", "Min Stock")} <span className="text-destructive">*</span>
+                      </label>
+                      <input type="number" required min={0} value={minStock}
+                        onChange={(e) => setMinStock(Number(e.target.value))}
+                        className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-sm num font-extrabold hover:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary transition-all" />
+                    </div>
+                  </div>
+
+                  {/* ── VIP Client Pricing Card ── */}
+                  <div className="rounded-xl border border-amber-500/35 bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-transparent p-3.5 space-y-3.5 shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/20 pb-2">
+                      <div className="flex items-center gap-2">
+                        <div className="size-7 rounded-lg bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-sm shadow-xs border border-amber-500/30">
+                          ⭐
+                        </div>
+                        <div>
+                          <h4 className="text-xs font-black text-foreground flex items-center gap-1.5">
+                            <span>{pick("سعر العميل المميز VIP (اختيار متعدد للعملاء)", "VIP Client Pricing (Multi-Client)")}</span>
+                            <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.2 rounded-md">
+                              {pick("تلقائي عند الطلب", "Auto-Applied on Order")}
+                            </span>
+                          </h4>
+                          <p className="text-[10px] text-muted-foreground mt-0.5">
+                            {pick(
+                              "عند اختيار أي من هؤلاء العملاء في فاتورة المبيعات أو شاشة الكاشير، يُطبّق سعر VIP تلقائياً بعد التحقق من تاريخ الصلاحية",
+                              "When any of these clients has an order/invoice, system automatically checks valid date and applies this VIP price"
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Top row: VIP Price + Valid Date */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {/* VIP Price Input */}
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">
+                          {pick("سعر VIP للعملاء المحددين (ج.م)", "VIP Price for Selected Clients (EGP)")}
+                        </label>
+                        <div className="flex rounded-lg border border-amber-500/50 overflow-hidden hover:border-amber-500 focus-within:ring-1 focus-within:ring-amber-500 transition-all bg-background shadow-2xs">
+                          <span className="flex items-center px-2.5 bg-amber-500/15 border-e border-amber-500/30 text-[10px] font-black text-amber-700 dark:text-amber-300 shrink-0 select-none">
+                            VIP
+                          </span>
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={vipPrice !== undefined ? vipPrice : ""}
+                            onChange={(e) => setVipPrice(e.target.value ? Number(e.target.value) : undefined)}
+                            placeholder={sellingPrice ? String(Math.round(sellingPrice * 0.85)) : "0"}
+                            className="flex-1 min-w-0 bg-transparent px-2.5 py-1.5 text-sm num font-extrabold focus:outline-none"
+                          />
+                        </div>
+                        {vipPrice !== undefined && sellingPrice > 0 && (
+                          <p className="mt-1 text-[9.5px] font-bold text-emerald-600 dark:text-emerald-400">
+                            {vipPrice < sellingPrice
+                              ? pick(
+                                `🏷️ خصم ${Math.round(((sellingPrice - vipPrice) / sellingPrice) * 100)}% عن السعر العادي (${sellingPrice - vipPrice} ج.م توفير)`,
+                                `${Math.round(((sellingPrice - vipPrice) / sellingPrice) * 100)}% discount vs standard (${sellingPrice - vipPrice} EGP savings)`
+                              )
+                              : pick("سعر مخصص للعملاء المحددين", "Custom client rate")}
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Valid Until Expiry Date */}
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-muted-foreground mb-1">
+                          {pick("تاريخ الصلاحية (صالح حتى)", "Price Valid Until")}
+                        </label>
+                        <input
+                          type="date"
+                          value={vipValidUntil}
+                          onChange={(e) => setVipValidUntil(e.target.value)}
+                          className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-mono font-bold hover:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500 cursor-pointer shadow-2xs"
+                        />
+                        {vipValidUntil ? (
+                          <div className="mt-1 text-[9.5px]">
+                            {new Date().toISOString().slice(0, 10) > vipValidUntil ? (
+                              <span className="text-destructive font-bold">❌ {pick("انتهت صلاحية السعر", "Price expired")}</span>
+                            ) : (
+                              <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                                ✔ {pick(`سارٍ حتى ${vipValidUntil}`, `Valid until ${vipValidUntil}`)}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="mt-1 text-[9px] text-muted-foreground">
+                            {pick("اتركه فارغاً لصلاحية مفتوحة ودائمة", "Leave blank for permanent validity")}
+                          </p>
                         )}
                       </div>
                     </div>
 
-                    {/* Selected Chips */}
-                    {selectedVipClientIds.length > 0 && (
-                      <div className="flex flex-wrap gap-1 p-2 rounded-lg bg-amber-500/10 border border-amber-500/25 max-h-24 overflow-y-auto">
-                        {selectedVipClientIds.includes("ALL_VIP") ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold shadow-xs">
-                            <span>⭐ {pick("جميع عملاء VIP المسجلين في النظام", "All VIP Clients System-wide")}</span>
+                    {/* Multi-client selection box */}
+                    <div className="space-y-2 pt-1">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <label className="block text-[10px] font-bold uppercase text-muted-foreground">
+                          {pick("العملاء المصرح لهم بسعر VIP (اختيار متعدد)", "Eligible VIP Clients (Multi-Select)")}
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (selectedVipClientIds.includes("ALL_VIP")) {
+                                setSelectedVipClientIds([]);
+                              } else {
+                                setSelectedVipClientIds(["ALL_VIP"]);
+                              }
+                            }}
+                            className={cn(
+                              "px-2 py-0.5 rounded text-[10px] font-extrabold transition-colors border cursor-pointer",
+                              selectedVipClientIds.includes("ALL_VIP")
+                                ? "bg-amber-500 text-white border-amber-600 shadow-xs"
+                                : "bg-background text-amber-600 border-amber-500/40 hover:bg-amber-500/10"
+                            )}
+                          >
+                            {pick("⭐ كل عملاء VIP (شامل)", "⭐ All VIP Clients")}
+                          </button>
+                          {selectedVipClientIds.length > 0 && !selectedVipClientIds.includes("ALL_VIP") && (
                             <button
                               type="button"
                               onClick={() => setSelectedVipClientIds([])}
-                              className="hover:bg-amber-600 rounded p-0.5 cursor-pointer"
-                              title={pick("إلغاء", "Remove")}
+                              className="text-muted-foreground hover:text-destructive text-[10px] font-bold underline px-1 cursor-pointer"
                             >
-                              <X className="size-2.5" />
+                              {pick("إلغاء التحديد", "Clear all")}
                             </button>
-                          </span>
-                        ) : (
-                          selectedVipClientIds.map((clientId) => {
-                            const clientObj = allClientOptions.find((c) => c.name === clientId || c.id === clientId);
-                            const displayName = clientObj?.name || clientId;
-                            return (
-                              <span
-                                key={clientId}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-background border border-amber-500/35 text-foreground text-[10px] font-extrabold shadow-2xs"
-                              >
-                                <span>🏢 {displayName}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedVipClientIds((prev) => prev.filter((id) => id !== clientId))}
-                                  className="text-muted-foreground hover:text-destructive rounded p-0.5 cursor-pointer"
-                                  title={pick("إزالة", "Remove")}
-                                >
-                                  <X className="size-2.5" />
-                                </button>
-                              </span>
-                            );
-                          })
-                        )}
-                      </div>
-                    )}
-
-                    {/* Client List with Search */}
-                    {!selectedVipClientIds.includes("ALL_VIP") && (
-                      <div className="rounded-lg border border-border bg-background p-2 space-y-2">
-                        <div className="relative">
-                          <Search className="absolute start-2.5 top-1/2 -translate-y-1/2 size-3 text-muted-foreground" />
-                          <input
-                            type="text"
-                            placeholder={pick("ابحث عن عميل بالاسم أو الهاتف...", "Search client by name or phone...")}
-                            value={vipClientSearch}
-                            onChange={(e) => setVipClientSearch(e.target.value)}
-                            className="w-full rounded-md border border-border/80 bg-secondary/30 ps-7 pe-2 py-1 text-[11px] font-medium focus:outline-none focus:ring-1 focus:ring-amber-500"
-                          />
+                          )}
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto pe-1">
-                          {filteredClientOptions.length === 0 ? (
-                            <div className="col-span-full py-4 text-center text-[11px] text-muted-foreground">
-                              {pick("لا يوجد عملاء مسجلون في قاعدة البيانات بعد", "No customers found in database yet")}
-                            </div>
+                      </div>
+
+                      {/* Selected Chips */}
+                      {selectedVipClientIds.length > 0 && (
+                        <div className="flex flex-wrap gap-1 p-2 rounded-lg bg-amber-500/10 border border-amber-500/25 max-h-24 overflow-y-auto">
+                          {selectedVipClientIds.includes("ALL_VIP") ? (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold shadow-xs">
+                              <span>⭐ {pick("جميع عملاء VIP المسجلين في النظام", "All VIP Clients System-wide")}</span>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedVipClientIds([])}
+                                className="hover:bg-amber-600 rounded p-0.5 cursor-pointer"
+                                title={pick("إلغاء", "Remove")}
+                              >
+                                <X className="size-2.5" />
+                              </button>
+                            </span>
                           ) : (
-                            filteredClientOptions.map((c) => {
-                              const isSelected = selectedVipClientIds.includes(c.name) || (c.id && selectedVipClientIds.includes(c.id));
+                            selectedVipClientIds.map((clientId) => {
+                              const clientObj = allClientOptions.find((c) => c.name === clientId || c.id === clientId);
+                              const displayName = clientObj?.name || clientId;
                               return (
-                                <label
-                                  key={c.id || c.name}
-                                  className={cn(
-                                    "flex items-center gap-2 p-1.5 rounded-md text-xs cursor-pointer transition-colors border select-none",
-                                    isSelected
-                                      ? "bg-amber-500/15 border-amber-500/50 font-bold text-amber-950 dark:text-amber-100 shadow-2xs"
-                                      : "bg-card border-border/50 hover:bg-secondary/70 text-foreground"
-                                  )}
+                                <span
+                                  key={clientId}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-background border border-amber-500/35 text-foreground text-[10px] font-extrabold shadow-2xs"
                                 >
-                                  <input
-                                    type="checkbox"
-                                    checked={isSelected}
-                                    onChange={(e) => {
-                                      const val = c.name;
-                                      if (e.target.checked) {
-                                        setSelectedVipClientIds((prev) => [...prev.filter((id) => id !== "ALL_VIP"), val]);
-                                      } else {
-                                        setSelectedVipClientIds((prev) => prev.filter((id) => id !== val && id !== c.id));
-                                      }
-                                    }}
-                                    className="rounded border-border text-amber-600 focus:ring-amber-500 size-3.5 cursor-pointer shrink-0"
-                                  />
-                                  <div className="flex-1 min-w-0">
-                                    <div className="truncate text-[11px] font-bold">🏢 {c.name}</div>
-                                    {c.phone && (
-                                      <div className="text-[9.5px] text-muted-foreground font-mono leading-none">
-                                        {c.phone}
-                                      </div>
-                                    )}
-                                  </div>
-                                </label>
+                                  <span>🏢 {displayName}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedVipClientIds((prev) => prev.filter((id) => id !== clientId))}
+                                    className="text-muted-foreground hover:text-destructive rounded p-0.5 cursor-pointer"
+                                    title={pick("إزالة", "Remove")}
+                                  >
+                                    <X className="size-2.5" />
+                                  </button>
+                                </span>
                               );
                             })
                           )}
                         </div>
-                      </div>
-                    )}
-
-                    <p className="text-[9.5px] text-muted-foreground font-medium">
-                      {pick(
-                        `تم تحديد (${selectedVipClientIds.includes("ALL_VIP") ? pick("كل عملاء VIP", "All VIP Clients") : selectedVipClientIds.length}) عملاء. سيتم تطبيق سعر VIP تلقائياً عند طلب العميل عبر الفواتير أو الكاشير.`,
-                        `(${selectedVipClientIds.includes("ALL_VIP") ? "All VIP" : selectedVipClientIds.length}) clients selected. Price applies automatically on sales invoices & POS.`
                       )}
-                    </p>
-                  </div>
-                </div>
 
-                {/* ── Recipe / Components Shortcut Card ── */}
-                <div className="rounded-xl border border-indigo-500/35 bg-gradient-to-r from-indigo-500/10 via-background to-background p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
-                  <div className="flex items-center gap-3">
-                    <div className="size-9 rounded-xl bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-lg shadow-xs border border-indigo-500/30 shrink-0">
-                      🍳
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-black text-foreground flex items-center gap-2">
-                        <span>{pick("مكونات ومقادير الصنف (Recipe / BOM)", "Product Components & Recipe")}</span>
-                        <span className={cn(
-                          "text-[10px] font-bold px-2 py-0.2 rounded-full border",
-                          components.length > 0
-                            ? "bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border-indigo-500/40 font-extrabold"
-                            : "bg-muted border-border text-muted-foreground"
-                        )}>
-                          {components.length > 0 ? pick(`${components.length} مكونات مضافة`, `${components.length} components`) : pick("اختياري", "Optional")}
-                        </span>
-                      </h4>
-                      <p className="text-[10px] text-muted-foreground mt-0.5">
-                        {components.length > 0
-                          ? pick(`إجمالي تكلفة المكونات: ${totalComponentsCost.toFixed(2)} ج.م — تخصم آلياً من المخزن عند كل بيع بالفرع`, `Materials cost: ${totalComponentsCost.toFixed(2)} EGP — auto deducted upon branch sale`)
-                          : pick("أضف خامات ومستلزمات الصنف لحساب تكلفته وخصم المقادير آلياً من المخزن", "Add ingredients to auto deduct inventory on sale and calculate exact cost")}
+                      {/* Client List with Search */}
+                      {!selectedVipClientIds.includes("ALL_VIP") && (
+                        <div className="rounded-lg border border-border bg-background p-2 space-y-2">
+                          <div className="relative">
+                            <Search className="absolute start-2.5 top-1/2 -translate-y-1/2 size-3 text-muted-foreground" />
+                            <input
+                              type="text"
+                              placeholder={pick("ابحث عن عميل بالاسم أو الهاتف...", "Search client by name or phone...")}
+                              value={vipClientSearch}
+                              onChange={(e) => setVipClientSearch(e.target.value)}
+                              className="w-full rounded-md border border-border/80 bg-secondary/30 ps-7 pe-2 py-1 text-[11px] font-medium focus:outline-none focus:ring-1 focus:ring-amber-500"
+                            />
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto pe-1">
+                            {filteredClientOptions.length === 0 ? (
+                              <div className="col-span-full py-4 text-center text-[11px] text-muted-foreground">
+                                {pick("لا يوجد عملاء مسجلون في قاعدة البيانات بعد", "No customers found in database yet")}
+                              </div>
+                            ) : (
+                              filteredClientOptions.map((c) => {
+                                const isSelected = selectedVipClientIds.includes(c.name) || (c.id && selectedVipClientIds.includes(c.id));
+                                return (
+                                  <label
+                                    key={c.id || c.name}
+                                    className={cn(
+                                      "flex items-center gap-2 p-1.5 rounded-md text-xs cursor-pointer transition-colors border select-none",
+                                      isSelected
+                                        ? "bg-amber-500/15 border-amber-500/50 font-bold text-amber-950 dark:text-amber-100 shadow-2xs"
+                                        : "bg-card border-border/50 hover:bg-secondary/70 text-foreground"
+                                    )}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={isSelected}
+                                      onChange={(e) => {
+                                        const val = c.name;
+                                        if (e.target.checked) {
+                                          setSelectedVipClientIds((prev) => [...prev.filter((id) => id !== "ALL_VIP"), val]);
+                                        } else {
+                                          setSelectedVipClientIds((prev) => prev.filter((id) => id !== val && id !== c.id));
+                                        }
+                                      }}
+                                      className="rounded border-border text-amber-600 focus:ring-amber-500 size-3.5 cursor-pointer shrink-0"
+                                    />
+                                    <div className="flex-1 min-w-0">
+                                      <div className="truncate text-[11px] font-bold">🏢 {c.name}</div>
+                                      {c.phone && (
+                                        <div className="text-[9.5px] text-muted-foreground font-mono leading-none">
+                                          {c.phone}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </label>
+                                );
+                              })
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      <p className="text-[9.5px] text-muted-foreground font-medium">
+                        {pick(
+                          `تم تحديد (${selectedVipClientIds.includes("ALL_VIP") ? pick("كل عملاء VIP", "All VIP Clients") : selectedVipClientIds.length}) عملاء. سيتم تطبيق سعر VIP تلقائياً عند طلب العميل عبر الفواتير أو الكاشير.`,
+                          `(${selectedVipClientIds.includes("ALL_VIP") ? "All VIP" : selectedVipClientIds.length}) clients selected. Price applies automatically on sales invoices & POS.`
+                        )}
                       </p>
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setFormModalTab("components")}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer shrink-0"
-                  >
-                    <ChefHat className="size-3.5" />
-                    <span>{components.length > 0 ? pick("عرض وتعديل المكونات ➔", "Edit Components ➔") : pick("+ إضافة وتحديد المكونات ➔", "+ Add Components ➔")}</span>
-                  </button>
-                </div>
-
-                {/* Margin bar */}
-                {sellingPrice > 0 && (
-                  <div className="rounded-lg bg-secondary/60 border border-border/60 px-3 py-1.5">
-                    <div className="flex items-center justify-between text-[10px] font-bold mb-1">
-                      <span className="text-muted-foreground">{pick("هامش الربح","Net Margin")}</span>
-                      <span className={cn("font-extrabold",
-                        ((sellingPrice - costPrice) / sellingPrice) * 100 >= 30 ? "text-emerald-600 dark:text-emerald-400"
-                        : ((sellingPrice - costPrice) / sellingPrice) * 100 >= 15 ? "text-amber-600 dark:text-amber-400"
-                        : "text-red-600 dark:text-red-400")}>
-                        {Math.round(((sellingPrice - costPrice) / sellingPrice) * 100)}%
-                        &nbsp;·&nbsp;{pick("ربح","profit")}: {sellingPrice - costPrice} {pick("ج.م","EGP")}
-                      </span>
-                    </div>
-                    <div className="h-1.5 w-full rounded-full bg-border overflow-hidden">
-                      <div className={cn("h-full rounded-full transition-all duration-500",
-                        ((sellingPrice - costPrice) / sellingPrice) * 100 >= 30 ? "bg-emerald-500"
-                        : ((sellingPrice - costPrice) / sellingPrice) * 100 >= 15 ? "bg-amber-500" : "bg-red-500"
-                      )} style={{ width: `${Math.min(100, Math.max(0, Math.round(((sellingPrice - costPrice) / sellingPrice) * 100)))}%` }} />
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* ── COMPONENTS TAB CONTENT ── */}
-            {formModalTab === "components" && (
-              <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
-                {/* Product Quick Info Header */}
-                <div className="rounded-xl border border-indigo-500/35 bg-gradient-to-r from-indigo-500/10 via-primary/5 to-transparent p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
-                  <div className="flex items-center gap-3">
-                    <div className="size-11 rounded-xl bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-xl shadow-xs border border-indigo-500/30 shrink-0">
-                      🍳
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-black text-foreground">
-                          {nameAr || pick("صنف بدون اسم", "Unnamed Product")}
-                        </h3>
-                        <span className="font-mono text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-secondary border border-border">
-                          {sku}
-                        </span>
+                  {/* ── Recipe / Components Shortcut Card ── */}
+                  <div className="rounded-xl border border-indigo-500/35 bg-gradient-to-r from-indigo-500/10 via-background to-background p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+                    <div className="flex items-center gap-3">
+                      <div className="size-9 rounded-xl bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-lg shadow-xs border border-indigo-500/30 shrink-0">
+                        🍳
                       </div>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">
-                        {pick("تحديد خامات ومقادير تحضير هذا الصنف لخصمها آلياً من المخزن عند كل عملية بيع وحساب تكلفة الإنتاج", "Define ingredients to auto-deduct from stock upon sale & calculate exact recipe cost")}
-                      </p>
+                      <div>
+                        <h4 className="text-xs font-black text-foreground flex items-center gap-2">
+                          <span>{pick("مكونات ومقادير الصنف (Recipe / BOM)", "Product Components & Recipe")}</span>
+                          <span className={cn(
+                            "text-[10px] font-bold px-2 py-0.2 rounded-full border",
+                            components.length > 0
+                              ? "bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border-indigo-500/40 font-extrabold"
+                              : "bg-muted border-border text-muted-foreground"
+                          )}>
+                            {components.length > 0 ? pick(`${components.length} مكونات مضافة`, `${components.length} components`) : pick("اختياري", "Optional")}
+                          </span>
+                        </h4>
+                        <p className="text-[10px] text-muted-foreground mt-0.5">
+                          {components.length > 0
+                            ? pick(`إجمالي تكلفة المكونات: ${totalComponentsCost.toFixed(2)} ج.م — تخصم آلياً من المخزن عند كل بيع بالفرع`, `Materials cost: ${totalComponentsCost.toFixed(2)} EGP — auto deducted upon branch sale`)
+                            : pick("أضف خامات ومستلزمات الصنف لحساب تكلفته وخصم المقادير آلياً من المخزن", "Add ingredients to auto deduct inventory on sale and calculate exact cost")}
+                        </p>
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-2">
-                    <div className="text-end px-3 py-1.5 rounded-lg bg-background border border-border">
-                      <div className="text-[10px] text-muted-foreground font-bold">{pick("تكلفة المكونات", "Recipe Cost")}</div>
-                      <div className="text-sm font-black font-mono text-indigo-600 dark:text-indigo-400">{Number(totalComponentsCost.toFixed(2))} {pick("ج.م", "EGP")}</div>
-                    </div>
-                    <div className="text-end px-3 py-1.5 rounded-lg bg-background border border-border">
-                      <div className="text-[10px] text-muted-foreground font-bold">{pick("سعر التكلفة الحالي", "Current Cost")}</div>
-                      <div className="text-sm font-black font-mono text-foreground">{costPrice || 0} {pick("ج.م", "EGP")}</div>
-                    </div>
-                    {totalComponentsCost > 0 && totalComponentsCost !== costPrice && (
-                      <button
-                        type="button"
-                        onClick={applyComponentsCostToProduct}
-                        className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5 shrink-0"
-                      >
-                        <RotateCcw className="size-3.5" />
-                        <span>{pick("اعتماد كتكلفة للصنف", "Apply as Cost Price")}</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Components Table & Add Row */}
-                <div className="rounded-xl border border-border/80 bg-background overflow-hidden shadow-xs">
-                  <div className="p-3 bg-muted/40 border-b border-border/60 flex items-center justify-between">
-                    <span className="text-xs font-black flex items-center gap-2">
-                      <span>{pick("قائمة المواد الخام والمستلزمات الداخلة في التكوين", "Ingredients & Raw Materials List")}</span>
-                      <span className="px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-[10px] font-mono font-bold">
-                        {components.length} {pick("مكونات", "items")}
-                      </span>
-                    </span>
                     <button
                       type="button"
-                      onClick={handleAddComponentRow}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-extrabold transition-all shadow-xs cursor-pointer"
+                      onClick={() => setFormModalTab("components")}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer shrink-0"
                     >
-                      <Plus className="size-3.5" />
-                      <span>{pick("+ إضافة مكوّن", "+ Add Component")}</span>
+                      <ChefHat className="size-3.5" />
+                      <span>{components.length > 0 ? pick("عرض وتعديل المكونات ➔", "Edit Components ➔") : pick("+ إضافة وتحديد المكونات ➔", "+ Add Components ➔")}</span>
                     </button>
                   </div>
 
-                  {components.length === 0 ? (
-                    <div className="text-center py-10 px-4">
-                      <ChefHat className="size-12 text-muted-foreground/30 mx-auto mb-2" />
-                      <h4 className="text-sm font-bold text-foreground">
-                        {pick("لم تقم بإضافة مكونات لهذا الصنف بعد", "No components added for this item yet")}
-                      </h4>
-                      <p className="text-xs text-muted-foreground mt-1 max-w-md mx-auto">
-                        {pick(
-                          "أضف المواد الخام، الشوكولاتة، الأرز، العلب أو المستلزمات لتتبع رصيدها الفعلي وحساب تكلفة الصنف تلقائياً.",
-                          "Add raw materials, packaging, and ingredients to track live inventory and calculate exact cost."
-                        )}
-                      </p>
+                  {/* Margin bar */}
+                  {sellingPrice > 0 && (
+                    <div className="rounded-lg bg-secondary/60 border border-border/60 px-3 py-1.5">
+                      <div className="flex items-center justify-between text-[10px] font-bold mb-1">
+                        <span className="text-muted-foreground">{pick("هامش الربح", "Net Margin")}</span>
+                        <span className={cn("font-extrabold",
+                          ((sellingPrice - costPrice) / sellingPrice) * 100 >= 30 ? "text-emerald-600 dark:text-emerald-400"
+                            : ((sellingPrice - costPrice) / sellingPrice) * 100 >= 15 ? "text-amber-600 dark:text-amber-400"
+                              : "text-red-600 dark:text-red-400")}>
+                          {Math.round(((sellingPrice - costPrice) / sellingPrice) * 100)}%
+                          &nbsp;·&nbsp;{pick("ربح", "profit")}: {sellingPrice - costPrice} {pick("ج.م", "EGP")}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-border overflow-hidden">
+                        <div className={cn("h-full rounded-full transition-all duration-500",
+                          ((sellingPrice - costPrice) / sellingPrice) * 100 >= 30 ? "bg-emerald-500"
+                            : ((sellingPrice - costPrice) / sellingPrice) * 100 >= 15 ? "bg-amber-500" : "bg-red-500"
+                        )} style={{ width: `${Math.min(100, Math.max(0, Math.round(((sellingPrice - costPrice) / sellingPrice) * 100)))}%` }} />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* ── COMPONENTS TAB CONTENT ── */}
+              {formModalTab === "components" && (
+                <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+                  {/* Product Quick Info Header */}
+                  <div className="rounded-xl border border-indigo-500/35 bg-gradient-to-r from-indigo-500/10 via-primary/5 to-transparent p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+                    <div className="flex items-center gap-3">
+                      <div className="size-11 rounded-xl bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-xl shadow-xs border border-indigo-500/30 shrink-0">
+                        🍳
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-sm font-black text-foreground">
+                            {nameAr || pick("صنف بدون اسم", "Unnamed Product")}
+                          </h3>
+                          <span className="font-mono text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-secondary border border-border">
+                            {sku}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          {pick("تحديد خامات ومقادير تحضير هذا الصنف لخصمها آلياً من المخزن عند كل عملية بيع وحساب تكلفة الإنتاج", "Define ingredients to auto-deduct from stock upon sale & calculate exact recipe cost")}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <div className="text-end px-3 py-1.5 rounded-lg bg-background border border-border">
+                        <div className="text-[10px] text-muted-foreground font-bold">{pick("تكلفة المكونات", "Recipe Cost")}</div>
+                        <div className="text-sm font-black font-mono text-indigo-600 dark:text-indigo-400">{Number(totalComponentsCost.toFixed(2))} {pick("ج.م", "EGP")}</div>
+                      </div>
+                      <div className="text-end px-3 py-1.5 rounded-lg bg-background border border-border">
+                        <div className="text-[10px] text-muted-foreground font-bold">{pick("سعر التكلفة الحالي", "Current Cost")}</div>
+                        <div className="text-sm font-black font-mono text-foreground">{costPrice || 0} {pick("ج.م", "EGP")}</div>
+                      </div>
+                      {totalComponentsCost > 0 && totalComponentsCost !== costPrice && (
+                        <button
+                          type="button"
+                          onClick={applyComponentsCostToProduct}
+                          className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5 shrink-0"
+                        >
+                          <RotateCcw className="size-3.5" />
+                          <span>{pick("اعتماد كتكلفة للصنف", "Apply as Cost Price")}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Components Table & Add Row */}
+                  <div className="rounded-xl border border-border/80 bg-background overflow-hidden shadow-xs">
+                    <div className="p-3 bg-muted/40 border-b border-border/60 flex items-center justify-between">
+                      <span className="text-xs font-black flex items-center gap-2">
+                        <span>{pick("قائمة المواد الخام والمستلزمات الداخلة في التكوين", "Ingredients & Raw Materials List")}</span>
+                        <span className="px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-[10px] font-mono font-bold">
+                          {components.length} {pick("مكونات", "items")}
+                        </span>
+                      </span>
                       <button
                         type="button"
                         onClick={handleAddComponentRow}
-                        className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-black transition-all shadow-sm cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-extrabold transition-all shadow-xs cursor-pointer"
                       >
-                        <Plus className="size-4" />
-                        <span>{pick("+ إضافة أول مكوّن الآن", "+ Add First Component Now")}</span>
+                        <Plus className="size-3.5" />
+                        <span>{pick("+ إضافة مكوّن", "+ Add Component")}</span>
                       </button>
                     </div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-xs text-start">
-                        <thead className="bg-muted/70 text-[10px] uppercase font-black text-muted-foreground border-b border-border/60">
-                          <tr>
-                            <th className="py-2 px-3 text-start">{pick("المكون / الخامة", "Component / Raw Material")}</th>
-                            <th className="py-2 px-2 text-center w-28">{pick("الكمية المطلوبة", "Quantity")}</th>
-                            <th className="py-2 px-2 text-center w-28">{pick("الوحدة", "Unit")}</th>
-                            <th className="py-2 px-2 text-center w-28">{pick("سعر الوحدة", "Unit Cost")}</th>
-                            <th className="py-2 px-2 text-center w-28">{pick("إجمالي التكلفة", "Total Cost")}</th>
-                            <th className="py-2 px-2 text-center w-12">{pick("حذف", "Delete")}</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border/40 font-medium">
-                          {components.map((comp, idx) => {
-                            const rawMatId = comp.componentProductId || comp.rawMaterialProductId || "";
-                            const selectedProd = products.find((p) => p.id === rawMatId);
-                            const selectedUnit = units.find((u) => u.id === (comp.unitId || selectedProd?.unitId));
-                            const lineTotal = (comp.quantity || 0) * (comp.unitCost !== undefined ? comp.unitCost : (selectedProd?.costPrice || 0));
 
-                            return (
-                              <tr key={idx} className="hover:bg-muted/30 transition-colors">
-                                {/* Component Select */}
-                                <td className="py-2 px-3">
-                                  <select
-                                    value={rawMatId}
-                                    onChange={(e) => handleUpdateComponent(idx, "componentProductId", e.target.value)}
-                                    className="w-full h-9 px-2 text-xs font-bold rounded-lg border border-border/80 bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
-                                  >
-                                    <option value="">{pick("-- اختر المكون أو الخامة --", "-- Select Component --")}</option>
-                                    <optgroup label={pick("مواد خام ومستلزمات", "Raw Materials & Supplies")}>
-                                      {availableRawMaterials.map((p) => (
-                                        <option key={p.id} value={p.id}>
-                                          {p.sku} — {pick(p.name.ar, p.name.en)} ({p.costPrice} {pick("ج.م", "EGP")})
-                                        </option>
-                                      ))}
-                                    </optgroup>
-                                    {availableOtherProducts.length > 0 && (
-                                      <optgroup label={pick("أصناف ومنتجات أخرى", "Other Products")}>
-                                        {availableOtherProducts.map((p) => (
+                    {components.length === 0 ? (
+                      <div className="text-center py-10 px-4">
+                        <ChefHat className="size-12 text-muted-foreground/30 mx-auto mb-2" />
+                        <h4 className="text-sm font-bold text-foreground">
+                          {pick("لم تقم بإضافة مكونات لهذا الصنف بعد", "No components added for this item yet")}
+                        </h4>
+                        <p className="text-xs text-muted-foreground mt-1 max-w-md mx-auto">
+                          {pick(
+                            "أضف المواد الخام، الشوكولاتة، الأرز، العلب أو المستلزمات لتتبع رصيدها الفعلي وحساب تكلفة الصنف تلقائياً.",
+                            "Add raw materials, packaging, and ingredients to track live inventory and calculate exact cost."
+                          )}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleAddComponentRow}
+                          className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-black transition-all shadow-sm cursor-pointer"
+                        >
+                          <Plus className="size-4" />
+                          <span>{pick("+ إضافة أول مكوّن الآن", "+ Add First Component Now")}</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs text-start">
+                          <thead className="bg-muted/70 text-[10px] uppercase font-black text-muted-foreground border-b border-border/60">
+                            <tr>
+                              <th className="py-2 px-3 text-start">{pick("المكون / الخامة", "Component / Raw Material")}</th>
+                              <th className="py-2 px-2 text-center w-28">{pick("الكمية المطلوبة", "Quantity")}</th>
+                              <th className="py-2 px-2 text-center w-28">{pick("الوحدة", "Unit")}</th>
+                              <th className="py-2 px-2 text-center w-28">{pick("سعر الوحدة", "Unit Cost")}</th>
+                              <th className="py-2 px-2 text-center w-28">{pick("إجمالي التكلفة", "Total Cost")}</th>
+                              <th className="py-2 px-2 text-center w-12">{pick("حذف", "Delete")}</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/40 font-medium">
+                            {components.map((comp, idx) => {
+                              const rawMatId = comp.componentProductId || comp.rawMaterialProductId || "";
+                              const selectedProd = products.find((p) => p.id === rawMatId);
+                              const selectedUnit = units.find((u) => u.id === (comp.unitId || selectedProd?.unitId));
+                              const lineTotal = (comp.quantity || 0) * (comp.unitCost !== undefined ? comp.unitCost : (selectedProd?.costPrice || 0));
+
+                              return (
+                                <tr key={idx} className="hover:bg-muted/30 transition-colors">
+                                  {/* Component Select */}
+                                  <td className="py-2 px-3">
+                                    <select
+                                      value={rawMatId}
+                                      onChange={(e) => handleUpdateComponent(idx, "componentProductId", e.target.value)}
+                                      className="w-full h-9 px-2 text-xs font-bold rounded-lg border border-border/80 bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+                                    >
+                                      <option value="">{pick("-- اختر المكون أو الخامة --", "-- Select Component --")}</option>
+                                      <optgroup label={pick("مواد خام ومستلزمات", "Raw Materials & Supplies")}>
+                                        {availableRawMaterials.map((p) => (
                                           <option key={p.id} value={p.id}>
                                             {p.sku} — {pick(p.name.ar, p.name.en)} ({p.costPrice} {pick("ج.م", "EGP")})
                                           </option>
                                         ))}
                                       </optgroup>
-                                    )}
-                                  </select>
-                                </td>
+                                      {availableOtherProducts.length > 0 && (
+                                        <optgroup label={pick("أصناف ومنتجات أخرى", "Other Products")}>
+                                          {availableOtherProducts.map((p) => (
+                                            <option key={p.id} value={p.id}>
+                                              {p.sku} — {pick(p.name.ar, p.name.en)} ({p.costPrice} {pick("ج.م", "EGP")})
+                                            </option>
+                                          ))}
+                                        </optgroup>
+                                      )}
+                                    </select>
+                                  </td>
 
-                                {/* Quantity */}
-                                <td className="py-2 px-2">
-                                  <input
-                                    type="number"
-                                    min={0.001}
-                                    step="any"
-                                    required
-                                    value={comp.quantity || ""}
-                                    onChange={(e) => handleUpdateComponent(idx, "quantity", e.target.value)}
-                                    className="w-full h-9 px-2 text-center text-xs font-mono font-bold rounded-lg border border-border/80 bg-background focus:outline-none focus:ring-1 focus:ring-primary"
-                                    placeholder="1"
-                                  />
-                                </td>
+                                  {/* Quantity */}
+                                  <td className="py-2 px-2">
+                                    <input
+                                      type="number"
+                                      min={0.001}
+                                      step="any"
+                                      required
+                                      value={comp.quantity || ""}
+                                      onChange={(e) => handleUpdateComponent(idx, "quantity", e.target.value)}
+                                      className="w-full h-9 px-2 text-center text-xs font-mono font-bold rounded-lg border border-border/80 bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                                      placeholder="1"
+                                    />
+                                  </td>
 
-                                {/* Unit */}
-                                <td className="py-2 px-2 text-center">
-                                  <span className="inline-block px-2 py-1 rounded-md bg-muted/70 text-[11px] font-bold text-muted-foreground border border-border/60 truncate max-w-[100px]" title={selectedUnit ? pick(selectedUnit.name.ar, selectedUnit.name.en) : "-"}>
-                                    {selectedUnit ? pick(selectedUnit.name.ar, selectedUnit.name.en) : "-"}
-                                  </span>
-                                </td>
+                                  {/* Unit */}
+                                  <td className="py-2 px-2 text-center">
+                                    <span className="inline-block px-2 py-1 rounded-md bg-muted/70 text-[11px] font-bold text-muted-foreground border border-border/60 truncate max-w-[100px]" title={selectedUnit ? pick(selectedUnit.name.ar, selectedUnit.name.en) : "-"}>
+                                      {selectedUnit ? pick(selectedUnit.name.ar, selectedUnit.name.en) : "-"}
+                                    </span>
+                                  </td>
 
-                                {/* Unit Cost */}
-                                <td className="py-2 px-2 text-center font-mono text-xs font-bold text-muted-foreground">
-                                  <span>{comp.unitCost !== undefined ? comp.unitCost : (selectedProd?.costPrice || 0)}</span>
-                                  <span className="text-[10px] ms-0.5 opacity-70">{pick("ج.م", "EGP")}</span>
-                                </td>
+                                  {/* Unit Cost */}
+                                  <td className="py-2 px-2 text-center font-mono text-xs font-bold text-muted-foreground">
+                                    <span>{comp.unitCost !== undefined ? comp.unitCost : (selectedProd?.costPrice || 0)}</span>
+                                    <span className="text-[10px] ms-0.5 opacity-70">{pick("ج.م", "EGP")}</span>
+                                  </td>
 
-                                {/* Total */}
-                                <td className="py-2 px-2 text-center font-mono text-xs font-black text-foreground">
-                                  <span>{Number(lineTotal.toFixed(2))}</span>
-                                  <span className="text-[10px] ms-0.5 opacity-70">{pick("ج.م", "EGP")}</span>
-                                </td>
+                                  {/* Total */}
+                                  <td className="py-2 px-2 text-center font-mono text-xs font-black text-foreground">
+                                    <span>{Number(lineTotal.toFixed(2))}</span>
+                                    <span className="text-[10px] ms-0.5 opacity-70">{pick("ج.م", "EGP")}</span>
+                                  </td>
 
-                                {/* Remove button */}
-                                <td className="py-2 px-2 text-center">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRemoveComponent(idx)}
-                                    className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-                                    title={pick("حذف المكون", "Remove component")}
-                                  >
-                                    <Trash2 className="size-4" />
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-
-                  {/* Table Footer */}
-                  {components.length > 0 && (
-                    <div className="p-3 bg-muted/30 border-t border-border/60 flex flex-wrap items-center justify-between gap-3">
-                      <button
-                        type="button"
-                        onClick={handleAddComponentRow}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-secondary text-xs font-bold transition-colors cursor-pointer"
-                      >
-                        <Plus className="size-3.5" />
-                        <span>{pick("+ إضافة مكوّن آخر", "+ Add Another Component")}</span>
-                      </button>
-
-                      <div className="flex items-center gap-3">
-                        <span className="text-xs text-muted-foreground font-bold">
-                          {pick("إجمالي تكلفة المكونات والخامات:", "Total Materials Cost:")}
-                        </span>
-                        <span className="font-mono font-black text-base text-indigo-600 dark:text-indigo-400">
-                          {Number(totalComponentsCost.toFixed(2))} {pick("ج.م", "EGP")}
-                        </span>
+                                  {/* Remove button */}
+                                  <td className="py-2 px-2 text-center">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveComponent(idx)}
+                                      className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+                                      title={pick("حذف المكون", "Remove component")}
+                                    >
+                                      <Trash2 className="size-4" />
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
                       </div>
-                    </div>
-                  )}
-                </div>
+                    )}
 
-                {/* Return to details shortcut */}
-                <div className="flex justify-end pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setFormModalTab("details")}
-                    className="text-xs font-bold text-primary hover:underline flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>{pick("⬅ العودة إلى بيانات الصنف والتسعير", "⬅ Return to Product Info & Pricing")}</span>
-                  </button>
+                    {/* Table Footer */}
+                    {components.length > 0 && (
+                      <div className="p-3 bg-muted/30 border-t border-border/60 flex flex-wrap items-center justify-between gap-3">
+                        <button
+                          type="button"
+                          onClick={handleAddComponentRow}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-secondary text-xs font-bold transition-colors cursor-pointer"
+                        >
+                          <Plus className="size-3.5" />
+                          <span>{pick("+ إضافة مكوّن آخر", "+ Add Another Component")}</span>
+                        </button>
+
+                        <div className="flex items-center gap-3">
+                          <span className="text-xs text-muted-foreground font-bold">
+                            {pick("إجمالي تكلفة المكونات والخامات:", "Total Materials Cost:")}
+                          </span>
+                          <span className="font-mono font-black text-base text-indigo-600 dark:text-indigo-400">
+                            {Number(totalComponentsCost.toFixed(2))} {pick("ج.م", "EGP")}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Return to details shortcut */}
+                  <div className="flex justify-end pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setFormModalTab("details")}
+                      className="text-xs font-bold text-primary hover:underline flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>{pick("⬅ العودة إلى بيانات الصنف والتسعير", "⬅ Return to Product Info & Pricing")}</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
               {/* Footer */}
               <div className="shrink-0 bg-background/95 backdrop-blur-sm border-t border-border/70 px-4 py-2.5 flex items-center justify-between gap-3">
                 <p className="text-[9px] text-muted-foreground flex items-center gap-2">
-                  <span><span className="text-destructive font-bold">*</span> {pick("حقول مطلوبة","Required fields")}</span>
-                  {scanStatus === "danger" && <span className="text-amber-600 dark:text-amber-400 font-bold">{pick("⚠ تنبيه: سيتم الاحتفاظ بالصورة السابقة","⚠ Notice: Previous image will be retained")}</span>}
+                  <span><span className="text-destructive font-bold">*</span> {pick("حقول مطلوبة", "Required fields")}</span>
+                  {scanStatus === "danger" && <span className="text-amber-600 dark:text-amber-400 font-bold">{pick("⚠ تنبيه: سيتم الاحتفاظ بالصورة السابقة", "⚠ Notice: Previous image will be retained")}</span>}
                 </p>
                 <div className="flex items-center gap-2">
                   <Btn type="button" variant="outline" onClick={() => setIsFormModalOpen(false)} className="text-xs h-8">{t("cancel")}</Btn>
@@ -2767,7 +2800,7 @@ export function ProductsTab({
                     disabled={scanStatus === "scanning"}
                     className="text-xs h-8 gap-1.5 px-4">
                     <Check className="size-3.5" />
-                    {editingProduct ? pick("حفظ التعديلات","Save Changes") : pick("إضافة للمخزون","Add Product")}
+                    {editingProduct ? pick("حفظ التعديلات", "Save Changes") : pick("إضافة للمخزون", "Add Product")}
                   </Btn>
                 </div>
               </div>
