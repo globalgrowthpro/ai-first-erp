@@ -152,17 +152,15 @@ function NavList({
   items,
   label,
   currentUser,
+  activeTicketsCount,
 }: {
   items: typeof allNavItems;
   label: string;
   currentUser: AppUser;
+  activeTicketsCount: number;
 }) {
   const { t } = useI18n();
-  const { tickets } = useHelpdeskStore();
   const [collapsed, setCollapsed] = useState(false);
-  const activeTicketsCount = tickets.filter(
-    (tk) => tk.status === "open" || tk.status === "in_progress"
-  ).length;
 
   const visibleItems = items.filter((item) => canAccessPage(currentUser, item.to));
   if (visibleItems.length === 0) return null;
@@ -231,6 +229,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   } = useAuthStore();
 
   const { onlineUsers, totalCount } = useOnlinePresence();
+  const { tickets: helpdeskTickets } = useHelpdeskStore();
+  const activeTicketsCount = helpdeskTickets.filter(
+    (tk) => tk.status === "open" || tk.status === "in_progress"
+  ).length;
   const [isOnlineModalOpen, setIsOnlineModalOpen] = useState(false);
 
   const location = useLocation();
@@ -411,6 +413,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 items={group.items}
                 label={pick(group.label.ar, group.label.en)}
                 currentUser={currentUser}
+                activeTicketsCount={activeTicketsCount}
               />
             ))}
           </div>

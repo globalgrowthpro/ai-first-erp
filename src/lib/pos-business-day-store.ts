@@ -83,6 +83,24 @@ export function getBranchOperatingSchedule(branchId?: string | null): OperatingS
  * When a schedule crosses midnight (closesAt <= opensAt), any timestamp after midnight
  * and before opensAt (e.g. 00:00–09:59) rolls back to the previous calendar day.
  */
+const BIZ_DATE_FORMATTERS = new Map<string, Intl.DateTimeFormat>();
+function getBizDateFormatter(timeZone: string): Intl.DateTimeFormat {
+  let fmt = BIZ_DATE_FORMATTERS.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+    BIZ_DATE_FORMATTERS.set(timeZone, fmt);
+  }
+  return fmt;
+}
+
 export function getBusinessDateKey(
   dateInput: string | number | Date,
   branchOrSchedule?: string | Partial<OperatingScheduleWindow> | null
@@ -104,15 +122,7 @@ export function getBusinessDateKey(
             timezone: branchOrSchedule.timezone || DEFAULT_OPERATING_WINDOW.timezone,
           };
 
-    const parts = new Intl.DateTimeFormat("en-CA", {
-      timeZone: schedule.timezone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).formatToParts(d);
+    const parts = getBizDateFormatter(schedule.timezone).formatToParts(d);
 
     const year = Number(parts.find((p) => p.type === "year")?.value ?? "2026");
     const month = Number(parts.find((p) => p.type === "month")?.value ?? "1");

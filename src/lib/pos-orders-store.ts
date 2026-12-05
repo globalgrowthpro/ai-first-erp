@@ -105,6 +105,17 @@ export const PAYMENT_METHOD_NAMES_MAP: Record<string, { ar: string; en: string; 
   valu: { ar: "تقسيط فاليو", en: "ValU BNPL", icon: "🛍️" },
 };
 
+// Cached Intl formatter (avoids thousands of expensive Intl.DateTimeFormat allocations per fetch)
+const CAIRO_ORDER_DATETIME_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Africa/Cairo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: true,
+});
+
 export function formatOrderDateTimeEnglish(rawDate?: string | Date | number): string {
   if (!rawDate) return "";
   try {
@@ -130,17 +141,7 @@ export function formatOrderDateTimeEnglish(rawDate?: string | Date | number): st
     }
 
     // Strictly format according to Africa/Cairo timezone (Egypt Local Time)
-    const formatter = new Intl.DateTimeFormat("en-US", {
-      timeZone: "Africa/Cairo",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    });
-
-    const parts = formatter.formatToParts(d);
+    const parts = CAIRO_ORDER_DATETIME_FORMATTER.formatToParts(d);
     let year = "", month = "", day = "", hour = "", minute = "", dayPeriod = "";
     for (const part of parts) {
       if (part.type === "year") year = part.value;
@@ -352,6 +353,17 @@ export function generateRealisticPosSeedOrders(): AdminPosOrder[] {
 
 export let cachedLatestPosOrders: AdminPosOrder[] = [];
 let inFlightPosOrdersPromise: Promise<AdminPosOrder[]> | null = null;
+let lastFetchedAtMs = 0;
+const POS_ORDERS_CACHE_TTL_MS = 20_000;
+const posOrdersListeners = new Set<(orders: AdminPosOrder[], syncedAt: Date) => void>();
+
+function notifyPosOrdersListeners(orders: AdminPosOrder[], syncedAt: Date) {
+  for (const listener of posOrdersListeners) {
+    try {
+      listener(orders, syncedAt);
+    } catch {}
+  }
+}
 
 async function fetchAllPaginated(
   table: "pos_orders" | "pos_order_items",
@@ -396,14 +408,20 @@ async function fetchAllPaginated(
   return [firstBatch, ...restPages].flat();
 }
 
-export async function fetchLivePosOrders(): Promise<AdminPosOrder[]> {
+const POS_ORDERS_COLUMNS =
+  "id,order_number,branch_id,cashier_id,cashier_name,customer_name,customer_phone,order_type,order_platform,order_ref_number,table_number,delivery_notes,subtotal,tax_amount,discount_amount,delivery_fee,total,payment_method,tender_amount,change_amount,status,created_at,updated_at";
+
+export async function fetchLivePosOrders(force = false): Promise<AdminPosOrder[]> {
+  if (!force && cachedLatestPosOrders.length > 0 && Date.now() - lastFetchedAtMs < POS_ORDERS_CACHE_TTL_MS) {
+    return cachedLatestPosOrders;
+  }
   if (inFlightPosOrdersPromise) return inFlightPosOrdersPromise;
 
   inFlightPosOrdersPromise = (async () => {
     try {
       // Fetch pos_orders and pos_order_items separately in parallel (avoids slow PostgREST lateral join with RLS)
       const [dbOrders, dbItems] = await Promise.all([
-        fetchAllPaginated("pos_orders", "*", "created_at", 50000),
+        fetchAllPaginated("pos_orders", POS_ORDERS_COLUMNS, "created_at", 50000),
         fetchAllPaginated(
           "pos_order_items",
           "id,order_id,sku,name_ar,name_en,quantity,unit_price,total_price,notes",
@@ -482,6 +500,8 @@ export async function fetchLivePosOrders(): Promise<AdminPosOrder[]> {
       mappedDbOrders.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
       cachedLatestPosOrders = mappedDbOrders;
+      lastFetchedAtMs = Date.now();
+      notifyPosOrdersListeners(mappedDbOrders, new Date(lastFetchedAtMs));
       return mappedDbOrders;
     } catch (e: any) {
       console.error("Error fetching live POS orders:", e);
@@ -494,11 +514,6 @@ export async function fetchLivePosOrders(): Promise<AdminPosOrder[]> {
   return inFlightPosOrdersPromise;
 }
 
-// Background prefetch live orders on load
-if (typeof window !== "undefined") {
-  fetchLivePosOrders().catch(() => {});
-}
-
 export function getLatestPosOrders(): AdminPosOrder[] {
   return cachedLatestPosOrders;
 }
@@ -506,20 +521,28 @@ export function getLatestPosOrders(): AdminPosOrder[] {
 export function usePosOrdersStore(options?: { autoRefresh?: boolean }) {
   const autoRefresh = options?.autoRefresh ?? true;
   const [orders, setOrders] = useState<AdminPosOrder[]>(cachedLatestPosOrders);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(cachedLatestPosOrders.length === 0);
   const [refreshing, setRefreshing] = useState(false);
-  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(
+    lastFetchedAtMs > 0 ? new Date(lastFetchedAtMs) : null
+  );
   const [error, setError] = useState<string | null>(null);
   const isFetchingRef = useRef(false);
 
-  const fetchPosOrders = useCallback(async (silent = false) => {
+  const fetchPosOrders = useCallback(async (silent = false, force = false) => {
     if (isFetchingRef.current) return;
+    if (!force && cachedLatestPosOrders.length > 0 && Date.now() - lastFetchedAtMs < POS_ORDERS_CACHE_TTL_MS) {
+      setOrders(cachedLatestPosOrders);
+      setLoading(false);
+      if (lastFetchedAtMs > 0) setLastSyncedAt(new Date(lastFetchedAtMs));
+      return;
+    }
     isFetchingRef.current = true;
     try {
-      if (!silent) setLoading(true);
+      if (!silent && cachedLatestPosOrders.length === 0) setLoading(true);
       setRefreshing(true);
       setError(null);
-      const data = await fetchLivePosOrders();
+      const data = await fetchLivePosOrders(force);
       setOrders(data);
       setLastSyncedAt(new Date());
     } catch (e: any) {
@@ -527,22 +550,33 @@ export function usePosOrdersStore(options?: { autoRefresh?: boolean }) {
       setError(e.message || "Failed to load POS orders");
     } finally {
       isFetchingRef.current = false;
-      if (!silent) setLoading(false);
+      setLoading(false);
       setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchPosOrders(false);
+    const listener = (nextOrders: AdminPosOrder[], syncedAt: Date) => {
+      setOrders(nextOrders);
+      setLastSyncedAt(syncedAt);
+      setLoading(false);
+    };
+    posOrdersListeners.add(listener);
 
-    if (!autoRefresh) return;
+    fetchPosOrders(cachedLatestPosOrders.length > 0, false);
+
+    if (!autoRefresh) {
+      return () => {
+        posOrdersListeners.delete(listener);
+      };
+    }
 
     let realtimeTimer: ReturnType<typeof setTimeout> | null = null;
     const scheduleRefresh = () => {
       if (realtimeTimer) clearTimeout(realtimeTimer);
       realtimeTimer = setTimeout(() => {
-        fetchPosOrders(true);
-      }, 250);
+        fetchPosOrders(true, true);
+      }, 1500);
     };
 
     // Unique subscription channel to prevent Supabase duplicate channel errors
@@ -553,16 +587,19 @@ export function usePosOrdersStore(options?: { autoRefresh?: boolean }) {
       .on("postgres_changes", { event: "*", schema: "public", table: "pos_order_items" }, scheduleRefresh)
       .subscribe();
 
-    // Auto-refresh live orders every 3 seconds when tab is visible
+    // Gentle fallback poll every 60 seconds when tab is visible (Realtime already handles live inserts)
     const pollInterval = setInterval(() => {
       if (typeof document === "undefined" || document.visibilityState !== "hidden") {
-        fetchPosOrders(true);
+        fetchPosOrders(true, true);
       }
-    }, 3000);
+    }, 60000);
 
     const handleVisibilityOrFocus = () => {
-      if (typeof document === "undefined" || document.visibilityState !== "hidden") {
-        fetchPosOrders(true);
+      if (
+        (typeof document === "undefined" || document.visibilityState !== "hidden") &&
+        Date.now() - lastFetchedAtMs > 30000
+      ) {
+        fetchPosOrders(true, true);
       }
     };
     if (typeof window !== "undefined") {
@@ -571,6 +608,7 @@ export function usePosOrdersStore(options?: { autoRefresh?: boolean }) {
     }
 
     return () => {
+      posOrdersListeners.delete(listener);
       if (realtimeTimer) clearTimeout(realtimeTimer);
       clearInterval(pollInterval);
       if (typeof window !== "undefined") {
@@ -696,6 +734,8 @@ export function usePosOrdersStore(options?: { autoRefresh?: boolean }) {
     [orders]
   );
 
+  const refresh = useCallback(() => fetchPosOrders(false, true), [fetchPosOrders]);
+
   return {
     orders,
     loading,
@@ -703,7 +743,7 @@ export function usePosOrdersStore(options?: { autoRefresh?: boolean }) {
     lastSyncedAt,
     error,
     metrics,
-    refresh: () => fetchPosOrders(false),
+    refresh,
     updateOrderPaymentMethod,
   };
 }

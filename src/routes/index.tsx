@@ -25,6 +25,21 @@ import { useManufacturingStore } from "@/lib/manufacturing-store";
 import { useCompanySettings } from "@/lib/settings-store";
 import { BRANCH_NAMES_MAP, usePosOrdersStore, formatOrderDateTimeEnglish } from "@/lib/pos-orders-store";
 
+// Cached Intl formatter at module scope (avoids 40,000+ allocations per render on 5,000+ orders)
+const DASHBOARD_CAIRO_YMD_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Africa/Cairo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function toCairoYmd(input?: string | number | Date): string {
+  if (!input) return "";
+  const d = input instanceof Date ? input : new Date(input);
+  if (isNaN(d.getTime())) return String(input).slice(0, 10);
+  return DASHBOARD_CAIRO_YMD_FMT.format(d);
+}
+
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
@@ -49,7 +64,7 @@ function Dashboard() {
   const { settings: companySettings } = useCompanySettings();
   const { currentUser } = useAuthStore();
   const { users: orgUsers } = useOrgStore();
-  const { employees } = useHrStore();
+  const { employees, leaves, approveLeaveRequest } = useHrStore();
   const isAdmin = currentUser.role === "admin";
   const initialBranch = !isAdmin
     ? (currentUser.branch || currentUser.branchCode || currentUser.helpdeskBranch || "").trim()
@@ -161,7 +176,7 @@ function Dashboard() {
       : { id: rawAssignedBranch, code: low, ar: rawAssignedBranch, en: rawAssignedBranch };
   }, [rawAssignedBranch, dbBranches]);
 
-  const { orders: allPosOrders, loading: ordersLoading, refreshing: ordersRefreshing, refresh: refreshPosOrders } = usePosOrdersStore();
+  const { orders: allPosOrders, loading: ordersLoading, refreshing: ordersRefreshing, lastSyncedAt, refresh: refreshPosOrders } = usePosOrdersStore();
   const posOrders = useMemo(() => {
     if (!isBranchScoped) return allPosOrders;
     if (!rawAssignedBranch) return [];
@@ -192,51 +207,15 @@ function Dashboard() {
   const { documents: purchaseBills } = usePurchasesStore();
   const { accounts } = useAccountsStore();
   const { products } = useInventoryStore();
-  const { leaves, approveLeaveRequest } = useHrStore();
   const { orders: workOrders } = useManufacturingStore();
   const [lastRealtimeUpdate, setLastRealtimeUpdate] = useState<Date>(() => new Date());
 
-  // Subscribe to realtime POS & sales changes + immediate refresh on login/mount + periodic background refresh
+  // Sync display timestamp with the single shared usePosOrdersStore realtime/polling lifecycle
   useEffect(() => {
-    refreshPosOrders();
-    const channel = supabase
-      .channel(`dashboard_live_${Math.random().toString(36).slice(2, 8)}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "pos_orders" }, () => {
-        refreshPosOrders();
-        setLastRealtimeUpdate(new Date());
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "pos_order_items" }, () => {
-        refreshPosOrders();
-        setLastRealtimeUpdate(new Date());
-      })
-      .subscribe();
-
-    const intervalId = setInterval(() => {
-      refreshPosOrders();
-      setLastRealtimeUpdate(new Date());
-    }, 15000);
-
-    return () => {
-      clearInterval(intervalId);
-      try {
-        supabase.removeChannel(channel);
-      } catch { }
-    };
-  }, [refreshPosOrders, currentUser.id]);
+    if (lastSyncedAt) setLastRealtimeUpdate(lastSyncedAt);
+  }, [lastSyncedAt]);
 
   // --- Dynamic Live Financial Computations (Strictly Africa/Cairo Timezone, Zero Fake Fallbacks) ---
-  const toCairoYmd = (input?: string | number | Date): string => {
-    if (!input) return "";
-    const d = new Date(input);
-    if (isNaN(d.getTime())) return String(input).slice(0, 10);
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Africa/Cairo",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(d);
-  };
-
   const todayStr = toCairoYmd(new Date());
 
   // Filter today's POS and Commercial Invoices (Cairo date)
@@ -366,10 +345,11 @@ function Dashboard() {
 
   const avgTicket = totalOrdersCount > 0 ? Math.round(liveTotalSales / totalOrdersCount) : 0;
 
-  // --- Dynamic Live 7-Day Trend Chart (Strictly Real Data in Cairo Timezone) ---
+  // --- Dynamic Live 7-Day Trend Chart (Single O(N) pass in Cairo Timezone) ---
   const chartData = useMemo(() => {
-    const days: { key: string; name: string; sales: number; purchases: number }[] = [];
     const nowRef = new Date();
+    const dayKeys: { key: string; name: string }[] = [];
+    const dayKeySet = new Set<string>();
     for (let i = 6; i >= 0; i--) {
       const d = new Date(nowRef);
       d.setDate(d.getDate() - i);
@@ -378,31 +358,41 @@ function Dashboard() {
         timeZone: "Africa/Cairo",
         weekday: "short",
       });
-
-      const dayPos = posOrders
-        .filter((o) => toCairoYmd(o.createdAt) === dateStr)
-        .reduce((sum, o) => sum + Number(o.total || 0), 0);
-
-      const dayInv = isBranchScoped
-        ? 0
-        : salesInvoices
-          .filter((inv) => toCairoYmd(inv.date) === dateStr)
-          .reduce((sum, inv) => sum + Number(inv.amount || 0), 0);
-
-      const dayPurchases = isBranchScoped
-        ? 0
-        : purchaseBills
-          .filter((p) => toCairoYmd(p.date) === dateStr)
-          .reduce((sum, p) => sum + Number(p.amount || 0), 0);
-
-      days.push({
-        key: dateStr,
-        name: dayName,
-        sales: Math.round(dayPos + dayInv),
-        purchases: Math.round(dayPurchases),
-      });
+      dayKeys.push({ key: dateStr, name: dayName });
+      dayKeySet.add(dateStr);
     }
-    return days;
+
+    const posByDay = new Map<string, number>();
+    for (const o of posOrders) {
+      const ymd = toCairoYmd(o.createdAt);
+      if (dayKeySet.has(ymd)) {
+        posByDay.set(ymd, (posByDay.get(ymd) || 0) + Number(o.total || 0));
+      }
+    }
+
+    const invByDay = new Map<string, number>();
+    const purchByDay = new Map<string, number>();
+    if (!isBranchScoped) {
+      for (const inv of salesInvoices) {
+        const ymd = toCairoYmd(inv.date);
+        if (dayKeySet.has(ymd)) {
+          invByDay.set(ymd, (invByDay.get(ymd) || 0) + Number(inv.amount || 0));
+        }
+      }
+      for (const p of purchaseBills) {
+        const ymd = toCairoYmd(p.date);
+        if (dayKeySet.has(ymd)) {
+          purchByDay.set(ymd, (purchByDay.get(ymd) || 0) + Number(p.amount || 0));
+        }
+      }
+    }
+
+    return dayKeys.map(({ key, name }) => ({
+      key,
+      name,
+      sales: Math.round((posByDay.get(key) || 0) + (invByDay.get(key) || 0)),
+      purchases: Math.round(purchByDay.get(key) || 0),
+    }));
   }, [posOrders, salesInvoices, purchaseBills, lang, isBranchScoped]);
 
   const branchPaymentBreakdown = useMemo(() => {

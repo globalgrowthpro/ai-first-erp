@@ -62,30 +62,34 @@ export interface RecordTreasuryTxPayload {
   createdBy?: string;
 }
 
+const TREASURY_CAIRO_DATETIME_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Africa/Cairo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: true,
+});
+
+const TREASURY_CAIRO_YMD_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Africa/Cairo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
 export function formatCairoDateTime(raw?: string): string {
   if (!raw) return "";
   const d = new Date(raw);
   if (isNaN(d.getTime())) return String(raw);
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Cairo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: true,
-  }).format(d);
+  return TREASURY_CAIRO_DATETIME_FMT.format(d);
 }
 
 export function toCairoDateYmd(raw?: string | Date): string {
   const d = raw ? new Date(raw) : new Date();
   if (isNaN(d.getTime())) return "";
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Cairo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(d);
+  return TREASURY_CAIRO_YMD_FMT.format(d);
 }
 
 export function useTreasuryStore() {
