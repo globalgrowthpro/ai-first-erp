@@ -5843,16 +5843,37 @@
       return false;
     }
 
-    // Periodically refresh live stock & catalog every 30s while online, and on tab focus
-    setInterval(() => {
-      if (typeof navigator !== "undefined" && navigator.onLine && isOnline) {
-        syncLiveCatalogFromCloud();
+    // Unified automatic background sync (orders upload + catalog/VIP/stock + customers + account status)
+    let isAutoBgSyncRunning = false;
+    async function runFullBackgroundSync() {
+      if (isAutoBgSyncRunning) return;
+      if (typeof navigator === "undefined" || !navigator.onLine || !isOnline) return;
+      isAutoBgSyncRunning = true;
+      try {
+        await Promise.all([
+          typeof syncPendingOrdersToDatabase === "function" ? syncPendingOrdersToDatabase(true).catch(() => {}) : Promise.resolve(),
+          typeof syncLiveCatalogFromCloud === "function" ? syncLiveCatalogFromCloud().catch(() => {}) : Promise.resolve(),
+          typeof fetchAndCacheRealCustomers === "function" ? fetchAndCacheRealCustomers().catch(() => {}) : Promise.resolve(),
+          typeof syncCashierProfileFromCloud === "function" ? syncCashierProfileFromCloud().catch(() => {}) : Promise.resolve(),
+        ]);
+      } finally {
+        isAutoBgSyncRunning = false;
       }
-    }, 30000);
+    }
+
+    // Periodically sync everything automatically every 15s while online, on reconnect, and on tab focus
+    setInterval(() => {
+      runFullBackgroundSync();
+    }, 15000);
+    if (typeof window !== "undefined") {
+      window.addEventListener("online", () => {
+        setTimeout(() => runFullBackgroundSync(), 1200);
+      });
+    }
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible" && navigator.onLine && isOnline) {
-          syncLiveCatalogFromCloud();
+        if (document.visibilityState === "visible") {
+          runFullBackgroundSync();
         }
       });
     }
@@ -8055,9 +8076,10 @@
       renderProducts();
       // If cached catalog predates VIP fields and we are online, refresh catalog to pull vip_price / vip_client_ids
       if (navigator.onLine && Array.isArray(PRODUCTS) && PRODUCTS.length > 0 && !("vipPrice" in PRODUCTS[0])) {
-        if (typeof syncCatalogFromCloud === "function") {
-          syncCatalogFromCloud(true).then(() => {
-            if (typeof renderProducts === "function") renderProducts();
+        if (typeof syncLiveCatalogFromCloud === "function") {
+          syncLiveCatalogFromCloud().then(() => {
+            if (typeof applyVipPricingToCartAndGrid === "function") applyVipPricingToCartAndGrid();
+            else if (typeof renderProducts === "function") renderProducts();
           }).catch(() => {});
         }
       }
@@ -8514,9 +8536,11 @@
 
       const unsyncedBefore = MY_ORDERS.filter(o => !o.isSynced).length;
       const syncedCount = await syncPendingOrdersToDatabase(false);
-      if (typeof syncLiveCatalogFromCloud === "function") {
-        await syncLiveCatalogFromCloud();
-      }
+      await Promise.all([
+        typeof syncLiveCatalogFromCloud === "function" ? syncLiveCatalogFromCloud().catch(() => {}) : Promise.resolve(),
+        typeof fetchAndCacheRealCustomers === "function" ? fetchAndCacheRealCustomers().catch(() => {}) : Promise.resolve(),
+        typeof syncCashierProfileFromCloud === "function" ? syncCashierProfileFromCloud().catch(() => {}) : Promise.resolve(),
+      ]);
       const remaining = MY_ORDERS.filter(o => !o.isSynced).length;
 
       if (syncBtn) syncBtn.textContent = remaining === 0 ? "تمت المزامنة" : `${remaining} معلق`;
