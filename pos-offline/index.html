@@ -5814,13 +5814,37 @@
 
             if (mapped.length > 0) {
               PRODUCTS = mapped;
+              // Always save a lightweight dedicated VIP rules cache (~2KB) so it never fails localStorage quota
+              try {
+                const vipCache = {};
+                for (const item of mapped) {
+                  if (item.vipPrice && item.vipPrice > 0) {
+                    vipCache[String(item.sku || item.id).toUpperCase()] = {
+                      vipPrice: item.vipPrice,
+                      vipClientIds: item.vipClientIds || [],
+                      vipValidUntil: item.vipValidUntil || null,
+                    };
+                  }
+                }
+                localStorage.setItem("wazeer_pos_vip_rules_v1", JSON.stringify(vipCache));
+              } catch (e) {}
               if (typeof fetchAndCacheRealCustomers === "function") {
                 fetchAndCacheRealCustomers().catch(() => {});
               }
               try {
                 localStorage.setItem("wazeer_pos_cached_products", JSON.stringify(mapped));
                 localStorage.setItem("wazeer_pos_cached_at", new Date().toISOString());
-              } catch (e) {}
+              } catch (e) {
+                // If base64 images exceed localStorage 5MB quota, store slim products without inline data: images
+                try {
+                  const slim = mapped.map(m => ({
+                    ...m,
+                    image: (m.image && String(m.image).startsWith("data:")) ? "products/rice-pistachio.jpg" : m.image,
+                  }));
+                  localStorage.setItem("wazeer_pos_cached_products", JSON.stringify(slim));
+                  localStorage.setItem("wazeer_pos_cached_at", new Date().toISOString());
+                } catch (e2) {}
+              }
 
               updateCategoryTabsDynamic();
               if (typeof applyVipPricingToCartAndGrid === "function") {
@@ -7280,15 +7304,38 @@
       }).join('');
     }
 
+    function getCachedOfflineVipRule(skuOrId) {
+      if (!skuOrId) return null;
+      try {
+        const raw = localStorage.getItem("wazeer_pos_vip_rules_v1");
+        if (!raw) return null;
+        const map = JSON.parse(raw);
+        return map[String(skuOrId).toUpperCase()] || null;
+      } catch (e) {
+        return null;
+      }
+    }
+
     function getOfflineVipPrice(prod, customer) {
       const standardPrice = Number(prod && prod.price) || 0;
-      if (!prod || !prod.vipPrice || Number(prod.vipPrice) <= 0) {
+      if (!prod) {
+        return { isVipApplied: false, effectivePrice: standardPrice, discountAmount: 0 };
+      }
+      const cachedRule = (!prod.vipPrice || !(Array.isArray(prod.vipClientIds) && prod.vipClientIds.length > 0))
+        ? (getCachedOfflineVipRule(prod.sku) || getCachedOfflineVipRule(prod.id))
+        : null;
+      const vipPriceNum = Number(prod.vipPrice || (cachedRule && cachedRule.vipPrice) || 0);
+      const ids = (Array.isArray(prod.vipClientIds) && prod.vipClientIds.length > 0)
+        ? prod.vipClientIds
+        : (cachedRule && Array.isArray(cachedRule.vipClientIds) ? cachedRule.vipClientIds : []);
+      const validUntil = prod.vipValidUntil || (cachedRule && cachedRule.vipValidUntil) || null;
+
+      if (!vipPriceNum || vipPriceNum <= 0) {
         return { isVipApplied: false, effectivePrice: standardPrice, discountAmount: 0 };
       }
       if (!customer || !customer.id || customer.id === "walkin") {
         return { isVipApplied: false, effectivePrice: standardPrice, discountAmount: 0 };
       }
-      const ids = Array.isArray(prod.vipClientIds) ? prod.vipClientIds : [];
       const targetId = String(customer.id || "").trim().toLowerCase();
       const targetName = String(customer.name || "").trim().toLowerCase();
       const isGlobal = ids.some(c => {
@@ -7303,17 +7350,16 @@
       if (!matchesClient) {
         return { isVipApplied: false, effectivePrice: standardPrice, discountAmount: 0 };
       }
-      if (prod.vipValidUntil) {
+      if (validUntil) {
         const today = new Date().toISOString().slice(0, 10);
-        if (today > String(prod.vipValidUntil).slice(0, 10)) {
+        if (today > String(validUntil).slice(0, 10)) {
           return { isVipApplied: false, effectivePrice: standardPrice, discountAmount: 0 };
         }
       }
-      const vipVal = Number(prod.vipPrice);
       return {
         isVipApplied: true,
-        effectivePrice: vipVal,
-        discountAmount: Math.max(0, Math.round((standardPrice - vipVal) * 100) / 100)
+        effectivePrice: vipPriceNum,
+        discountAmount: Math.max(0, Math.round((standardPrice - vipPriceNum) * 100) / 100)
       };
     }
 
