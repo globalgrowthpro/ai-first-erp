@@ -13,6 +13,7 @@ import { useAuthStore } from "@/lib/auth-store";
 import { supabase } from "@/integrations/supabase/client";
 import { getBusinessDateKey, usePosBusinessDayStore } from "@/lib/pos-business-day-store";
 import { BRANCH_NAMES_MAP, usePosOrdersStore } from "@/lib/pos-orders-store";
+import { useInventoryStore } from "@/lib/inventory-store";
 import { resolveBranchName } from "@/components/pos/AdminPosShiftsView";
 
 export const Route = createFileRoute("/branch-sales")({
@@ -51,10 +52,11 @@ function BranchSalesReportPage() {
   const { pick, lang } = useI18n();
   const { currentUser } = useAuthStore();
   const { orders, loading, refresh } = usePosOrdersStore();
+  const { branches: inventoryBranches = [] } = useInventoryStore();
   const [mounted, setMounted] = useState(false);
   const [fallbackShifts, setFallbackShifts] = useState<any[]>([]);
   const [dbBranches, setDbBranches] = useState<Array<{ id: string; code: string; ar: string; en: string }>>([]);
-  const [branchMap, setBranchMap] = useState<Map<string, { ar: string; en: string }>>(new Map());
+  const [rawBranchMap, setRawBranchMap] = useState<Map<string, { ar: string; en: string }>>(new Map());
 
   const loadLiveMeta = async () => {
     try {
@@ -66,7 +68,7 @@ function BranchSalesReportPage() {
           .order("created_at", { ascending: true }),
       ]);
       if (sh) setFallbackShifts(sh);
-      if (br) {
+      if (Array.isArray(br) && br.length > 0) {
         const m = new Map<string, { ar: string; en: string }>();
         const list: Array<{ id: string; code: string; ar: string; en: string }> = [];
         for (const b of br as any[]) {
@@ -86,7 +88,7 @@ function BranchSalesReportPage() {
             });
           }
         }
-        setBranchMap(m);
+        setRawBranchMap(m);
         setDbBranches(list);
       }
     } catch {}
@@ -95,7 +97,30 @@ function BranchSalesReportPage() {
   useEffect(() => {
     setMounted(true);
     loadLiveMeta();
-  }, []);
+    const { data: authSub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") {
+        loadLiveMeta();
+      }
+    });
+    return () => {
+      authSub?.subscription?.unsubscribe();
+    };
+  }, [currentUser.id]);
+
+  // Combined branch lookup map from direct Supabase query + reactive inventoryStore branches
+  const branchMap = useMemo(() => {
+    const m = new Map<string, { ar: string; en: string }>(rawBranchMap);
+    for (const b of inventoryBranches) {
+      const ar = String(b.name?.ar || b.code || b.id || "").trim();
+      const en = String(b.name?.en || b.name?.ar || b.code || b.id || "").trim();
+      if (b.id && !m.has(String(b.id))) m.set(String(b.id), { ar, en });
+      if (b.code) {
+        if (!m.has(String(b.code))) m.set(String(b.code), { ar, en });
+        if (!m.has(String(b.code).toLowerCase())) m.set(String(b.code).toLowerCase(), { ar, en });
+      }
+    }
+    return m;
+  }, [rawBranchMap, inventoryBranches]);
 
   const isAdmin = mounted ? currentUser.role === "admin" : true;
   const userAssignedBranch = mounted ? (currentUser.branchCode || currentUser.helpdeskBranch) : undefined;
@@ -300,6 +325,15 @@ function BranchSalesReportPage() {
       addOption(b.code || b.id, b.ar, b.en);
     }
 
+    for (const b of inventoryBranches) {
+      if (b.isActive === false) continue;
+      addOption(
+        b.code || b.id,
+        b.name?.ar || b.code || b.id,
+        b.name?.en || b.name?.ar || b.code || b.id
+      );
+    }
+
     for (const o of orders) {
       if (!o.branchId) continue;
       const resolved = resolveBranchName(o.branchId, branchMap);
@@ -314,7 +348,7 @@ function BranchSalesReportPage() {
     }
 
     return Array.from(byKey.values());
-  }, [dbBranches, orders, fallbackShifts, branchMap]);
+  }, [dbBranches, inventoryBranches, orders, fallbackShifts, branchMap]);
 
   const effectiveBranchLabel = useMemo(() => {
     if (effectiveBranch === "all") return { ar: "الكل", en: "All" };
