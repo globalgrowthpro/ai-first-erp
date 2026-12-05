@@ -5665,7 +5665,7 @@
         }
 
         let [prodRes, catRes, stockRes, whRes, discRes, bomRes, bomLinesRes] = await Promise.all([
-          fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,reorder_level,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat&order=name_ar&limit=5000", { headers, cache: "no-store" }).catch(() => null),
+          fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,reorder_level,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat,vip_price,vip_client_ids,vip_valid_until&order=name_ar&limit=5000", { headers, cache: "no-store" }).catch(() => null),
           fetch(SUPABASE_CONFIG.url + "/rest/v1/categories?select=id,code,name_ar,name_en&order=name_ar&limit=1000", { headers, cache: "no-store" }).catch(() => null),
           fetch(SUPABASE_CONFIG.url + "/rest/v1/stock_levels?select=product_id,warehouse_id,quantity&limit=10000", { headers, cache: "no-store" }).catch(() => null),
           fetch(SUPABASE_CONFIG.url + "/rest/v1/warehouses?select=id,code,name_ar,name_en&limit=1000", { headers, cache: "no-store" }).catch(() => null),
@@ -5680,7 +5680,7 @@
           if (refreshed) {
             headers = makeHdrs(refreshed);
             [prodRes, catRes, stockRes, whRes, discRes, bomRes, bomLinesRes] = await Promise.all([
-              fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,reorder_level,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat&order=name_ar&limit=5000", { headers, cache: "no-store" }).catch(() => null),
+              fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,reorder_level,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat,vip_price,vip_client_ids,vip_valid_until&order=name_ar&limit=5000", { headers, cache: "no-store" }).catch(() => null),
               fetch(SUPABASE_CONFIG.url + "/rest/v1/categories?select=id,code,name_ar,name_en&order=name_ar&limit=1000", { headers, cache: "no-store" }).catch(() => null),
               fetch(SUPABASE_CONFIG.url + "/rest/v1/stock_levels?select=product_id,warehouse_id,quantity&limit=10000", { headers, cache: "no-store" }).catch(() => null),
               fetch(SUPABASE_CONFIG.url + "/rest/v1/warehouses?select=id,code,name_ar,name_en&limit=1000", { headers, cache: "no-store" }).catch(() => null),
@@ -5790,6 +5790,9 @@
                   categoryNameEn: (catObj && catObj.name_en) || p.product_group || "General",
                   categoryId: p.category_id || "general",
                   price: Number(p.sale_price || 0),
+                  vipPrice: p.vip_price !== undefined && p.vip_price !== null && Number(p.vip_price) > 0 ? Number(p.vip_price) : null,
+                  vipClientIds: Array.isArray(p.vip_client_ids) ? p.vip_client_ids : [],
+                  vipValidUntil: p.vip_valid_until || null,
                   costPrice: Number(p.cost_price || 0),
                   reorderLevel: Number(p.reorder_level || 5),
                   stock: Math.max(0, Math.round(realStock * 100) / 100),
@@ -7240,12 +7243,52 @@
       }).join('');
     }
 
+    function getOfflineVipPrice(prod, customer) {
+      const standardPrice = Number(prod && prod.price) || 0;
+      if (!prod || !prod.vipPrice || Number(prod.vipPrice) <= 0) {
+        return { isVipApplied: false, effectivePrice: standardPrice, discountAmount: 0 };
+      }
+      if (!customer || !customer.id || customer.id === "walkin") {
+        return { isVipApplied: false, effectivePrice: standardPrice, discountAmount: 0 };
+      }
+      const ids = Array.isArray(prod.vipClientIds) ? prod.vipClientIds : [];
+      const targetId = String(customer.id || "").trim().toLowerCase();
+      const targetName = String(customer.name || "").trim().toLowerCase();
+      const isGlobal = ids.some(c => {
+        const s = String(c || "").trim().toLowerCase();
+        return s === "all_vip" || s === "all" || s === "*";
+      });
+      const matchesClient = isGlobal || ids.some(c => {
+        const s = String(c || "").trim().toLowerCase();
+        if (!s) return false;
+        return s === targetId || (targetName && (s === targetName || targetName.includes(s) || s.includes(targetName)));
+      });
+      if (!matchesClient) {
+        return { isVipApplied: false, effectivePrice: standardPrice, discountAmount: 0 };
+      }
+      if (prod.vipValidUntil) {
+        const today = new Date().toISOString().slice(0, 10);
+        if (today > String(prod.vipValidUntil).slice(0, 10)) {
+          return { isVipApplied: false, effectivePrice: standardPrice, discountAmount: 0 };
+        }
+      }
+      const vipVal = Number(prod.vipPrice);
+      return {
+        isVipApplied: true,
+        effectivePrice: vipVal,
+        discountAmount: Math.max(0, Math.round((standardPrice - vipVal) * 100) / 100)
+      };
+    }
+
     function addToCart(sku) {
       if (isTerminalLocked) { lockTerminal(); return; }
       const prod = PRODUCTS.find(p => p.sku === sku);
       if (!prod) return;
 
-      const promo = calculateProductDiscount(prod);
+      const vipInfo = getOfflineVipPrice(prod, selectedCustomer);
+      const promo = vipInfo.isVipApplied
+        ? { discountedPrice: vipInfo.effectivePrice, discountAmount: vipInfo.discountAmount }
+        : calculateProductDiscount(prod);
       const existing = cart.find(i => i.sku === sku);
       if (existing) {
         existing.quantity++;
@@ -7258,6 +7301,7 @@
           unitPrice: promo.discountedPrice,
           originalPrice: prod.price,
           discountAmount: promo.discountAmount,
+          isVipApplied: vipInfo.isVipApplied,
           quantity: 1,
           stock: prod.stock,
           image: prod.image
@@ -7934,6 +7978,33 @@
     function selectOfflineCustomer(id, name, phone) {
       selectedCustomer = { id, name, phone: phone || "" };
       updateSelectedCustomerChip();
+      // Re-price all cart items for the newly selected customer (apply or reset VIP prices)
+      let vipCount = 0;
+      if (Array.isArray(cart) && cart.length > 0) {
+        cart.forEach(item => {
+          const prod = PRODUCTS.find(p => p.sku === item.sku);
+          if (!prod) return;
+          const vipInfo = getOfflineVipPrice(prod, selectedCustomer);
+          const pricing = vipInfo.isVipApplied
+            ? { discountedPrice: vipInfo.effectivePrice, discountAmount: vipInfo.discountAmount }
+            : calculateProductDiscount(prod);
+          item.unitPrice = pricing.discountedPrice;
+          item.originalPrice = prod.price;
+          item.discountAmount = pricing.discountAmount;
+          item.isVipApplied = vipInfo.isVipApplied;
+          if (vipInfo.isVipApplied) vipCount++;
+        });
+        renderCart();
+        renderProducts();
+      }
+      if (vipCount > 0 && typeof showToast === "function") {
+        showToast(
+          currentLanguage === "ar"
+            ? `⭐ تم تطبيق أسعار VIP الخاصة بالعميل على ${vipCount} صنف في السلة`
+            : `⭐ Applied VIP prices to ${vipCount} items for this client`,
+          "success"
+        );
+      }
       closeCustomerModal();
     }
 

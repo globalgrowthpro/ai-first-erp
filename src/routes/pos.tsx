@@ -109,6 +109,9 @@ interface PosProduct {
   name: { ar: string; en: string };
   category: string;
   price: number;
+  vipPrice?: number | undefined;
+  vipClientIds?: string[] | undefined;
+  vipValidUntil?: string | undefined;
   stock: number;
   unit: { ar: string; en: string };
   badge?: string | undefined;
@@ -1425,7 +1428,7 @@ export function PosPage() {
   const [orderRefNumber, setOrderRefNumber] = useState<string>("");
 
   // Customer Management
-  const [selectedCustomer, setSelectedCustomer] = useState<{ name: string; phone: string }>({
+  const [selectedCustomer, setSelectedCustomer] = useState<{ id?: string | undefined; name: string; phone: string }>({
     name: lang === "ar" ? "عميل نقدي / صالة" : "Walk-in Guest",
     phone: "",
   });
@@ -1504,6 +1507,9 @@ export function PosPage() {
         name: p.name,
         category: catName,
         price: p.sellingPrice || p.costPrice || 0,
+        ...(p.vipPrice && p.vipPrice > 0 ? { vipPrice: p.vipPrice } : {}),
+        ...(p.vipClientIds && p.vipClientIds.length > 0 ? { vipClientIds: p.vipClientIds } : {}),
+        ...(p.vipValidUntil ? { vipValidUntil: p.vipValidUntil } : {}),
         stock: effectiveStock,
         unit: { ar: "علبة", en: "box" },
         badge,
@@ -1834,10 +1840,22 @@ export function PosPage() {
   const handleAddToCart = (product: PosProduct, customQty = 1) => {
     const actualAdd = Math.max(1, customQty);
 
-    const vipCheck = getEffectiveProductPrice(
-      { sellingPrice: product.price, price: product.price, sku: product.sku, ...(product.id ? { id: product.id } : {}) },
-      selectedCustomer.name
-    );
+    const vipProductInput = {
+      sellingPrice: product.price,
+      price: product.price,
+      sku: product.sku,
+      ...(product.id ? { id: product.id } : {}),
+      ...(product.vipPrice ? { vipPrice: product.vipPrice } : {}),
+      ...(product.vipClientIds ? { vipClientIds: product.vipClientIds } : {}),
+      ...(product.vipValidUntil ? { vipValidUntil: product.vipValidUntil } : {}),
+    };
+    const isWalkIn = !selectedCustomer.id;
+    let vipCheck = isWalkIn
+      ? { effectivePrice: product.price, isVipApplied: false, standardPrice: product.price, savings: 0 }
+      : getEffectiveProductPrice(vipProductInput, selectedCustomer.id);
+    if (!isWalkIn && !vipCheck.isVipApplied && selectedCustomer.name) {
+      vipCheck = getEffectiveProductPrice(vipProductInput, selectedCustomer.name);
+    }
     let finalUnitPrice = vipCheck.isVipApplied ? vipCheck.effectivePrice : product.price;
     let promoDiscountAmount = 0;
     let appliedPromoRule: any = null;
@@ -5465,9 +5483,13 @@ export function PosPage() {
                 type="button"
                 onClick={() => {
                   setSelectedCustomer({
+                    id: undefined,
                     name: lang === "ar" ? "عميل نقدي / صالة" : "Walk-in Guest",
                     phone: "",
                   });
+                  setCart((prevCart) =>
+                    prevCart.map((item) => ({ ...item, unitPrice: item.product.price }))
+                  );
                   setShowCustomerModal(false);
                 }}
                 className="w-full p-3 rounded-2xl border border-border/80 hover:border-primary text-start flex items-center justify-between transition-colors bg-muted/20"
@@ -5492,16 +5514,28 @@ export function PosPage() {
                     onClick={() => {
                       const custName = pick(cust.name.ar, cust.name.en);
                       setSelectedCustomer({
+                        id: cust.id,
                         name: custName,
                         phone: cust.phone || "",
                       });
                       setCart((prevCart) => {
                         let vipCount = 0;
                         const updated = prevCart.map((item) => {
-                          const vipCheck = getEffectiveProductPrice(
-                            { sellingPrice: item.product.price, price: item.product.price, sku: item.product.sku, ...(item.product.id ? { id: item.product.id } : {}) },
-                            custName
-                          );
+                          const pInput = {
+                            sellingPrice: item.product.price,
+                            price: item.product.price,
+                            sku: item.product.sku,
+                            ...(item.product.id ? { id: item.product.id } : {}),
+                            ...(item.product.vipPrice ? { vipPrice: item.product.vipPrice } : {}),
+                            ...(item.product.vipClientIds ? { vipClientIds: item.product.vipClientIds } : {}),
+                            ...(item.product.vipValidUntil ? { vipValidUntil: item.product.vipValidUntil } : {}),
+                          };
+                          let vipCheck = cust.id
+                            ? getEffectiveProductPrice(pInput, cust.id)
+                            : { effectivePrice: item.product.price, isVipApplied: false, standardPrice: item.product.price, savings: 0 };
+                          if (!vipCheck.isVipApplied) {
+                            vipCheck = getEffectiveProductPrice(pInput, custName);
+                          }
                           const targetPrice = vipCheck.isVipApplied ? vipCheck.effectivePrice : item.product.price;
                           if (targetPrice !== item.unitPrice) {
                             if (vipCheck.isVipApplied) vipCount++;
