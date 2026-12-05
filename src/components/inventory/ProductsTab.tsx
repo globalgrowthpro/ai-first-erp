@@ -91,6 +91,21 @@ export function ProductsTab({
   const [showLowStockOnly, setShowLowStockOnly] = useState(false);
   const [selectedVipFilter, setSelectedVipFilter] = useState<string>("all");
 
+  // ── Bulk Edit State ─────────────────────────────────────────────────
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
+  const [bulkEditOpen, setBulkEditOpen] = useState(false);
+  const [bulkApplying, setBulkApplying] = useState(false);
+  const [bulkCategory, setBulkCategory] = useState<string>("__no_change__");
+  const [bulkGroup, setBulkGroup] = useState<string>("");
+  const [bulkPriceMode, setBulkPriceMode] = useState<"none" | "set" | "increase_pct" | "decrease_pct">("none");
+  const [bulkPriceValue, setBulkPriceValue] = useState<string>("");
+  const [bulkCostValue, setBulkCostValue] = useState<string>("");
+  const [bulkShowOnPos, setBulkShowOnPos] = useState<"__no_change__" | "true" | "false">("__no_change__");
+  const [bulkVipMode, setBulkVipMode] = useState<"none" | "set" | "discount_pct" | "clear">("none");
+  const [bulkVipValue, setBulkVipValue] = useState<string>("");
+  const [bulkVipClient, setBulkVipClient] = useState<string>("ALL_VIP");
+  const [bulkVipValidUntil, setBulkVipValidUntil] = useState<string>("");
+
   // Modal states
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<InventoryProduct | null>(null);
@@ -753,6 +768,131 @@ export function ProductsTab({
     paginatedItems: paginatedProducts,
   } = usePagination(filteredProducts, 30);
 
+  const selectedIdSet = useMemo(() => new Set(selectedProductIds), [selectedProductIds]);
+  const allPageSelected =
+    paginatedProducts.length > 0 && paginatedProducts.every((p) => selectedIdSet.has(p.id));
+
+  const toggleProductSelect = (id: string) => {
+    setSelectedProductIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectPage = () => {
+    if (allPageSelected) {
+      const pageIds = new Set(paginatedProducts.map((p) => p.id));
+      setSelectedProductIds((prev) => prev.filter((id) => !pageIds.has(id)));
+    } else {
+      setSelectedProductIds((prev) => {
+        const next = new Set(prev);
+        for (const p of paginatedProducts) next.add(p.id);
+        return Array.from(next);
+      });
+    }
+  };
+
+  const selectAllFiltered = () => {
+    setSelectedProductIds(filteredProducts.map((p) => p.id));
+  };
+
+  const openBulkEditModal = () => {
+    if (selectedProductIds.length === 0) {
+      if (filteredProducts.length === 0) {
+        toast.info(pick("لا توجد أصناف لتعديلها", "No products to edit"));
+        return;
+      }
+      setSelectedProductIds(paginatedProducts.map((p) => p.id));
+    }
+    setBulkCategory("__no_change__");
+    setBulkGroup("");
+    setBulkPriceMode("none");
+    setBulkPriceValue("");
+    setBulkCostValue("");
+    setBulkShowOnPos("__no_change__");
+    setBulkVipMode("none");
+    setBulkVipValue("");
+    setBulkVipClient("ALL_VIP");
+    setBulkVipValidUntil("");
+    setBulkEditOpen(true);
+  };
+
+  const handleApplyBulkEdit = async () => {
+    if (selectedProductIds.length === 0) return;
+    const priceNum = Number(bulkPriceValue);
+    const costNum = Number(bulkCostValue);
+    const vipNum = Number(bulkVipValue);
+
+    const hasAnyChange =
+      bulkCategory !== "__no_change__" ||
+      bulkGroup.trim() !== "" ||
+      (bulkPriceMode !== "none" && bulkPriceValue.trim() !== "" && !isNaN(priceNum)) ||
+      (bulkCostValue.trim() !== "" && !isNaN(costNum)) ||
+      bulkShowOnPos !== "__no_change__" ||
+      bulkVipMode !== "none";
+
+    if (!hasAnyChange) {
+      toast.info(pick("يرجى اختيار حقل واحد على الأقل للتعديل", "Select at least one field to update"));
+      return;
+    }
+
+    setBulkApplying(true);
+    try {
+      const targets = products.filter((p) => selectedIdSet.has(p.id));
+      for (const prod of targets) {
+        const updates: Partial<InventoryProduct> = {};
+        if (bulkCategory !== "__no_change__") updates.categoryId = bulkCategory;
+        if (bulkGroup.trim() !== "") updates.group = bulkGroup.trim();
+        if (bulkCostValue.trim() !== "" && !isNaN(costNum) && costNum >= 0) {
+          updates.costPrice = Math.round(costNum * 100) / 100;
+        }
+        let nextSellingPrice = prod.sellingPrice;
+        if (bulkPriceMode === "set" && bulkPriceValue.trim() !== "" && !isNaN(priceNum) && priceNum >= 0) {
+          nextSellingPrice = Math.round(priceNum * 100) / 100;
+          updates.sellingPrice = nextSellingPrice;
+        } else if (bulkPriceMode === "increase_pct" && bulkPriceValue.trim() !== "" && !isNaN(priceNum)) {
+          nextSellingPrice = Math.round(prod.sellingPrice * (1 + priceNum / 100) * 100) / 100;
+          updates.sellingPrice = nextSellingPrice;
+        } else if (bulkPriceMode === "decrease_pct" && bulkPriceValue.trim() !== "" && !isNaN(priceNum)) {
+          nextSellingPrice = Math.max(0, Math.round(prod.sellingPrice * (1 - priceNum / 100) * 100) / 100);
+          updates.sellingPrice = nextSellingPrice;
+        }
+        if (bulkShowOnPos === "true") updates.showOnPos = true;
+        else if (bulkShowOnPos === "false") updates.showOnPos = false;
+
+        if (bulkVipMode === "clear") {
+          updates.vipPrice = undefined;
+          updates.vipClientIds = [];
+          updates.vipValidUntil = undefined;
+        } else if (bulkVipMode === "set" && bulkVipValue.trim() !== "" && !isNaN(vipNum) && vipNum > 0) {
+          updates.vipPrice = Math.round(vipNum * 100) / 100;
+          updates.vipClientIds = [bulkVipClient];
+          if (bulkVipValidUntil) updates.vipValidUntil = bulkVipValidUntil;
+        } else if (bulkVipMode === "discount_pct" && bulkVipValue.trim() !== "" && !isNaN(vipNum) && vipNum > 0) {
+          updates.vipPrice = Math.max(0, Math.round(nextSellingPrice * (1 - vipNum / 100) * 100) / 100);
+          updates.vipClientIds = [bulkVipClient];
+          if (bulkVipValidUntil) updates.vipValidUntil = bulkVipValidUntil;
+        }
+
+        if (Object.keys(updates).length > 0) {
+          await onUpdateProduct(prod.id, updates);
+        }
+      }
+      toast.success(
+        pick(
+          `تم تطبيق التعديل الجماعي على ${targets.length} صنف بنجاح`,
+          `Bulk edited ${targets.length} products successfully`
+        )
+      );
+      setBulkEditOpen(false);
+      setSelectedProductIds([]);
+    } catch (err) {
+      console.error("Bulk edit failed:", err);
+      toast.error(pick("حدث خطأ أثناء التعديل الجماعي", "Error applying bulk edit"));
+    } finally {
+      setBulkApplying(false);
+    }
+  };
+
   // ── Export to Excel Handler ─────────────────────────────────────────
   const handleExportExcel = () => {
     if (!filteredProducts || filteredProducts.length === 0) {
@@ -1015,8 +1155,29 @@ export function ProductsTab({
             </span>
           </button>
 
-          {/* Action Buttons Group (Export, Import, Add) */}
+          {/* Action Buttons Group (Bulk Edit, Export, Import, Add) */}
           <div className="flex items-center gap-2 ms-auto flex-wrap">
+            {/* Bulk Edit Button */}
+            <Btn
+              type="button"
+              onClick={openBulkEditModal}
+              variant="outline"
+              className={cn(
+                "text-xs gap-1.5 font-bold shadow-xs cursor-pointer",
+                selectedProductIds.length > 0
+                  ? "border-primary bg-primary/10 text-primary hover:bg-primary/20"
+                  : "border-indigo-500/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/30"
+              )}
+              title={pick("تعديل جماعي للأصناف المحددة (الأسعار، VIP، التصنيف، POS)", "Bulk edit selected products")}
+            >
+              <Edit2 className="size-3.5" />
+              <span>
+                {selectedProductIds.length > 0
+                  ? pick(`تعديل جماعي (${selectedProductIds.length})`, `Bulk Edit (${selectedProductIds.length})`)
+                  : pick("تعديل جماعي", "Bulk Edit")}
+              </span>
+            </Btn>
+
             {/* Export to Excel Button */}
             <Btn
               type="button"
@@ -1326,10 +1487,58 @@ export function ProductsTab({
           )}
         </div>
 
+        {/* Selection Bar when products are checked */}
+        {selectedProductIds.length > 0 && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3.5 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2.5 font-bold text-foreground">
+              <span className="rounded-lg bg-primary px-2.5 py-0.5 text-primary-foreground font-mono">
+                {selectedProductIds.length}
+              </span>
+              <span>{pick("صنف محدد للتعديل الجماعي", "products selected for bulk edit")}</span>
+              {selectedProductIds.length < filteredProducts.length && (
+                <button
+                  type="button"
+                  onClick={selectAllFiltered}
+                  className="text-primary underline hover:opacity-80 cursor-pointer font-bold"
+                >
+                  {pick(`تحديد كل المصفى (${filteredProducts.length})`, `Select all filtered (${filteredProducts.length})`)}
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <Btn
+                type="button"
+                variant="solid"
+                onClick={openBulkEditModal}
+                className="text-xs gap-1.5 font-bold cursor-pointer"
+              >
+                <Edit2 className="size-3.5" />
+                <span>{pick("فتح التعديل الجماعي", "Open Bulk Edit")}</span>
+              </Btn>
+              <Btn
+                type="button"
+                variant="outline"
+                onClick={() => setSelectedProductIds([])}
+                className="text-xs font-bold cursor-pointer"
+              >
+                {pick("إلغاء التحديد", "Clear")}
+              </Btn>
+            </div>
+          </div>
+        )}
+
         {/* Desktop Table View (md+) */}
         <div className="hidden md:block overflow-x-auto">
           <DataTable
             head={[
+              <input
+                key="select-all"
+                type="checkbox"
+                checked={allPageSelected}
+                onChange={toggleSelectPage}
+                className="size-4 accent-primary cursor-pointer rounded"
+                title={pick("تحديد كل أصناف الصفحة", "Select all on page")}
+              />,
               pick("الصورة والكود", "Image & SKU"),
               pick("اسم الصنف / المنتج", "Product Name"),
               pick("المجموعة والتصنيف", "Group & Category"),
@@ -1344,7 +1553,7 @@ export function ProductsTab({
           >
             {filteredProducts.length === 0 ? (
               <tr>
-                <td colSpan={10} className="py-12 text-center text-muted-foreground">
+                <td colSpan={11} className="py-12 text-center text-muted-foreground">
                   <Boxes className="mx-auto size-8 opacity-40 mb-2" />
                   <p className="font-semibold">
                     {pick("لا توجد أصناف مطابقة للبحث", "No products matching your search")}
@@ -1358,9 +1567,26 @@ export function ProductsTab({
                 const unit = units.find((u) => u.id === p.unitId);
                 const isLow = p.qty <= p.minStock;
                 const margin = p.sellingPrice > 0 ? Math.round(((p.sellingPrice - p.costPrice) / p.sellingPrice) * 100) : 0;
+                const isSelected = selectedIdSet.has(p.id);
 
                 return (
-                  <tr key={p.id} className="hover:bg-secondary/40 transition-colors">
+                  <tr
+                    key={p.id}
+                    className={cn(
+                      "hover:bg-secondary/40 transition-colors",
+                      isSelected && "bg-primary/5"
+                    )}
+                  >
+                    {/* Bulk Select Checkbox */}
+                    <Td className="w-10">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleProductSelect(p.id)}
+                        className="size-4 accent-primary cursor-pointer rounded"
+                      />
+                    </Td>
+
                     {/* Image & SKU Combined */}
                     <Td>
                       <div className="flex items-center gap-2">
@@ -2842,6 +3068,185 @@ export function ProductsTab({
               }}
             >
               {pick("نعم، احذف الصنف", "Yes, Delete Product")}
+            </Btn>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Bulk Edit Modal ─────────────────────────────────────────── */}
+      <Dialog open={bulkEditOpen} onOpenChange={(o) => !o && setBulkEditOpen(false)}>
+        <DialogContent className="border border-border/80 shadow-2xl rounded-2xl sm:max-w-xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-foreground flex items-center gap-2">
+              <Edit2 className="size-5 text-primary" />
+              <span>
+                {pick(
+                  `تعديل جماعي للأصناف (${selectedProductIds.length} صنف)`,
+                  `Bulk Edit Products (${selectedProductIds.length} items)`
+                )}
+              </span>
+            </DialogTitle>
+          </DialogHeader>
+
+          <p className="text-xs text-muted-foreground">
+            {pick(
+              "الحقول التي تتركها على «لا تغيير» أو فارغة لن تتأثر. سيتم تطبيق الحقول المعدلة فقط على كافة الأصناف المحددة.",
+              "Fields left as 'No Change' or blank will remain untouched. Only modified fields will be applied."
+            )}
+          </p>
+
+          <div className="space-y-4 py-2 text-xs">
+            {/* Category & Group */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold mb-1">{pick("التصنيف", "Category")}</label>
+                <select
+                  value={bulkCategory}
+                  onChange={(e) => setBulkCategory(e.target.value)}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold"
+                >
+                  <option value="__no_change__">{pick("— لا تغيير —", "— No Change —")}</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {pick(c.name.ar, c.name.en)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">{pick("المجموعة (Group)", "Group")}</label>
+                <input
+                  type="text"
+                  value={bulkGroup}
+                  onChange={(e) => setBulkGroup(e.target.value)}
+                  placeholder={pick("اتركه فارغاً لعدم التغيير", "Leave blank for no change")}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold"
+                />
+              </div>
+            </div>
+
+            {/* Selling Price & Cost Price */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-border/70 bg-secondary/30 p-3">
+              <div className="space-y-2">
+                <label className="block font-bold">{pick("سعر البيع", "Selling Price")}</label>
+                <select
+                  value={bulkPriceMode}
+                  onChange={(e) => setBulkPriceMode(e.target.value as any)}
+                  className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold"
+                >
+                  <option value="none">{pick("— لا تغيير —", "— No Change —")}</option>
+                  <option value="set">{pick("تعيين سعر ثابت (ج.م)", "Set Fixed Price (EGP)")}</option>
+                  <option value="increase_pct">{pick("زيادة بنسبة (%)", "Increase by (%)")}</option>
+                  <option value="decrease_pct">{pick("تخفيض بنسبة (%)", "Decrease by (%)")}</option>
+                </select>
+                {bulkPriceMode !== "none" && (
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={bulkPriceValue}
+                    onChange={(e) => setBulkPriceValue(e.target.value)}
+                    placeholder={bulkPriceMode === "set" ? "0.00" : "10%"}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-mono font-bold"
+                  />
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <label className="block font-bold">{pick("سعر التكلفة (ج.م)", "Cost Price (EGP)")}</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={bulkCostValue}
+                  onChange={(e) => setBulkCostValue(e.target.value)}
+                  placeholder={pick("اتركه فارغاً لعدم التغيير", "Leave blank for no change")}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-mono font-bold"
+                />
+                <label className="block font-bold pt-1">{pick("عرض في POS", "Show on POS")}</label>
+                <select
+                  value={bulkShowOnPos}
+                  onChange={(e) => setBulkShowOnPos(e.target.value as any)}
+                  className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold"
+                >
+                  <option value="__no_change__">{pick("— لا تغيير —", "— No Change —")}</option>
+                  <option value="true">{pick("مفعّل (عرض في الكاشير)", "Enabled (Show on POS)")}</option>
+                  <option value="false">{pick("مخفي (إخفاء من الكاشير)", "Hidden (Hide from POS)")}</option>
+                </select>
+              </div>
+            </div>
+
+            {/* VIP Client Pricing Bulk Editor */}
+            <div className="rounded-xl border border-amber-500/30 bg-amber-50/50 dark:bg-amber-950/20 p-3 space-y-2.5">
+              <div className="font-bold text-amber-800 dark:text-amber-300">
+                ⭐ {pick("سعر العميل المميز (VIP) جماعي", "Bulk VIP Client Pricing")}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <select
+                  value={bulkVipMode}
+                  onChange={(e) => setBulkVipMode(e.target.value as any)}
+                  className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold"
+                >
+                  <option value="none">{pick("— لا تغيير —", "— No Change —")}</option>
+                  <option value="set">{pick("تعيين سعر VIP ثابت (ج.م)", "Set Fixed VIP Price (EGP)")}</option>
+                  <option value="discount_pct">{pick("خصم VIP بنسبة (%) من البيع", "VIP Discount (%) off Selling Price")}</option>
+                  <option value="clear">{pick("إزالة سعر VIP من المحدد", "Remove VIP Price")}</option>
+                </select>
+                {(bulkVipMode === "set" || bulkVipMode === "discount_pct") && (
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={bulkVipValue}
+                    onChange={(e) => setBulkVipValue(e.target.value)}
+                    placeholder={bulkVipMode === "set" ? pick("سعر VIP (ج.م)", "VIP Price (EGP)") : pick("نسبة الخصم %", "Discount %")}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-mono font-bold"
+                  />
+                )}
+              </div>
+              {(bulkVipMode === "set" || bulkVipMode === "discount_pct") && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold mb-1">
+                      {pick("العميل المستحق لـ VIP", "VIP Eligible Client")}
+                    </label>
+                    <select
+                      value={bulkVipClient}
+                      onChange={(e) => setBulkVipClient(e.target.value)}
+                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold"
+                    >
+                      <option value="ALL_VIP">{pick("⭐ جميع عملاء VIP", "⭐ All VIP Clients")}</option>
+                      {allClientOptions.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {pick(c.name, c.nameEn || c.name)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold mb-1">
+                      {pick("صالح حتى (اختياري)", "Valid Until (Optional)")}
+                    </label>
+                    <input
+                      type="date"
+                      value={bulkVipValidUntil}
+                      onChange={(e) => setBulkVipValidUntil(e.target.value)}
+                      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-4 flex items-center justify-end gap-2 pt-3 border-t border-border/70">
+            <Btn variant="outline" onClick={() => setBulkEditOpen(false)} disabled={bulkApplying}>
+              {t("cancel")}
+            </Btn>
+            <Btn variant="solid" onClick={handleApplyBulkEdit} disabled={bulkApplying}>
+              {bulkApplying
+                ? pick("جاري التطبيق...", "Applying...")
+                : pick(`تطبيق على ${selectedProductIds.length} صنف`, `Apply to ${selectedProductIds.length} Products`)}
             </Btn>
           </div>
         </DialogContent>
