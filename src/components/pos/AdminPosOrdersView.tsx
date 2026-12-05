@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   FileSpreadsheet,
   Calendar,
+  Clock,
   RotateCcw,
   Filter,
 } from "lucide-react";
@@ -90,6 +91,27 @@ function extractOrderDate(order: AdminPosOrder): string {
       return `${match[1]}-${match[2].padStart(2, "0")}-${match[3].padStart(2, "0")}`;
     }
   }
+  return "";
+}
+
+// Cached Cairo HH:MM formatter (24h) for instant time-of-day filtering
+const CAIRO_TIME_HM_FORMATTER = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Africa/Cairo",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+function extractOrderTime(order: AdminPosOrder): string {
+  const raw = order.createdAt || order.formattedDate;
+  if (!raw) return "";
+  try {
+    const d = new Date(raw);
+    if (!Number.isNaN(d.getTime())) {
+      const hm = CAIRO_TIME_HM_FORMATTER.format(d);
+      return hm.startsWith("24:") ? `00:${hm.slice(3)}` : hm;
+    }
+  } catch {}
   return "";
 }
 
@@ -199,6 +221,8 @@ function AdminPosOrdersInner() {
   const [selectedStatus, setSelectedStatus] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [timeFrom, setTimeFrom] = useState("");
+  const [timeTo, setTimeTo] = useState("");
   usePosBusinessDayStore();
   const [datePreset, setDatePreset] = useState<"all" | "today" | "yesterday" | "week" | "month" | "custom">("all");
 
@@ -286,6 +310,8 @@ function AdminPosOrdersInner() {
     setSelectedStatus("all");
     setDateFrom("");
     setDateTo("");
+    setTimeFrom("");
+    setTimeTo("");
     setDatePreset("all");
   };
 
@@ -300,7 +326,9 @@ function AdminPosOrdersInner() {
     selectedProduct !== "all" ||
     selectedStatus !== "all" ||
     dateFrom ||
-    dateTo
+    dateTo ||
+    timeFrom ||
+    timeTo
   );
 
   const activeFiltersCount = [
@@ -314,6 +342,7 @@ function AdminPosOrdersInner() {
     selectedProduct !== "all",
     selectedStatus !== "all",
     Boolean(dateFrom || dateTo),
+    Boolean(timeFrom || timeTo),
   ].filter(Boolean).length;
 
   // Filtered orders list with safe fallbacks and date from/to matching
@@ -390,6 +419,24 @@ function AdminPosOrdersInner() {
         }
       }
 
+      // 8. Time-of-day range filter (from / to in Cairo local time; supports overnight ranges like 22:00 -> 03:00)
+      if (timeFrom || timeTo) {
+        const orderTime = extractOrderTime(o);
+        if (!orderTime) return false;
+        if (timeFrom && timeTo) {
+          if (timeFrom <= timeTo) {
+            if (orderTime < timeFrom || orderTime > timeTo) return false;
+          } else {
+            // Overnight shift window (e.g. 22:00 to 03:00)
+            if (orderTime < timeFrom && orderTime > timeTo) return false;
+          }
+        } else if (timeFrom && orderTime < timeFrom) {
+          return false;
+        } else if (timeTo && orderTime > timeTo) {
+          return false;
+        }
+      }
+
       return true;
     }).sort((a, b) => {
       const timeA = new Date(a.createdAt || a.formattedDate || 0).getTime();
@@ -409,6 +456,8 @@ function AdminPosOrdersInner() {
     selectedStatus,
     dateFrom,
     dateTo,
+    timeFrom,
+    timeTo,
     inventoryProducts,
     inventoryCategories,
   ]);
@@ -888,6 +937,41 @@ function AdminPosOrdersInner() {
                   }}
                   className="text-muted-foreground hover:text-foreground text-xs px-1"
                   title={pick("إلغاء تحديد التاريخ", "Clear date")}
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            {/* Custom From & To Time Pickers */}
+            <div className="flex items-center gap-1.5 bg-background border border-border/70 rounded-xl px-2.5 py-1 shadow-xs">
+              <Clock className="w-3.5 h-3.5 text-primary shrink-0" />
+              <span className="text-[11px] font-bold text-muted-foreground">{pick("من", "From")}:</span>
+              <input
+                type="time"
+                value={timeFrom}
+                onChange={(e) => setTimeFrom(e.target.value)}
+                aria-label={pick("من الساعة", "From time")}
+                className="bg-transparent text-foreground text-xs font-mono font-bold focus:outline-none cursor-pointer"
+              />
+              <span className="text-muted-foreground/40 font-bold">|</span>
+              <span className="text-[11px] font-bold text-muted-foreground">{pick("إلى", "To")}:</span>
+              <input
+                type="time"
+                value={timeTo}
+                onChange={(e) => setTimeTo(e.target.value)}
+                aria-label={pick("إلى الساعة", "To time")}
+                className="bg-transparent text-foreground text-xs font-mono font-bold focus:outline-none cursor-pointer"
+              />
+              {(timeFrom || timeTo) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTimeFrom("");
+                    setTimeTo("");
+                  }}
+                  className="text-muted-foreground hover:text-foreground text-xs px-1 cursor-pointer"
+                  title={pick("إلغاء تحديد الوقت", "Clear time")}
                 >
                   ✕
                 </button>
