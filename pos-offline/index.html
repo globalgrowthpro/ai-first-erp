@@ -5810,6 +5810,9 @@
 
             if (mapped.length > 0) {
               PRODUCTS = mapped;
+              if (typeof fetchAndCacheRealCustomers === "function") {
+                fetchAndCacheRealCustomers().catch(() => {});
+              }
               try {
                 localStorage.setItem("wazeer_pos_cached_products", JSON.stringify(mapped));
                 localStorage.setItem("wazeer_pos_cached_at", new Date().toISOString());
@@ -7152,7 +7155,12 @@
         const inCartItem = cart.find(c => c.sku === prod.sku);
         const inCartQty = inCartItem ? inCartItem.quantity : 0;
         const isSelected = inCartQty > 0;
-        const promo = calculateProductDiscount(prod);
+        const vipInfo = typeof getOfflineVipPrice === "function"
+          ? getOfflineVipPrice(prod, typeof selectedCustomer !== "undefined" ? selectedCustomer : null)
+          : { isVipApplied: false, effectivePrice: prod.price, discountAmount: 0 };
+        const promo = vipInfo.isVipApplied
+          ? { hasDiscount: true, discountedPrice: vipInfo.effectivePrice, discountAmount: vipInfo.discountAmount, badgeText: "⭐ VIP" }
+          : calculateProductDiscount(prod);
         const displayTitle = currentLanguage === "ar" ? prod.nameAr : (prod.nameEn || prod.nameAr);
         const displayCat = currentLanguage === "ar" ? prod.category : (prod.categoryNameEn || prod.category);
         const stockLabel = prod.stock <= 0
@@ -7184,7 +7192,7 @@
                   ${prod.sku}
                 </span>
                 ${promo.hasDiscount ? `
-                  <span class="text-[9px] font-mono font-black px-1.5 py-0.5 rounded-md bg-[#D10056] text-white shadow-xs animate-pulse">
+                  <span class="text-[9px] font-mono font-black px-1.5 py-0.5 rounded-md ${vipInfo.isVipApplied ? 'bg-amber-500 text-white' : 'bg-[#D10056] text-white animate-pulse'} shadow-xs">
                     ${promo.badgeText}
                   </span>
                 ` : ''}
@@ -7537,6 +7545,28 @@
       return isAr ? "🏪 مباشر" : "🏪 Direct";
     }
 
+    function applyVipPricingToCartAndGrid() {
+      let vipCount = 0;
+      if (Array.isArray(cart) && cart.length > 0) {
+        cart.forEach(item => {
+          const prod = PRODUCTS.find(p => p.sku === item.sku);
+          if (!prod) return;
+          const vipInfo = getOfflineVipPrice(prod, selectedCustomer);
+          const pricing = vipInfo.isVipApplied
+            ? { discountedPrice: vipInfo.effectivePrice, discountAmount: vipInfo.discountAmount }
+            : calculateProductDiscount(prod);
+          item.unitPrice = pricing.discountedPrice;
+          item.originalPrice = prod.price;
+          item.discountAmount = pricing.discountAmount;
+          item.isVipApplied = vipInfo.isVipApplied;
+          if (vipInfo.isVipApplied) vipCount++;
+        });
+        renderCart();
+      }
+      renderProducts();
+      return vipCount;
+    }
+
     function setOrderPlatform(plat) {
       orderPlatform = plat || "direct";
       const sel = document.getElementById("pos-platform-select");
@@ -7548,13 +7578,31 @@
       } else if (normalizePaymentMethod(paymentMethod) === "waffarha_voucher" || normalizePaymentMethod(paymentMethod) === "talabat") {
         selectPaymentMethod("cash");
       }
+      // Auto-link matching VIP customer when selecting a delivery platform (e.g. طلبات / وفرها)
+      const platKeywords = { talabat: ["طلبات", "talabat"], waffarha: ["وفرها", "waffarha"], elmenus: ["المنيوز", "elmenus"] };
+      const kws = platKeywords[orderPlatform];
+      if (kws && typeof getOfflineCustomers === "function") {
+        const matchedCust = getOfflineCustomers().find(c =>
+          c.id !== "walkin" && kws.some(kw => String(c.name || "").toLowerCase().includes(kw))
+        );
+        if (matchedCust) {
+          selectedCustomer = { id: matchedCust.id, name: matchedCust.name, phone: matchedCust.phone || "" };
+          if (typeof updateSelectedCustomerChip === "function") updateSelectedCustomerChip();
+        }
+      } else if (orderPlatform === "direct" && selectedCustomer && selectedCustomer.id !== "walkin") {
+        const wasPlatformCust = ["طلبات", "talabat", "وفرها", "waffarha", "المنيوز", "elmenus"].some(kw =>
+          String(selectedCustomer.name || "").toLowerCase().includes(kw)
+        );
+        if (wasPlatformCust) {
+          selectedCustomer = { ...WALKIN_CUSTOMER };
+          if (typeof updateSelectedCustomerChip === "function") updateSelectedCustomerChip();
+        }
+      }
+      applyVipPricingToCartAndGrid();
     }
 
     function selectTalabatPayment() {
-      orderPlatform = "talabat";
-      const sel = document.getElementById("pos-platform-select");
-      if (sel && sel.value !== "talabat") sel.value = "talabat";
-      selectPaymentMethod("talabat");
+      setOrderPlatform("talabat");
     }
 
     function setOrderType(type) {
@@ -7995,7 +8043,15 @@
           if (vipInfo.isVipApplied) vipCount++;
         });
         renderCart();
-        renderProducts();
+      }
+      renderProducts();
+      // If cached catalog predates VIP fields and we are online, refresh catalog to pull vip_price / vip_client_ids
+      if (navigator.onLine && Array.isArray(PRODUCTS) && PRODUCTS.length > 0 && !("vipPrice" in PRODUCTS[0])) {
+        if (typeof syncCatalogFromCloud === "function") {
+          syncCatalogFromCloud(true).then(() => {
+            if (typeof renderProducts === "function") renderProducts();
+          }).catch(() => {});
+        }
       }
       if (vipCount > 0 && typeof showToast === "function") {
         showToast(
