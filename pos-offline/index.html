@@ -5155,18 +5155,47 @@
     const SUPABASE_AUTH_STORAGE_KEY = "wazeer_pos_supabase_auth";
 
     async function getSupabaseAuthToken(forceRefresh = false) {
-      if (!forceRefresh) {
-        try {
-          const cachedRaw = localStorage.getItem(SUPABASE_AUTH_STORAGE_KEY);
-          if (cachedRaw) {
-            const cached = JSON.parse(cachedRaw);
-            if (cached && cached.accessToken && cached.expiresAt && cached.expiresAt > Date.now() + 60000) {
-              return cached.accessToken;
-            }
-          }
-        } catch (e) {}
+      let cached = null;
+      try {
+        const cachedRaw = localStorage.getItem(SUPABASE_AUTH_STORAGE_KEY);
+        if (cachedRaw) cached = JSON.parse(cachedRaw);
+      } catch (e) {}
+
+      if (!forceRefresh && cached && cached.accessToken && cached.expiresAt && cached.expiresAt > Date.now() + 60000) {
+        return cached.accessToken;
       }
 
+      // 1. Try refresh_token first (works seamlessly after page reloads without needing stored password)
+      if (cached && cached.refreshToken) {
+        try {
+          const refRes = await fetch(`${SUPABASE_CONFIG.url}/auth/v1/token?grant_type=refresh_token`, {
+            method: "POST",
+            headers: {
+              "apikey": SUPABASE_CONFIG.anonKey,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ refresh_token: cached.refreshToken })
+          });
+          if (refRes.ok) {
+            const data = await refRes.json();
+            if (data && data.access_token) {
+              const expiresInSec = Number(data.expires_in) || 3600;
+              const payload = {
+                accessToken: data.access_token,
+                refreshToken: data.refresh_token || cached.refreshToken,
+                expiresAt: Date.now() + expiresInSec * 1000,
+                email: (data.user && data.user.email) || cached.email || ""
+              };
+              try { localStorage.setItem(SUPABASE_AUTH_STORAGE_KEY, JSON.stringify(payload)); } catch (e) {}
+              return data.access_token;
+            }
+          }
+        } catch (err) {
+          console.warn("Supabase refresh_token attempt failed:", err);
+        }
+      }
+
+      // 2. Fallback to password grant if credentials exist in memory
       const candidates = [];
       if (typeof activeCashier !== "undefined" && activeCashier && activeCashier.email && activeCashier.password) {
         candidates.push({ email: activeCashier.email, password: activeCashier.password });
@@ -5188,6 +5217,7 @@
             const expiresInSec = Number(data.expires_in) || 3600;
             const payload = {
               accessToken: data.access_token,
+              refreshToken: data.refresh_token || null,
               expiresAt: Date.now() + expiresInSec * 1000,
               email: creds.email
             };
@@ -6334,7 +6364,15 @@
       try {
         localStorage.setItem("wazeer_pos_offline_orders", JSON.stringify(MY_ORDERS));
       } catch (err) {
-        console.warn("Failed to persist orders:", err);
+        // QuotaExceededError protection: always preserve ALL unsynced pending orders + latest 150 synced orders
+        try {
+          const pending = (MY_ORDERS || []).filter((o) => !o.isSynced);
+          const synced = (MY_ORDERS || []).filter((o) => o.isSynced).slice(0, 150);
+          MY_ORDERS = [...pending, ...synced];
+          localStorage.setItem("wazeer_pos_offline_orders", JSON.stringify(MY_ORDERS));
+        } catch (err2) {
+          console.warn("Failed to persist orders:", err2);
+        }
       }
     }
 
@@ -6436,6 +6474,20 @@
       if (!authToken) {
         isSyncingOrders = false;
         console.warn("Skipping Supabase sync: could not obtain authenticated session token.");
+        for (const o of unsynced) {
+          o.syncError = currentLanguage === "ar"
+            ? "انتهت جلسة الدخول — يرجى إعادة تسجيل الدخول"
+            : "Session expired — please sign in again";
+        }
+        saveOrdersToStorage();
+        if (!silent) {
+          showToast(
+            currentLanguage === "ar"
+              ? "⚠️ انتهت جلسة السيرفر — يرجى تسجيل الدخول مرة أخرى لمزامنة الفواتير المعلقة"
+              : "⚠️ Session expired — please sign in again to sync pending orders",
+            "warning"
+          );
+        }
         return 0;
       }
       const makeHeaders = (token) => ({
@@ -6455,12 +6507,13 @@
           const orderTotal = Number(order.total) || 0;
           const payMethod = normalizePaymentMethod(order.payMethod || "cash");
 
-          const payload = {
+          const buildPayload = (includeBizDay = true) => ({
             order_number: order.id,
             branch_id: branchId,
             cashier_id: cashierId,
             cashier_name: cashierName,
             customer_name: order.customerName || "عميل نقدي / صالة",
+            ...(order.customerPhone ? { customer_phone: order.customerPhone } : {}),
             order_type: order.orderType || "takeaway",
             order_platform: order.orderPlatform || "direct",
             subtotal: Number(order.subtotal) || orderTotal,
@@ -6473,13 +6526,13 @@
             change_amount: Number(order.changeAmount) || 0,
             status: "completed",
             created_at: order.createdAt || new Date().toISOString(),
-            ...(order.businessDayId ? { business_day_id: order.businessDayId } : {})
-          };
+            ...(includeBizDay && isValidUuid(order.businessDayId) ? { business_day_id: order.businessDayId } : {})
+          });
 
           let res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_orders`, {
             method: "POST",
             headers,
-            body: JSON.stringify(payload)
+            body: JSON.stringify(buildPayload(true))
           });
 
           if (res.status === 401) {
@@ -6490,21 +6543,60 @@
               res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_orders`, {
                 method: "POST",
                 headers,
-                body: JSON.stringify(payload)
+                body: JSON.stringify(buildPayload(true))
               });
             }
           }
 
           if (res.status === 409) {
-            // Already exists in Supabase
-            order.isSynced = true;
-            syncedCount++;
-            continue;
+            const conflictTxt = await res.text().catch(() => "");
+            if (conflictTxt.includes("23503") || conflictTxt.includes("business_day_id")) {
+              // Stale/unknown business_day_id FK: retry without business_day_id so the order is never dropped
+              res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_orders`, {
+                method: "POST",
+                headers,
+                body: JSON.stringify(buildPayload(false))
+              });
+            } else {
+              // Verify whether the existing row with this order_number is genuinely THIS order or a number collision
+              let isGenuineDuplicate = false;
+              try {
+                const checkRes = await fetch(
+                  `${SUPABASE_CONFIG.url}/rest/v1/pos_orders?order_number=eq.${encodeURIComponent(order.id)}&select=id,total,cashier_id&limit=1`,
+                  { headers }
+                );
+                if (checkRes.ok) {
+                  const found = await checkRes.json();
+                  const existing = Array.isArray(found) ? found[0] : null;
+                  if (existing && Math.abs(Number(existing.total) - orderTotal) < 0.05 && existing.cashier_id === cashierId) {
+                    isGenuineDuplicate = true;
+                  }
+                }
+              } catch {}
+
+              if (isGenuineDuplicate) {
+                order.isSynced = true;
+                delete order.syncError;
+                syncedCount++;
+                saveOrdersToStorage();
+                continue;
+              } else {
+                // Collision with a different order's number: assign unique suffix and retry insert
+                order.id = `${order.id}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+                res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_orders`, {
+                  method: "POST",
+                  headers,
+                  body: JSON.stringify(buildPayload(false))
+                });
+              }
+            }
           }
 
           if (!res.ok) {
             const errTxt = await res.text().catch(() => "");
+            order.syncError = `HTTP ${res.status}: ${errTxt.slice(0, 140)}`;
             console.warn("Failed to insert pos_order to Supabase:", res.status, errTxt);
+            saveOrdersToStorage();
             continue;
           }
 
@@ -6592,6 +6684,7 @@
           }
 
           order.isSynced = true;
+          delete order.syncError;
           syncedCount++;
           saveOrdersToStorage();
         }
@@ -6945,6 +7038,7 @@
                 try {
                   localStorage.setItem(SUPABASE_AUTH_STORAGE_KEY, JSON.stringify({
                     accessToken: authData.access_token,
+                    refreshToken: authData.refresh_token || null,
                     expiresAt: Date.now() + expiresInSec * 1000,
                     email: loginEmail
                   }));
@@ -7873,7 +7967,7 @@
       isCheckingOutOrder = true;
       try {
         const branchId = typeof resolveBranchId === "function" ? resolveBranchId() : "korba";
-        const orderNumber = `INV-${branchId.slice(0, 3).toUpperCase()}-${Date.now().toString().slice(-5)}${Math.floor(10 + Math.random() * 89)}`;
+        const orderNumber = `INV-${branchId.slice(0, 4).toUpperCase()}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
         const { subtotal, discountVal, vatVal, grandTotal: total } = getCartTotals();
         const normalizedPmCheck = normalizePaymentMethod(paymentMethod || "cash");
         if (normalizedPmCheck === "cash" && total > 0 && Number(tenderAmount) > 0 && Number(tenderAmount) < total) {
@@ -8563,9 +8657,10 @@
           <td class="p-2 text-slate-500">${o.time || "-"}</td>
           <td class="p-2 text-slate-700 font-sans">${o.itemsSummary || "-"}</td>
           <td class="p-2">
-            <span class="px-2 py-0.5 rounded-full ${o.isSynced ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'} text-[10px] font-bold">
-              ${o.isSynced ? (isAr ? "متزامنة سحابياً" : "Cloud Synced") : (isAr ? "معلق محلياً" : "Pending Local")}
+            <span class="px-2 py-0.5 rounded-full ${o.isSynced ? 'bg-emerald-100 text-emerald-800' : (o.syncError ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800')} text-[10px] font-bold" title="${o.syncError ? String(o.syncError).replace(/"/g, '&quot;') : ''}">
+              ${o.isSynced ? (isAr ? "متزامنة سحابياً" : "Cloud Synced") : (o.syncError ? (isAr ? "فشل الإرسال" : "Sync Failed") : (isAr ? "معلق محلياً" : "Pending Local"))}
             </span>
+            ${!o.isSynced && o.syncError ? `<div class="text-[10px] text-rose-600 mt-0.5 max-w-[200px] truncate" title="${String(o.syncError).replace(/"/g, '&quot;')}">${o.syncError}</div>` : ""}
           </td>
         </tr>
       `).join('');
