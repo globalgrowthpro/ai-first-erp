@@ -6454,9 +6454,11 @@
     }
 
     let isSyncingOrders = false;
+    let inFlightSyncPromise = null;
 
     // Auto-Sync Pending Offline Orders to Supabase (matches Online POS schema: pos_orders + pos_order_items + pos_shifts)
     async function syncPendingOrdersToDatabase(silent = false) {
+      if (inFlightSyncPromise) return inFlightSyncPromise;
       if (isSyncingOrders) return 0;
       if (!isOnline && typeof navigator !== "undefined" && !navigator.onLine) return 0;
 
@@ -6469,6 +6471,7 @@
       }
 
       isSyncingOrders = true;
+      inFlightSyncPromise = (async () => {
       let syncedCount = 0;
       let authToken = await getSupabaseAuthToken(false);
       if (!authToken) {
@@ -6701,8 +6704,11 @@
         console.warn("Sync to database notice:", err);
       } finally {
         isSyncingOrders = false;
+        inFlightSyncPromise = null;
       }
       return syncedCount;
+      })();
+      return inFlightSyncPromise;
     }
 
     // =========================================================================
@@ -8666,34 +8672,75 @@
       `).join('');
     }
 
+    let isManualSyncRunning = false;
     async function triggerImmediateSync() {
+      if (isManualSyncRunning) return;
+      const isAr = typeof currentLanguage === "undefined" || currentLanguage === "ar";
       if (!isOnline && typeof navigator !== "undefined" && !navigator.onLine) {
-        alert("⚠️ لا يتوفر اتصال بالإنترنت حالياً!\nسيتم حفظ كافة الفواتير محلياً بأمان، ورفعها تلقائياً بمجرد استعادة الشبكة.");
+        alert(isAr
+          ? "⚠️ لا يتوفر اتصال بالإنترنت حالياً!\nسيتم حفظ كافة الفواتير محلياً بأمان، ورفعها تلقائياً بمجرد استعادة الشبكة."
+          : "⚠️ No internet connection right now!\nAll invoices are saved locally and will sync automatically once online.");
         return;
       }
 
-      const syncBtn = document.getElementById("sync-btn-label");
-      if (syncBtn) syncBtn.textContent = "جاري الرفع...";
+      isManualSyncRunning = true;
+      const actionBtn = document.getElementById("net-sync-action-btn");
+      const modalBtn = document.getElementById("sync-modal-action-btn");
+      const syncLabel = document.getElementById("sync-btn-label");
+      if (actionBtn) { actionBtn.disabled = true; actionBtn.classList.add("opacity-75", "animate-pulse"); }
+      if (modalBtn) { modalBtn.disabled = true; modalBtn.classList.add("opacity-75"); }
+      if (syncLabel) syncLabel.textContent = isAr ? "جاري الرفع..." : "Syncing...";
 
-      const unsyncedBefore = MY_ORDERS.filter(o => !o.isSynced).length;
-      const syncedCount = await syncPendingOrdersToDatabase(false);
-      await Promise.all([
-        typeof syncLiveCatalogFromCloud === "function" ? syncLiveCatalogFromCloud().catch(() => {}) : Promise.resolve(),
-        typeof fetchAndCacheRealCustomers === "function" ? fetchAndCacheRealCustomers().catch(() => {}) : Promise.resolve(),
-        typeof syncCashierProfileFromCloud === "function" ? syncCashierProfileFromCloud().catch(() => {}) : Promise.resolve(),
-      ]);
-      const remaining = MY_ORDERS.filter(o => !o.isSynced).length;
+      try {
+        const unsyncedBefore = (MY_ORDERS || []).filter(o => !o.isSynced).length;
+        const syncedCount = await syncPendingOrdersToDatabase(false);
+        await Promise.all([
+          typeof syncLiveCatalogFromCloud === "function" ? syncLiveCatalogFromCloud().catch(() => {}) : Promise.resolve(),
+          typeof fetchAndCacheRealCustomers === "function" ? fetchAndCacheRealCustomers().catch(() => {}) : Promise.resolve(),
+          typeof syncCashierProfileFromCloud === "function" ? syncCashierProfileFromCloud().catch(() => {}) : Promise.resolve(),
+        ]);
+        const remainingList = (MY_ORDERS || []).filter(o => !o.isSynced);
+        const remaining = remainingList.length;
 
-      if (syncBtn) syncBtn.textContent = remaining === 0 ? "تمت المزامنة" : `${remaining} معلق`;
-      updatePendingSyncBadges();
-      populateSyncTable();
+        if (syncLabel) {
+          syncLabel.textContent = remaining === 0
+            ? (isAr ? "تمت المزامنة ✓" : "Synced ✓")
+            : (isAr ? `${remaining} معلق` : `${remaining} pending`);
+          setTimeout(() => {
+            const lbl = document.getElementById("sync-btn-label");
+            if (lbl && !isManualSyncRunning) lbl.textContent = typeof tr === "function" ? tr("syncNow") : (isAr ? "مزامنة الآن" : "Sync Now");
+          }, 2500);
+        }
+        updatePendingSyncBadges();
+        if (typeof populateSyncTable === "function") populateSyncTable();
 
-      if (unsyncedBefore === 0) {
-        alert("✅ كافة الفواتير متزامنة بالفعل مع السيرفر السحابي لسلسلة وزير الحلو!");
-      } else if (remaining === 0) {
-        alert(`✅ تمت مزامنة ${syncedCount} فاتورة بنجاح مع قاعدة بيانات وزير الحلو!`);
-      } else {
-        alert(`⚠️ تمت مزامنة ${syncedCount} فاتورة، وتبقت ${remaining} فاتورة قيد الانتظار. يرجى التحقق من الاتصال.`);
+        if (unsyncedBefore === 0) {
+          if (typeof showToast === "function") {
+            showToast(isAr ? "✅ كافة الفواتير متزامنة بالفعل مع السيرفر السحابي" : "✅ All invoices are already synced", "success");
+          }
+        } else if (remaining === 0) {
+          if (typeof showToast === "function") {
+            showToast(isAr ? `✅ تمت مزامنة ${syncedCount} فاتورة بنجاح مع قاعدة البيانات` : `✅ Synced ${syncedCount} invoice(s) successfully`, "success");
+          }
+        } else {
+          const firstErr = remainingList.find(o => o.syncError)?.syncError;
+          alert(
+            (isAr
+              ? `⚠️ تمت مزامنة ${syncedCount} فاتورة، وتبقت ${remaining} فاتورة قيد الانتظار.`
+              : `⚠️ Synced ${syncedCount} invoice(s), ${remaining} still pending.`) +
+            (firstErr ? `\n\n${isAr ? "السبب" : "Reason"}: ${firstErr}` : "")
+          );
+        }
+      } catch (err) {
+        console.error("Manual sync failed:", err);
+        if (syncLabel) syncLabel.textContent = typeof tr === "function" ? tr("syncNow") : (isAr ? "مزامنة الآن" : "Sync Now");
+        if (typeof showToast === "function") {
+          showToast(isAr ? "⚠️ تعذر إتمام المزامنة — يرجى المحاولة مرة أخرى" : "⚠️ Sync failed — please try again", "error");
+        }
+      } finally {
+        isManualSyncRunning = false;
+        if (actionBtn) { actionBtn.disabled = false; actionBtn.classList.remove("opacity-75", "animate-pulse"); }
+        if (modalBtn) { modalBtn.disabled = false; modalBtn.classList.remove("opacity-75"); }
       }
     }
 
