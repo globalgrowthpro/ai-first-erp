@@ -1765,11 +1765,86 @@ export function PosPage() {
     }
   }, [finalTotal, paymentMethod]);
 
-  const persistPaymentMethods = (list: PosPaymentMethodConfig[]) => {
+  const mergeAndDedupePaymentMethods = useCallback((rawList: any[]): PosPaymentMethodConfig[] => {
+    const deduped: PosPaymentMethodConfig[] = [];
+    const seenIds = new Set<string>();
+    for (const m of rawList) {
+      if (m && m.id && !seenIds.has(m.id)) {
+        seenIds.add(m.id);
+        deduped.push(m);
+      }
+    }
+    return [
+      ...deduped,
+      ...DEFAULT_PAYMENT_METHODS.filter((d) => !seenIds.has(d.id)),
+    ];
+  }, []);
+
+  // Load POS payment methods from Supabase company_settings.branding on mount & auth change
+  useEffect(() => {
+    let active = true;
+    const loadFromDb = async () => {
+      try {
+        const { data } = (await supabase
+          .from("company_settings")
+          .select("id, branding")
+          .limit(1)
+          .maybeSingle()) as { data: any };
+        const cloudMethods = data?.branding?.posPaymentMethods;
+        if (active && Array.isArray(cloudMethods) && cloudMethods.length > 0) {
+          const merged = mergeAndDedupePaymentMethods(cloudMethods);
+          setPaymentMethods(merged);
+          try {
+            localStorage.setItem("wazeer_pos_payment_methods", JSON.stringify(merged));
+          } catch { }
+        }
+      } catch { }
+    };
+    loadFromDb();
+    const { data: authSub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") {
+        loadFromDb();
+      }
+    });
+    return () => {
+      active = false;
+      authSub?.subscription?.unsubscribe();
+    };
+  }, [mergeAndDedupePaymentMethods]);
+
+  const persistPaymentMethods = async (list: PosPaymentMethodConfig[]) => {
     setPaymentMethods(list);
     try {
       localStorage.setItem("wazeer_pos_payment_methods", JSON.stringify(list));
     } catch { }
+
+    try {
+      const { data: existing } = (await supabase
+        .from("company_settings")
+        .select("id, branding")
+        .limit(1)
+        .maybeSingle()) as { data: any };
+      if (existing?.id) {
+        const nextBranding = {
+          ...(existing.branding || {}),
+          posPaymentMethods: list,
+        };
+        const { error } = await supabase
+          .from("company_settings")
+          .update({ branding: nextBranding, updated_at: new Date().toISOString() } as any)
+          .eq("id", existing.id);
+        if (error) {
+          console.warn("Could not save payment methods to Supabase:", error.message);
+          toast.error(
+            lang === "ar"
+              ? "تعذر حفظ التعديل في قاعدة البيانات (يتطلب صلاحية مسؤول النظام)"
+              : `Could not save to database: ${error.message}`
+          );
+        }
+      }
+    } catch (err: any) {
+      console.warn("Payment methods DB sync error:", err);
+    }
   };
 
   const openAddPaymentModal = () => {

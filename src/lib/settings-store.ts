@@ -167,7 +167,7 @@ export function useCompanySettings() {
     globalSettings = merged;
     emit();
 
-    const { data: existing } = (await supabase.from('company_settings').select('id').limit(1).maybeSingle()) as { data: any };
+    const { data: existing } = (await supabase.from('company_settings').select('id, branding').limit(1).maybeSingle()) as { data: any };
     
     const dbPayload = {
       name_ar: merged.nameAr,
@@ -182,6 +182,7 @@ export function useCompanySettings() {
       logo_url: merged.logoUrl,
       website: merged.website,
       branding: {
+        ...(existing?.branding || {}),
         primaryColor: merged.primaryColor,
         accentColor: merged.accentColor,
         headerTitleAr: merged.headerTitleAr,

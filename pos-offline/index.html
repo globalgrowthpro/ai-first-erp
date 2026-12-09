@@ -5713,6 +5713,9 @@
         if (typeof syncLiveBranchesFromCloud === "function") {
           await syncLiveBranchesFromCloud(tok);
         }
+        if (typeof syncPaymentMethodsFromCloud === "function") {
+          syncPaymentMethodsFromCloud(tok).catch(() => {});
+        }
 
         let [prodRes, catRes, stockRes, whRes, discRes, bomRes, bomLinesRes] = await Promise.all([
           fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,reorder_level,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat,vip_price,vip_client_ids,vip_valid_until&order=name_ar&limit=5000", { headers, cache: "no-store" }).catch(() => null),
@@ -7853,6 +7856,34 @@
       return DEFAULT_POS_PAYMENT_METHODS;
     }
 
+    async function syncPaymentMethodsFromCloud(accessToken) {
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      try {
+        const tok = accessToken || await getSupabaseAuthToken(false);
+        if (!tok) return;
+        const res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/company_settings?select=id,branding&limit=1`, {
+          headers: {
+            "apikey": SUPABASE_CONFIG.anonKey,
+            "Authorization": `Bearer ${tok}`,
+            "Accept": "application/json"
+          },
+          cache: "no-store"
+        });
+        if (!res.ok) return;
+        const rows = await res.json();
+        const row = Array.isArray(rows) ? rows[0] : rows;
+        const cloudMethods = row?.branding?.posPaymentMethods;
+        if (Array.isArray(cloudMethods) && cloudMethods.length > 0) {
+          localStorage.setItem("wazeer_pos_payment_methods", JSON.stringify(cloudMethods));
+          if (typeof renderQuickPaymentBar === "function") renderQuickPaymentBar();
+          const modal = document.getElementById("more-payment-modal");
+          if (modal && !modal.classList.contains("hidden") && typeof renderMorePaymentsList === "function") {
+            renderMorePaymentsList();
+          }
+        }
+      } catch (e) {}
+    }
+
     function savePosPaymentMethodsList(list) {
       const normalized = list.map(m => ({
         id: m.id,
@@ -7866,6 +7897,32 @@
       try {
         localStorage.setItem("wazeer_pos_payment_methods", JSON.stringify(normalized));
       } catch (e) {}
+
+      // Persist to Supabase company_settings.branding.posPaymentMethods in background
+      if (typeof navigator === "undefined" || navigator.onLine) {
+        (async () => {
+          try {
+            const tok = await getSupabaseAuthToken(false);
+            if (!tok) return;
+            const hdrs = {
+              "apikey": SUPABASE_CONFIG.anonKey,
+              "Authorization": `Bearer ${tok}`,
+              "Content-Type": "application/json"
+            };
+            const r = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/company_settings?select=id,branding&limit=1`, { headers: hdrs });
+            if (!r.ok) return;
+            const rows = await r.json();
+            const existing = Array.isArray(rows) ? rows[0] : rows;
+            if (!existing?.id) return;
+            const nextBranding = { ...(existing.branding || {}), posPaymentMethods: normalized };
+            await fetch(`${SUPABASE_CONFIG.url}/rest/v1/company_settings?id=eq.${existing.id}`, {
+              method: "PATCH",
+              headers: hdrs,
+              body: JSON.stringify({ branding: nextBranding, updated_at: new Date().toISOString() })
+            });
+          } catch (e) {}
+        })();
+      }
     }
 
     let editingOfflinePayId = null;
