@@ -32,6 +32,7 @@ import { useOrgStore } from "@/lib/org-store";
 import { BRANCH_NAMES_MAP, PAYMENT_METHOD_NAMES_MAP, usePosOrdersStore, type AdminPosOrder } from "@/lib/pos-orders-store";
 import { BusinessDayPanel } from "@/components/pos/BusinessDayPanel";
 import { CashierMonthlySalesReport } from "@/components/pos/CashierMonthlySalesReport";
+import { DayClosingReportView } from "@/components/pos/DayClosingReportView";
 import { getBusinessDateKey, usePosBusinessDayStore } from "@/lib/pos-business-day-store";
 import { resolveBranchName } from "@/components/pos/AdminPosShiftsView";
 import { useHrStore } from "@/lib/hr-store";
@@ -192,7 +193,7 @@ function BranchManagerPage() {
   const [ordersPage, setOrdersPage] = useState(1);
   const ORDERS_PER_PAGE = 30;
   const [reportPeriod, setReportPeriod] = useState<"today" | "7d" | "all">("today");
-  const [activeTab, setActiveTab] = useState<"report" | "cashier_monthly" | "orders" | "shifts" | "daily_closing">("report");
+  const [activeTab, setActiveTab] = useState<"report" | "day_closing_report" | "cashier_monthly" | "orders" | "shifts" | "daily_closing">("report");
   const [viewingOrder, setViewingOrder] = useState<AdminPosOrder | null>(null);
 
   // Open Shift Modal
@@ -1103,6 +1104,12 @@ function BranchManagerPage() {
               badge: n(reportOrders.length),
             },
             {
+              id: "day_closing_report",
+              icon: <FileSpreadsheet className="w-4 h-4" />,
+              label: pick("تقرير إغلاق اليوم", "Day Closing Report"),
+              badge: pick("إجمالي + كاشير", "Summary + Cashier"),
+            },
+            {
               id: "cashier_monthly",
               icon: <Calendar className="w-4 h-4" />,
               label: pick("مبيعات الكاشير الشهري", "Monthly Cashier Sales"),
@@ -1157,6 +1164,15 @@ function BranchManagerPage() {
       {/* Main Workspace (Full-width for Report/Orders, 2-column for Shifts & Staff) */}
       <div className={activeTab === "shifts" ? "grid gap-6 lg:grid-cols-3" : "space-y-6"}>
         <div className={activeTab === "shifts" ? "lg:col-span-2 space-y-6" : "space-y-6"}>
+          {activeTab === "day_closing_report" && (
+            <DayClosingReportView
+              branchId={selectedBranchId}
+              branchLabel={pick(selectedBranchInfo.ar, selectedBranchInfo.en)}
+              branchOrders={branchOrders}
+              branchShifts={enrichedShifts}
+            />
+          )}
+
           {activeTab === "cashier_monthly" && (
             <CashierMonthlySalesReport
               branchLabel={pick(selectedBranchInfo.ar, selectedBranchInfo.en)}
