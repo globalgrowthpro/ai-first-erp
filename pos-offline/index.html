@@ -1039,24 +1039,40 @@
 
   <!-- 5b. MORE PAYMENT METHODS MODAL ("المزيد") -->
   <div id="more-payment-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95">
-      <div class="bg-[#0f2744] text-white p-4 flex items-center justify-between">
-        <h3 class="font-bold text-sm" data-i18n="morePayTitle">طرق دفع إضافية</h3>
-        <button type="button" onclick="closeMorePaymentsModal()" class="size-7 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center text-xs font-bold cursor-pointer">✕</button>
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 flex flex-col max-h-[85vh]">
+      <div class="bg-[#0f2744] text-white p-4 flex items-center justify-between shrink-0">
+        <h3 class="font-bold text-sm" data-i18n="morePayTitle">طرق الدفع (إدارة واختيار)</h3>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="openOfflinePayForm(null)" class="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold cursor-pointer">+ إضافة</button>
+          <button type="button" onclick="resetOfflinePaymentMethods()" class="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold cursor-pointer" title="استعادة الافتراضي">↺</button>
+          <button type="button" onclick="closeMorePaymentsModal()" class="size-7 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center text-xs font-bold cursor-pointer">✕</button>
+        </div>
       </div>
-      <div class="p-4 grid grid-cols-1 gap-2 text-xs">
-        <button type="button" onclick="selectExtraPaymentMethod('fawry')" class="w-full p-3 rounded-2xl border border-slate-200 hover:border-purple-400 hover:bg-purple-50 flex items-center justify-between font-bold text-slate-800 cursor-pointer transition">
-          <span>📲 فوري (Fawry)</span>
-          <span class="text-[10px] text-slate-500">E-Wallet / Kiosk</span>
-        </button>
-        <button type="button" onclick="selectExtraPaymentMethod('valu')" class="w-full p-3 rounded-2xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50 flex items-center justify-between font-bold text-slate-800 cursor-pointer transition">
-          <span>💳 فاليو / تقسيط (ValU)</span>
-          <span class="text-[10px] text-slate-500">Installments / Card</span>
-        </button>
-        <button type="button" onclick="selectExtraPaymentMethod('bank_transfer')" class="w-full p-3 rounded-2xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50 flex items-center justify-between font-bold text-slate-800 cursor-pointer transition">
-          <span>🏦 تحويل بنكي (Bank Transfer)</span>
-          <span class="text-[10px] text-slate-500">Bank / InstaPay</span>
-        </button>
+
+      <!-- Inline Add / Edit Payment Method Form -->
+      <div id="offline-pay-form" class="hidden p-4 bg-slate-50 border-b border-slate-200 space-y-2.5 text-xs shrink-0">
+        <div class="font-black text-slate-800" id="offline-pay-form-title">إضافة طريقة دفع جديدة</div>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="offline-pay-name-ar" type="text" placeholder="الاسم بالعربية *" class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-800" />
+          <input id="offline-pay-name-en" type="text" placeholder="English Name" class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white font-bold text-slate-800" />
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap" id="offline-pay-icons">
+          <button type="button" onclick="selectOfflinePayIcon('💳')" class="offline-pay-icon-btn w-7 h-7 rounded-lg border border-slate-300 bg-white text-sm cursor-pointer">💳</button>
+          <button type="button" onclick="selectOfflinePayIcon('🏦')" class="offline-pay-icon-btn w-7 h-7 rounded-lg border border-slate-300 bg-white text-sm cursor-pointer">🏦</button>
+          <button type="button" onclick="selectOfflinePayIcon('🛵')" class="offline-pay-icon-btn w-7 h-7 rounded-lg border border-slate-300 bg-white text-sm cursor-pointer">🛵</button>
+          <button type="button" onclick="selectOfflinePayIcon('💵')" class="offline-pay-icon-btn w-7 h-7 rounded-lg border border-slate-300 bg-white text-sm cursor-pointer">💵</button>
+          <button type="button" onclick="selectOfflinePayIcon('📱')" class="offline-pay-icon-btn w-7 h-7 rounded-lg border border-slate-300 bg-white text-sm cursor-pointer">📱</button>
+          <button type="button" onclick="selectOfflinePayIcon('🎟️')" class="offline-pay-icon-btn w-7 h-7 rounded-lg border border-slate-300 bg-white text-sm cursor-pointer">🎟️</button>
+          <button type="button" onclick="selectOfflinePayIcon('⚡')" class="offline-pay-icon-btn w-7 h-7 rounded-lg border border-slate-300 bg-white text-sm cursor-pointer">⚡</button>
+          <button type="button" onclick="selectOfflinePayIcon('🛍️')" class="offline-pay-icon-btn w-7 h-7 rounded-lg border border-slate-300 bg-white text-sm cursor-pointer">🛍️</button>
+        </div>
+        <div class="flex items-center justify-end gap-2">
+          <button type="button" onclick="closeOfflinePayForm()" class="px-3 py-1 rounded-lg border border-slate-300 text-slate-600 font-bold cursor-pointer">إلغاء</button>
+          <button type="button" onclick="saveOfflinePayMethod()" class="px-3.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">حفظ</button>
+        </div>
+      </div>
+
+      <div id="more-payment-list" class="p-4 grid grid-cols-1 gap-2 text-xs overflow-y-auto">
       </div>
     </div>
   </div>
@@ -7799,11 +7815,16 @@
     }
 
     const DEFAULT_POS_PAYMENT_METHODS = [
-      { id: "cash", icon: "💵", ar: "كاش (F4)", en: "Cash" },
-      { id: "card", icon: "💳", ar: "فيزا (F5)", en: "Card" },
-      { id: "wallet", icon: "📱", ar: "محفظة (F6)", en: "Wallet" },
-      { id: "waffarha_voucher", icon: "🎟️", ar: "وفرها (F7)", en: "Waffarha" },
-      { id: "talabat", icon: "🛵", ar: "طلبات", en: "Talabat" }
+      { id: "cash", icon: "💵", ar: "كاش (F4)", en: "Cash", shortcut: "F4" },
+      { id: "card", icon: "💳", ar: "فيزا (F5)", en: "Card", shortcut: "F5" },
+      { id: "visa_bank_misr", icon: "🏦", ar: "فيزا بنك مصر", en: "Visa Bank Misr" },
+      { id: "visa_talabat", icon: "🛵", ar: "فيزا طلبات", en: "Visa Talabat" },
+      { id: "wallet", icon: "📱", ar: "محفظة (F6)", en: "Wallet", shortcut: "F6" },
+      { id: "waffarha_voucher", icon: "🎟️", ar: "وفرها (F7)", en: "Waffarha", shortcut: "F7" },
+      { id: "talabat", icon: "🛵", ar: "طلبات", en: "Talabat" },
+      { id: "fawry", icon: "⚡", ar: "فوري (Fawry)", en: "Fawry" },
+      { id: "valu", icon: "🛍️", ar: "تقسيط (ValU)", en: "ValU BNPL" },
+      { id: "bank_transfer", icon: "🏦", ar: "تحويل بنكي", en: "Bank Transfer" }
     ];
 
     function getPosPaymentMethods() {
@@ -7812,18 +7833,149 @@
         if (raw) {
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            const mapped = parsed.map(m => ({
-              id: m.id,
-              icon: m.icon || "💳",
-              ar: m.name?.ar ? `${m.name.ar}${m.shortcut ? ` (${m.shortcut})` : ""}` : (m.ar || m.id),
-              en: m.name?.en || m.en || m.id
-            }));
-            const ids = new Set(mapped.map(m => m.id));
-            return [...mapped, ...DEFAULT_POS_PAYMENT_METHODS.filter(d => !ids.has(d.id))];
+            const seenIds = new Set();
+            const mapped = [];
+            for (const m of parsed) {
+              if (!m || !m.id || seenIds.has(m.id)) continue;
+              seenIds.add(m.id);
+              mapped.push({
+                id: m.id,
+                icon: m.icon || "💳",
+                ar: m.name?.ar ? `${m.name.ar}${m.shortcut ? ` (${m.shortcut})` : ""}` : (m.ar || m.id),
+                en: m.name?.en || m.en || m.id,
+                shortcut: m.shortcut
+              });
+            }
+            return [...mapped, ...DEFAULT_POS_PAYMENT_METHODS.filter(d => !seenIds.has(d.id))];
           }
         }
       } catch (e) {}
       return DEFAULT_POS_PAYMENT_METHODS;
+    }
+
+    function savePosPaymentMethodsList(list) {
+      const normalized = list.map(m => ({
+        id: m.id,
+        icon: m.icon || "💳",
+        name: {
+          ar: String(m.ar || m.name?.ar || m.id).replace(/\s*\(F\d+\)\s*$/i, "").trim(),
+          en: String(m.en || m.name?.en || m.ar || m.id).trim(),
+        },
+        ...(m.shortcut ? { shortcut: m.shortcut } : {})
+      }));
+      try {
+        localStorage.setItem("wazeer_pos_payment_methods", JSON.stringify(normalized));
+      } catch (e) {}
+    }
+
+    let editingOfflinePayId = null;
+    let offlinePaySelectedIcon = "💳";
+
+    function selectOfflinePayIcon(icon) {
+      offlinePaySelectedIcon = icon;
+      document.querySelectorAll(".offline-pay-icon-btn").forEach(btn => {
+        const active = btn.textContent.trim() === icon;
+        btn.className = active
+          ? "offline-pay-icon-btn w-7 h-7 rounded-lg border-2 border-emerald-600 bg-emerald-50 text-sm cursor-pointer"
+          : "offline-pay-icon-btn w-7 h-7 rounded-lg border border-slate-300 bg-white text-sm cursor-pointer";
+      });
+    }
+
+    function openOfflinePayForm(editId) {
+      editingOfflinePayId = editId || null;
+      const form = document.getElementById("offline-pay-form");
+      const title = document.getElementById("offline-pay-form-title");
+      const arIn = document.getElementById("offline-pay-name-ar");
+      const enIn = document.getElementById("offline-pay-name-en");
+      if (!form) return;
+      if (editId) {
+        const item = getPosPaymentMethods().find(m => m.id === editId);
+        if (title) title.textContent = "تعديل طريقة الدفع";
+        if (arIn) arIn.value = item ? String(item.ar).replace(/\s*\(F\d+\)\s*$/i, "").trim() : "";
+        if (enIn) enIn.value = item ? item.en : "";
+        selectOfflinePayIcon(item ? item.icon : "💳");
+      } else {
+        if (title) title.textContent = "إضافة طريقة دفع جديدة";
+        if (arIn) arIn.value = "";
+        if (enIn) enIn.value = "";
+        selectOfflinePayIcon("💳");
+      }
+      form.classList.remove("hidden");
+      if (arIn) arIn.focus();
+    }
+
+    function closeOfflinePayForm() {
+      editingOfflinePayId = null;
+      document.getElementById("offline-pay-form")?.classList.add("hidden");
+    }
+
+    function saveOfflinePayMethod() {
+      const arVal = (document.getElementById("offline-pay-name-ar")?.value || "").trim();
+      const enVal = (document.getElementById("offline-pay-name-en")?.value || "").trim() || arVal;
+      if (!arVal) {
+        showToast("⚠️ يرجى كتابة اسم طريقة الدفع", "warning");
+        return;
+      }
+      const list = getPosPaymentMethods();
+      if (editingOfflinePayId) {
+        const updated = list.map(m =>
+          m.id === editingOfflinePayId
+            ? { ...m, icon: offlinePaySelectedIcon, ar: m.shortcut ? `${arVal} (${m.shortcut})` : arVal, en: enVal }
+            : m
+        );
+        savePosPaymentMethodsList(updated);
+        showToast(`✅ تم تعديل "${arVal}" بنجاح`, "success");
+      } else {
+        const newId = `custom_${Date.now()}`;
+        const updated = [...list, { id: newId, icon: offlinePaySelectedIcon, ar: arVal, en: enVal }];
+        savePosPaymentMethodsList(updated);
+        selectPaymentMethod(newId);
+        showToast(`✅ تمت إضافة "${arVal}" بنجاح`, "success");
+      }
+      closeOfflinePayForm();
+      renderQuickPaymentBar();
+      renderMorePaymentsList();
+    }
+
+    function deleteOfflinePayMethod(id) {
+      if (id === "cash") {
+        showToast("⚠️ لا يمكن حذف الكاش الأساسي", "warning");
+        return;
+      }
+      const updated = getPosPaymentMethods().filter(m => m.id !== id);
+      savePosPaymentMethodsList(updated);
+      if (paymentMethod === id) selectPaymentMethod("cash");
+      renderQuickPaymentBar();
+      renderMorePaymentsList();
+      showToast("تم حذف طريقة الدفع", "info");
+    }
+
+    function resetOfflinePaymentMethods() {
+      try { localStorage.removeItem("wazeer_pos_payment_methods"); } catch (e) {}
+      closeOfflinePayForm();
+      renderQuickPaymentBar();
+      renderMorePaymentsList();
+      showToast("✅ تمت استعادة طرق الدفع الافتراضية", "success");
+    }
+
+    function renderMorePaymentsList() {
+      const listEl = document.getElementById("more-payment-list");
+      if (!listEl) return;
+      const isAr = (typeof currentLanguage !== "undefined" ? currentLanguage : "ar") === "ar";
+      const methods = getPosPaymentMethods();
+      const activeNorm = normalizePaymentMethod(typeof paymentMethod !== "undefined" ? paymentMethod : "cash");
+      listEl.innerHTML = methods.map(pm => {
+        const isSel = activeNorm === pm.id;
+        const label = isAr ? pm.ar : pm.en;
+        return `<div class="flex items-center gap-1.5">
+          <button type="button" onclick="selectExtraPaymentMethod('${pm.id}')" class="flex-1 p-2.5 rounded-2xl border ${isSel ? "border-emerald-500 bg-emerald-50 text-emerald-900 ring-1 ring-emerald-500/30" : "border-slate-200 hover:border-slate-400 hover:bg-slate-50 text-slate-800"} flex items-center justify-between font-bold cursor-pointer transition">
+            <span>${pm.icon} ${label}</span>
+            <span class="text-[10px] font-mono text-slate-400">${pm.id}</span>
+          </button>
+          <button type="button" onclick="openOfflinePayForm('${pm.id}')" class="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 cursor-pointer" title="تعديل">✏️</button>
+          ${pm.id !== "cash" ? `<button type="button" onclick="deleteOfflinePayMethod('${pm.id}')" class="p-2 rounded-xl border border-rose-200 hover:bg-rose-50 text-rose-600 cursor-pointer" title="حذف">🗑️</button>` : ""}
+        </div>`;
+      }).join("");
     }
 
     function renderQuickPaymentBar() {
@@ -7881,6 +8033,7 @@
     }
 
     function openMorePaymentsModal() {
+      renderMorePaymentsList();
       const modal = document.getElementById("more-payment-modal");
       if (modal) modal.classList.remove("hidden");
     }
