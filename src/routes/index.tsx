@@ -24,6 +24,7 @@ import { useOrgStore } from "@/lib/org-store";
 import { useManufacturingStore } from "@/lib/manufacturing-store";
 import { useCompanySettings } from "@/lib/settings-store";
 import { BRANCH_NAMES_MAP, usePosOrdersStore, formatOrderDateTimeEnglish } from "@/lib/pos-orders-store";
+import { getBusinessDateKey, getCurrentBusinessDateKey, usePosBusinessDayStore } from "@/lib/pos-business-day-store";
 
 // Cached Intl formatter at module scope (avoids 40,000+ allocations per render on 5,000+ orders)
 const DASHBOARD_CAIRO_YMD_FMT = new Intl.DateTimeFormat("en-CA", {
@@ -215,12 +216,20 @@ function Dashboard() {
     if (lastSyncedAt) setLastRealtimeUpdate(lastSyncedAt);
   }, [lastSyncedAt]);
 
-  // --- Dynamic Live Financial Computations (Strictly Africa/Cairo Timezone, Zero Fake Fallbacks) ---
-  const todayStr = toCairoYmd(new Date());
+  usePosBusinessDayStore(isBranchScoped ? rawAssignedBranch : undefined);
 
-  // Filter today's POS and Commercial Invoices (Cairo date)
+  // --- Dynamic Live Financial Computations (Unified Business Day + Africa/Cairo Timezone, Zero Fake Fallbacks) ---
+  const todayStr = getCurrentBusinessDateKey(isBranchScoped ? rawAssignedBranch : undefined);
+  const calendarTodayStr = toCairoYmd(new Date());
+
+  // Filter today's POS (Business-Day aware, excluding cancelled) and Commercial Invoices (Cairo date)
   const todayPosOrders = useMemo(
-    () => posOrders.filter((o) => toCairoYmd(o.createdAt) === todayStr),
+    () =>
+      posOrders.filter(
+        (o) =>
+          o.status !== "cancelled" &&
+          getBusinessDateKey(o.createdAt, o.branchId) === todayStr
+      ),
     [posOrders, todayStr]
   );
   const todayPosSales = useMemo(
@@ -229,8 +238,8 @@ function Dashboard() {
   );
 
   const todaySalesInvoices = useMemo(
-    () => salesInvoices.filter((inv) => toCairoYmd(inv.date) === todayStr),
-    [salesInvoices, todayStr]
+    () => salesInvoices.filter((inv) => toCairoYmd(inv.date) === calendarTodayStr),
+    [salesInvoices, calendarTodayStr]
   );
   const todayInvoiceSales = useMemo(
     () => todaySalesInvoices.reduce((sum, inv) => sum + (Number(inv.amount) || 0), 0),
@@ -268,8 +277,8 @@ function Dashboard() {
 
   // Today's Raw Material & Supplier Purchases (strictly today's real purchases)
   const todayPurchaseBills = useMemo(
-    () => purchaseBills.filter((po) => toCairoYmd(po.date) === todayStr),
-    [purchaseBills, todayStr]
+    () => purchaseBills.filter((po) => toCairoYmd(po.date) === calendarTodayStr),
+    [purchaseBills, calendarTodayStr]
   );
   const liveTotalPurchases = useMemo(
     () => todayPurchaseBills.reduce((sum, po) => sum + (Number(po.amount) || 0), 0),
@@ -345,15 +354,15 @@ function Dashboard() {
 
   const avgTicket = totalOrdersCount > 0 ? Math.round(liveTotalSales / totalOrdersCount) : 0;
 
-  // --- Dynamic Live 7-Day Trend Chart (Single O(N) pass in Cairo Timezone) ---
+  // --- Dynamic Live 7-Day Trend Chart (Single O(N) pass in Business-Day / Cairo Timezone) ---
   const chartData = useMemo(() => {
-    const nowRef = new Date();
+    const baseBizAnchor = new Date(`${todayStr}T12:00:00Z`);
     const dayKeys: { key: string; name: string }[] = [];
     const dayKeySet = new Set<string>();
     for (let i = 6; i >= 0; i--) {
-      const d = new Date(nowRef);
-      d.setDate(d.getDate() - i);
-      const dateStr = toCairoYmd(d);
+      const d = new Date(baseBizAnchor);
+      d.setUTCDate(d.getUTCDate() - i);
+      const dateStr = d.toISOString().slice(0, 10);
       const dayName = d.toLocaleDateString(lang === "ar" ? "ar-EG" : "en-US", {
         timeZone: "Africa/Cairo",
         weekday: "short",
@@ -364,7 +373,8 @@ function Dashboard() {
 
     const posByDay = new Map<string, number>();
     for (const o of posOrders) {
-      const ymd = toCairoYmd(o.createdAt);
+      if (o.status === "cancelled") continue;
+      const ymd = getBusinessDateKey(o.createdAt, o.branchId);
       if (dayKeySet.has(ymd)) {
         posByDay.set(ymd, (posByDay.get(ymd) || 0) + Number(o.total || 0));
       }
@@ -393,7 +403,7 @@ function Dashboard() {
       sales: Math.round((posByDay.get(key) || 0) + (invByDay.get(key) || 0)),
       purchases: Math.round(purchByDay.get(key) || 0),
     }));
-  }, [posOrders, salesInvoices, purchaseBills, lang, isBranchScoped]);
+  }, [posOrders, salesInvoices, purchaseBills, lang, isBranchScoped, todayStr]);
 
   const branchPaymentBreakdown = useMemo(() => {
     const buckets = [
