@@ -95,9 +95,10 @@ export const PLATFORM_NAMES_MAP: Record<string, { ar: string; en: string; icon: 
 export const PAYMENT_METHOD_NAMES_MAP: Record<string, { ar: string; en: string; icon: string }> = {
   cash: { ar: "نقداً (كاش)", en: "Cash", icon: "💵" },
   card: { ar: "فيزا / شبكة", en: "Card POS", icon: "💳" },
+  visa_bank_misr: { ar: "فيزا بنك مصر", en: "Visa Bank Misr", icon: "🏦" },
+  visa_talabat: { ar: "فيزا طلبات", en: "Visa Talabat", icon: "🛵" },
   wallet: { ar: "إنستاباي / محفظة", en: "InstaPay / Wallet", icon: "📱" },
   waffarha_voucher: { ar: "قسيمة وفرها", en: "Waffarha Voucher", icon: "🎟️" },
-  talabat: { ar: "تطبيق طلبات", en: "Talabat App", icon: "🛵" },
   talabat: { ar: "تطبيق طلبات", en: "Talabat App", icon: "🛵" },
   split: { ar: "دفع مجزأ", en: "Split Payment", icon: "🔄" },
   fawry: { ar: "فوري / أمان", en: "Fawry Pay", icon: "⚡" },

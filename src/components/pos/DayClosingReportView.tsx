@@ -99,12 +99,20 @@ function classifyOrderPayment(o: AdminPosOrder): PaymentBucketKey {
   const pm = String(o.paymentMethod || "").toLowerCase().trim();
   const plat = String(o.orderPlatform || "").toLowerCase().trim();
 
-  if (pm === "talabat" || pm === "talabat_app" || plat === "talabat") return "talabat";
+  if (pm === "talabat" || pm === "talabat_app" || pm === "visa_talabat" || plat === "talabat") return "talabat";
   if (pm === "waffarha_voucher" || pm === "waffarha" || pm === "voucher" || plat === "waffarha") {
     return "waffarha";
   }
   if (pm === "cash" || pm === "كاش" || pm === "نقدي") return "cash";
-  if (pm === "card" || pm === "visa" || pm === "credit" || pm === "mastercard" || pm === "valu" || pm === "فيزا") {
+  if (
+    pm === "card" ||
+    pm === "visa" ||
+    pm === "visa_bank_misr" ||
+    pm === "credit" ||
+    pm === "mastercard" ||
+    pm === "valu" ||
+    pm === "فيزا"
+  ) {
     return "card";
   }
   if (pm === "wallet" || pm === "instapay" || pm === "fawry" || pm === "محفظة" || pm === "إنستا باي") {

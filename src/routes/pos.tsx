@@ -8,6 +8,7 @@ import {
   Plus,
   Minus,
   Trash2,
+  Pencil,
   Check,
   X,
   CreditCard,
@@ -447,6 +448,22 @@ export const DEFAULT_PAYMENT_METHODS: PosPaymentMethodConfig[] = [
     description: { ar: "ماكينة نقاط البيع POS / مدى", en: "Debit & Credit Card POS Terminal" },
   },
   {
+    id: "visa_bank_misr",
+    name: { ar: "فيزا بنك مصر", en: "Visa Bank Misr" },
+    icon: "🏦",
+    badgeClass: "bg-sky-500/15 border-sky-500/40 text-sky-700 dark:text-sky-300",
+    category: "card",
+    description: { ar: "ماكينة فيزا بنك مصر", en: "Banque Misr Card Terminal" },
+  },
+  {
+    id: "visa_talabat",
+    name: { ar: "فيزا طلبات", en: "Visa Talabat" },
+    icon: "🛵",
+    badgeClass: "bg-orange-500/15 border-orange-500/40 text-orange-700 dark:text-orange-300",
+    category: "card",
+    description: { ar: "دفع فيزا عبر طلبات", en: "Talabat Visa / Card Payment" },
+  },
+  {
     id: "wallet",
     name: { ar: "إنستاباي / محفظة", en: "InstaPay / Wallet" },
     icon: "📱",
@@ -471,14 +488,6 @@ export const DEFAULT_PAYMENT_METHODS: PosPaymentMethodConfig[] = [
     badgeClass: "bg-orange-500/15 border-orange-500/40 text-orange-700 dark:text-orange-300",
     category: "wallet",
     description: { ar: "تحصيل وسداد عبر تطبيق طلبات", en: "Talabat delivery app payment" },
-  },
-  {
-    id: "talabat",
-    name: { ar: "تطبيق طلبات", en: "Talabat App" },
-    icon: "🛵",
-    badgeClass: "bg-orange-500/15 border-orange-500/40 text-orange-700 dark:text-orange-300",
-    category: "wallet",
-    description: { ar: "طلب مسدد عبر تطبيق طلبات", en: "Order settled via Talabat app" },
   },
   {
     id: "split",
@@ -1649,17 +1658,24 @@ export function PosPage() {
   const [paymentMethod, setPaymentMethod] = useState<string>("cash");
   const [tenderAmount, setTenderAmount] = useState<number>(0);
 
-  // Dynamic Payment Methods list (synced with localStorage)
+  // Dynamic Payment Methods list (synced with localStorage & deduplicated by id)
   const [paymentMethods, setPaymentMethods] = useState<PosPaymentMethodConfig[]>(() => {
     try {
       const raw = localStorage.getItem("wazeer_pos_payment_methods");
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const existingIds = new Set(parsed.map((m: any) => m.id));
+          const deduped: PosPaymentMethodConfig[] = [];
+          const seenIds = new Set<string>();
+          for (const m of parsed) {
+            if (m && m.id && !seenIds.has(m.id)) {
+              seenIds.add(m.id);
+              deduped.push(m);
+            }
+          }
           const merged = [
-            ...parsed,
-            ...DEFAULT_PAYMENT_METHODS.filter((d) => !existingIds.has(d.id)),
+            ...deduped,
+            ...DEFAULT_PAYMENT_METHODS.filter((d) => !seenIds.has(d.id)),
           ];
           return merged;
         }
@@ -1668,18 +1684,21 @@ export function PosPage() {
     return DEFAULT_PAYMENT_METHODS;
   });
 
-  // Add Custom Payment Method Modal State
+  // Add / Edit Payment Method Modal State
   const [showAddPaymentModal, setShowAddPaymentModal] = useState(false);
+  const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null);
   const [newPaymentForm, setNewPaymentForm] = useState<{
     nameAr: string;
     nameEn: string;
     icon: string;
     descriptionAr: string;
+    category: PosPaymentMethodConfig["category"];
   }>({
     nameAr: "",
     nameEn: "",
     icon: "💳",
     descriptionAr: "",
+    category: "custom",
   });
 
   // Split Payment Breakdown (Cash + Card)
@@ -1746,10 +1765,65 @@ export function PosPage() {
     }
   }, [finalTotal, paymentMethod]);
 
-  // Handler for adding a new custom payment method
+  const persistPaymentMethods = (list: PosPaymentMethodConfig[]) => {
+    setPaymentMethods(list);
+    try {
+      localStorage.setItem("wazeer_pos_payment_methods", JSON.stringify(list));
+    } catch { }
+  };
+
+  const openAddPaymentModal = () => {
+    setEditingPaymentId(null);
+    setNewPaymentForm({ nameAr: "", nameEn: "", icon: "💳", descriptionAr: "", category: "custom" });
+    setShowAddPaymentModal(true);
+  };
+
+  const openEditPaymentModal = (pm: PosPaymentMethodConfig) => {
+    setEditingPaymentId(pm.id);
+    setNewPaymentForm({
+      nameAr: pm.name.ar || "",
+      nameEn: pm.name.en || "",
+      icon: pm.icon || "💳",
+      descriptionAr: pm.description?.ar || "",
+      category: pm.category || "custom",
+    });
+    setShowAddPaymentModal(true);
+  };
+
+  // Handler for adding or updating a payment method
   const handleAddCustomPaymentMethod = () => {
     if (!newPaymentForm.nameAr.trim()) {
       toast.error(lang === "ar" ? "يرجى كتابة اسم طريقة الدفع" : "Please enter payment method name");
+      return;
+    }
+
+    if (editingPaymentId) {
+      const updated = paymentMethods.map((m) =>
+        m.id === editingPaymentId
+          ? {
+              ...m,
+              name: {
+                ar: newPaymentForm.nameAr.trim(),
+                en: newPaymentForm.nameEn.trim() || newPaymentForm.nameAr.trim(),
+              },
+              icon: newPaymentForm.icon || m.icon,
+              category: newPaymentForm.category || m.category,
+              description: {
+                ar: newPaymentForm.descriptionAr.trim() || m.description?.ar || "",
+                en: m.description?.en || newPaymentForm.nameEn.trim() || newPaymentForm.nameAr.trim(),
+              },
+            }
+          : m
+      );
+      persistPaymentMethods(updated);
+      setShowAddPaymentModal(false);
+      setEditingPaymentId(null);
+      setNewPaymentForm({ nameAr: "", nameEn: "", icon: "💳", descriptionAr: "", category: "custom" });
+      toast.success(
+        lang === "ar"
+          ? `تم تحديث طريقة الدفع "${newPaymentForm.nameAr.trim()}" بنجاح!`
+          : `Payment method "${newPaymentForm.nameEn.trim() || newPaymentForm.nameAr.trim()}" updated!`
+      );
       return;
     }
 
@@ -1762,7 +1836,7 @@ export function PosPage() {
       },
       icon: newPaymentForm.icon || "💳",
       badgeClass: "bg-teal-500/15 border-teal-500/40 text-teal-700 dark:text-teal-300",
-      category: "custom",
+      category: newPaymentForm.category || "custom",
       description: {
         ar: newPaymentForm.descriptionAr.trim() || "طريقة دفع مخصصة",
         en: "Custom payment method",
@@ -1771,19 +1845,35 @@ export function PosPage() {
     };
 
     const updated = [...paymentMethods, newMethod];
-    setPaymentMethods(updated);
-    try {
-      localStorage.setItem("wazeer_pos_payment_methods", JSON.stringify(updated));
-    } catch { }
-
+    persistPaymentMethods(updated);
     setPaymentMethod(newId);
     setShowAddPaymentModal(false);
-    setNewPaymentForm({ nameAr: "", nameEn: "", icon: "💳", descriptionAr: "" });
+    setEditingPaymentId(null);
+    setNewPaymentForm({ nameAr: "", nameEn: "", icon: "💳", descriptionAr: "", category: "custom" });
     toast.success(
       lang === "ar"
         ? `تمت إضافة طريقة الدفع "${newMethod.name.ar}" بنجاح!`
         : `Payment method "${newMethod.name.en}" added successfully!`
     );
+  };
+
+  const handleDeletePaymentMethod = (id: string) => {
+    if (id === "cash") {
+      toast.error(lang === "ar" ? "لا يمكن حذف طريقة الدفع النقدي الأساسية" : "Cannot delete core Cash method");
+      return;
+    }
+    const updated = paymentMethods.filter((m) => m.id !== id);
+    persistPaymentMethods(updated);
+    if (paymentMethod === id) setPaymentMethod("cash");
+    setShowAddPaymentModal(false);
+    setEditingPaymentId(null);
+    toast.success(lang === "ar" ? "تم حذف طريقة الدفع" : "Payment method removed");
+  };
+
+  const handleResetDefaultPaymentMethods = () => {
+    persistPaymentMethods(DEFAULT_PAYMENT_METHODS);
+    setPaymentMethod("cash");
+    toast.success(lang === "ar" ? "تمت استعادة طرق الدفع الافتراضية" : "Default payment methods restored");
   };
 
   // Hotkey listener: F1: Pay, F2: Hold, F3: Search, F4: Cash, F5: Card, F6: Wallet, F7: Voucher, F8: Split, F9: Void
@@ -3686,48 +3776,71 @@ export function PosPage() {
                   <label className="text-xs font-bold uppercase text-muted-foreground">
                     {lang === "ar" ? "طريقة الدفع:" : "Payment Method:"}
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddPaymentModal(true)}
-                    className="flex items-center gap-1 text-[11px] font-bold text-primary hover:underline cursor-pointer"
-                  >
-                    <PlusCircle className="w-3.5 h-3.5" />
-                    <span>{lang === "ar" ? "إضافة طريقة دفع جديدة" : "Add Payment Method"}</span>
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={handleResetDefaultPaymentMethods}
+                      className="flex items-center gap-1 text-[11px] font-bold text-muted-foreground hover:text-foreground cursor-pointer"
+                      title={lang === "ar" ? "استعادة طرق الدفع الافتراضية" : "Restore default methods"}
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>{lang === "ar" ? "استعادة الافتراضي" : "Reset"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openAddPaymentModal}
+                      className="flex items-center gap-1 text-[11px] font-bold text-primary hover:underline cursor-pointer"
+                    >
+                      <PlusCircle className="w-3.5 h-3.5" />
+                      <span>{lang === "ar" ? "إضافة طريقة دفع جديدة" : "Add Payment Method"}</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-4 sm:grid-cols-4 gap-2">
                   {paymentMethods.map((pm) => {
                     const isSelected = paymentMethod === pm.id;
                     return (
-                      <button
-                        key={pm.id}
-                        type="button"
-                        onClick={() => {
-                          setPaymentMethod(pm.id);
-                          if (pm.id === "cash" && (!tenderAmount || tenderAmount < finalTotal)) {
-                            setTenderAmount(finalTotal);
-                          } else if (pm.id === "split") {
-                            const half = Math.round(finalTotal / 2);
-                            setSplitCashAmount(half);
-                            setSplitCardAmount(finalTotal - half);
-                          }
-                        }}
-                        className={`p-3 rounded-2xl border text-center transition-all flex flex-col items-center gap-1.5 cursor-pointer ${isSelected
-                            ? `${pm.badgeClass} ring-2 ring-primary/40 font-black shadow-sm scale-102`
-                            : "bg-card border-border/70 text-muted-foreground hover:bg-muted"
-                          }`}
-                      >
-                        <span className="text-xl">{pm.icon}</span>
-                        <span className="text-xs leading-tight truncate max-w-full font-bold">
-                          {pick(pm.name.ar, pm.name.en)}
-                        </span>
-                        {pm.shortcut && (
-                          <span className="text-[9px] opacity-60 font-mono font-bold">
-                            {pm.shortcut}
+                      <div key={pm.id} className="relative group">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPaymentMethod(pm.id);
+                            if (pm.id === "cash" && (!tenderAmount || tenderAmount < finalTotal)) {
+                              setTenderAmount(finalTotal);
+                            } else if (pm.id === "split") {
+                              const half = Math.round(finalTotal / 2);
+                              setSplitCashAmount(half);
+                              setSplitCardAmount(finalTotal - half);
+                            }
+                          }}
+                          className={`w-full h-full p-3 rounded-2xl border text-center transition-all flex flex-col items-center justify-center gap-1.5 cursor-pointer ${isSelected
+                              ? `${pm.badgeClass} ring-2 ring-primary/40 font-black shadow-sm scale-102`
+                              : "bg-card border-border/70 text-muted-foreground hover:bg-muted"
+                            }`}
+                        >
+                          <span className="text-xl">{pm.icon}</span>
+                          <span className="text-xs leading-tight truncate max-w-full font-bold">
+                            {pick(pm.name.ar, pm.name.en)}
                           </span>
-                        )}
-                      </button>
+                          {pm.shortcut && (
+                            <span className="text-[9px] opacity-60 font-mono font-bold">
+                              {pm.shortcut}
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openEditPaymentModal(pm);
+                          }}
+                          title={lang === "ar" ? "تعديل طريقة الدفع" : "Edit Payment Method"}
+                          className="absolute top-1.5 end-1.5 w-6 h-6 rounded-lg bg-background/90 border border-border/70 text-muted-foreground hover:text-primary hover:border-primary flex items-center justify-center opacity-70 group-hover:opacity-100 transition-opacity shadow-2xs cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -3905,7 +4018,9 @@ export function PosPage() {
               <div className="flex items-center gap-2">
                 <PlusCircle className="w-5 h-5" />
                 <h3 className="font-black text-sm">
-                  {lang === "ar" ? "إضافة طريقة دفع جديدة لنقاط البيع" : "Add POS Payment Method"}
+                  {editingPaymentId
+                    ? (lang === "ar" ? "تعديل طريقة الدفع" : "Edit POS Payment Method")
+                    : (lang === "ar" ? "إضافة طريقة دفع جديدة لنقاط البيع" : "Add POS Payment Method")}
                 </h3>
               </div>
               <button
@@ -3978,22 +4093,43 @@ export function PosPage() {
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
-                <button
-                  type="button"
-                  onClick={() => setShowAddPaymentModal(false)}
-                  className="px-4 py-2 rounded-xl border border-border text-muted-foreground hover:bg-muted font-bold cursor-pointer"
-                >
-                  {lang === "ar" ? "إلغاء" : "Cancel"}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleAddCustomPaymentMethod}
-                  className="px-6 py-2 rounded-xl bg-primary text-primary-foreground font-black shadow-md hover:opacity-90 cursor-pointer flex items-center gap-1.5"
-                >
-                  <PlusCircle className="w-4 h-4" />
-                  <span>{lang === "ar" ? "إضافة وحفظ الطريقة" : "Save Method"}</span>
-                </button>
+              <div className="flex items-center justify-between gap-2 pt-3 border-t border-border">
+                <div>
+                  {editingPaymentId && editingPaymentId !== "cash" && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeletePaymentMethod(editingPaymentId)}
+                      className="px-3 py-2 rounded-xl border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20 font-bold cursor-pointer flex items-center gap-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{lang === "ar" ? "حذف" : "Delete"}</span>
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAddPaymentModal(false);
+                      setEditingPaymentId(null);
+                    }}
+                    className="px-4 py-2 rounded-xl border border-border text-muted-foreground hover:bg-muted font-bold cursor-pointer"
+                  >
+                    {lang === "ar" ? "إلغاء" : "Cancel"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAddCustomPaymentMethod}
+                    className="px-6 py-2 rounded-xl bg-primary text-primary-foreground font-black shadow-md hover:opacity-90 cursor-pointer flex items-center gap-1.5"
+                  >
+                    <PlusCircle className="w-4 h-4" />
+                    <span>
+                      {editingPaymentId
+                        ? (lang === "ar" ? "حفظ التعديلات" : "Save Changes")
+                        : (lang === "ar" ? "إضافة وحفظ الطريقة" : "Save Method")}
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>

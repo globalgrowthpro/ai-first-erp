@@ -7679,6 +7679,8 @@
       const pm = normalizePaymentMethod(method);
       if (pm === "cash") return "كاش 💵";
       if (pm === "card") return "فيزا 💳";
+      if (pm === "visa_bank_misr") return "فيزا بنك مصر 🏦";
+      if (pm === "visa_talabat") return "فيزا طلبات 🛵";
       if (pm === "valu") return "فاليو 💳";
       if (pm === "wallet") return "محفظة 📱";
       if (pm === "fawry") return "فوري 📲";
@@ -7693,6 +7695,8 @@
       const isAr = (lang || currentLanguage) === "ar";
       if (pm === "cash") return isAr ? "نقداً (كاش)" : "Cash";
       if (pm === "card") return isAr ? "فيزا / شبكة" : "Card / Visa";
+      if (pm === "visa_bank_misr") return isAr ? "فيزا بنك مصر" : "Visa Bank Misr";
+      if (pm === "visa_talabat") return isAr ? "فيزا طلبات" : "Visa Talabat";
       if (pm === "valu") return isAr ? "فاليو / تقسيط" : "ValU";
       if (pm === "wallet") return isAr ? "محفظة إلكترونية" : "E-Wallet";
       if (pm === "fawry") return isAr ? "فوري" : "Fawry";
@@ -7705,7 +7709,8 @@
     function getPaymentMethodBadgeClass(method) {
       const pm = normalizePaymentMethod(method);
       if (pm === "cash") return "bg-emerald-100 text-emerald-800";
-      if (pm === "card" || pm === "valu" || pm === "bank_transfer") return "bg-blue-100 text-blue-800";
+      if (pm === "card" || pm === "visa_bank_misr" || pm === "valu" || pm === "bank_transfer") return "bg-blue-100 text-blue-800";
+      if (pm === "visa_talabat") return "bg-orange-100 text-orange-800";
       if (pm === "wallet" || pm === "fawry") return "bg-purple-100 text-purple-800";
       if (pm === "waffarha_voucher") return "bg-rose-100 text-rose-800";
       if (pm === "talabat") return "bg-orange-100 text-orange-800";
