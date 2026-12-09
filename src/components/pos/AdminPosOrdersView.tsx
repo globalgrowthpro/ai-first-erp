@@ -19,6 +19,7 @@ import {
 import * as XLSX from "xlsx";
 import { safeDownloadWorkbook } from "@/lib/excel-utils";
 import { useI18n } from "@/lib/i18n";
+import { useAuthStore } from "@/lib/auth-store";
 import { getBusinessDateKey, getCurrentBusinessDateKey, usePosBusinessDayStore } from "@/lib/pos-business-day-store";
 import { DataTable, KpiCard, Panel, Td, TablePagination, usePagination } from "@/components/kit";
 import {
@@ -186,12 +187,15 @@ class PosErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState>
 
 function AdminPosOrdersInner() {
   const { pick, money, lang } = useI18n();
+  const { currentUser } = useAuthStore();
+  const isAdmin = currentUser.role === "admin";
   const { settings } = useCompanySettings();
   const [autoRefresh, setAutoRefresh] = useState(true);
   const { orders = [], loading, refreshing, lastSyncedAt, metrics, refresh, updateOrderPaymentMethod } = usePosOrdersStore({ autoRefresh });
   const [updatingPayOrderId, setUpdatingPayOrderId] = useState<string | null>(null);
 
   const handlePaymentMethodChange = async (orderId: string, newMethod: string) => {
+    if (!isAdmin) return;
     const confirmed = window.confirm(
       pick(
         "هل أنت متأكد من تغيير طريقة الدفع؟ مسموح بالتعديل مرة واحدة فقط.",
@@ -1133,12 +1137,16 @@ function AdminPosOrdersInner() {
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      {ord.paymentMethodLocked ? (
+                      {!isAdmin || ord.paymentMethodLocked ? (
                         <span
-                          title={pick("تم تغيير طريقة الدفع مسبقاً (مسموح مرة واحدة فقط)", "Payment method already changed (one-time only)")}
+                          title={
+                            !isAdmin
+                              ? pick("عرض طريقة الدفع فقط (التعديل متاح لمسؤول النظام)", "Read-only payment method")
+                              : pick("تم تغيير طريقة الدفع مسبقاً (مسموح مرة واحدة فقط)", "Payment method already changed (one-time only)")
+                          }
                           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-muted/70 border border-border/60 text-[10px] font-bold text-muted-foreground"
                         >
-                          <span>🔒</span>
+                          <span>{pay.icon}</span>
                           <span>{pick(pay.ar, pay.en)}</span>
                         </span>
                       ) : (
@@ -1317,12 +1325,16 @@ function AdminPosOrdersInner() {
 
                 {/* Payment Method */}
                 <Td>
-                  {ord.paymentMethodLocked ? (
+                  {!isAdmin || ord.paymentMethodLocked ? (
                     <span
-                      title={pick("تم تغيير طريقة الدفع مسبقاً (مسموح مرة واحدة فقط)", "Payment method already changed (one-time only)")}
+                      title={
+                        !isAdmin
+                          ? pick("عرض طريقة الدفع فقط (التعديل متاح لمسؤول النظام)", "Read-only payment method")
+                          : pick("تم تغيير طريقة الدفع مسبقاً (مسموح مرة واحدة فقط)", "Payment method already changed (one-time only)")
+                      }
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-muted/70 border border-border/60 text-[11px] font-bold text-muted-foreground"
                     >
-                      <span>🔒</span>
+                      <span>{pay.icon}</span>
                       <span>{pick(pay.ar, pay.en)}</span>
                     </span>
                   ) : (

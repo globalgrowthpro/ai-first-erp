@@ -84,26 +84,7 @@ function BranchManagerPage() {
   usePosBusinessDayStore();
   const canOpenShift = canPerformAction("pos.shift_open");
   const canCloseShift = canPerformAction("pos.shift_close");
-  const { orders, loading: ordersLoading, refreshing, refresh: refreshOrders, updateOrderPaymentMethod } = usePosOrdersStore();
-  const [updatingPayOrderId, setUpdatingPayOrderId] = useState<string | null>(null);
-
-  const handlePaymentMethodChange = async (orderId: string, newMethod: string) => {
-    const confirmed = window.confirm(
-      pick(
-        "هل أنت متأكد من تغيير طريقة الدفع؟ مسموح بالتعديل مرة واحدة فقط.",
-        "Confirm changing payment method? This can only be changed once."
-      )
-    );
-    if (!confirmed) return;
-    setUpdatingPayOrderId(orderId);
-    const res = await updateOrderPaymentMethod(orderId, newMethod);
-    setUpdatingPayOrderId(null);
-    if (res.ok) {
-      toast.success(pick("تم تحديث طريقة الدفع بنجاح", "Payment method updated"));
-    } else {
-      toast.error(pick("تعذر تحديث طريقة الدفع: ", "Failed to update payment method: ") + (res.error || ""));
-    }
-  };
+  const { orders, loading: ordersLoading, refreshing, refresh: refreshOrders } = usePosOrdersStore();
   const { employees } = useHrStore();
   const { users: orgUsers } = useOrgStore();
 
@@ -1611,34 +1592,15 @@ function BranchManagerPage() {
                         <div className="text-[10px] text-muted-foreground">{ord.orderPlatformName} • {ord.orderType}</div>
                       </Td>
                       <Td className="text-xs">
-                        {ord.paymentMethodLocked ? (
-                          <span
-                            title={pick("تم تغيير طريقة الدفع مسبقاً (مسموح مرة واحدة فقط)", "Payment method already changed (one-time only)")}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-muted/70 border border-border/60 text-[11px] font-semibold text-muted-foreground"
-                          >
-                            <span>🔒</span>
-                            <span>{ord.paymentMethodLabel}</span>
-                          </span>
-                        ) : (
-                          <select
-                            value={ord.paymentMethod || "cash"}
-                            disabled={updatingPayOrderId === ord.id}
-                            onChange={(e) => handlePaymentMethodChange(ord.id, e.target.value)}
-                            aria-label={pick("تغيير طريقة الدفع", "Change payment method")}
-                            className="px-2 py-1 rounded-lg bg-muted hover:bg-muted/80 border border-border/70 text-[11px] font-bold text-foreground cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-50"
-                          >
-                            {Object.entries(PAYMENT_METHOD_NAMES_MAP).map(([key, meta]) => (
-                              <option key={key} value={key}>
-                                {meta.icon} {pick(meta.ar, meta.en)}
-                              </option>
-                            ))}
-                            {!PAYMENT_METHOD_NAMES_MAP[ord.paymentMethod] && ord.paymentMethod && (
-                              <option value={ord.paymentMethod}>
-                                {ord.paymentMethodLabel || ord.paymentMethod}
-                              </option>
-                            )}
-                          </select>
-                        )}
+                        {(() => {
+                          const meta = PAYMENT_METHOD_NAMES_MAP[ord.paymentMethod];
+                          return (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-muted/70 border border-border/60 text-[11px] font-bold text-foreground whitespace-nowrap">
+                              <span>{meta?.icon || "💳"}</span>
+                              <span>{meta ? pick(meta.ar, meta.en) : (ord.paymentMethodLabel || ord.paymentMethod)}</span>
+                            </span>
+                          );
+                        })()}
                       </Td>
                       <Td className="font-mono text-xs font-black text-emerald-600">{money(ord.total)}</Td>
                       <Td>
