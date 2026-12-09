@@ -7861,12 +7861,40 @@
       try {
         const tok = accessToken || await getSupabaseAuthToken(false);
         if (!tok) return;
+        const hdrs = {
+          "apikey": SUPABASE_CONFIG.anonKey,
+          "Authorization": `Bearer ${tok}`,
+          "Accept": "application/json"
+        };
+
+        // 1. Prefer dedicated `pos_payment_methods` table
+        const tblRes = await fetch(
+          `${SUPABASE_CONFIG.url}/rest/v1/pos_payment_methods?is_active=eq.true&select=*&order=sort_order.asc,created_at.asc`,
+          { headers: hdrs, cache: "no-store" }
+        );
+        if (tblRes.ok) {
+          const rows = await tblRes.json();
+          if (Array.isArray(rows) && rows.length > 0) {
+            const mapped = rows.map(r => ({
+              id: r.id,
+              icon: r.icon || "💳",
+              name: { ar: r.name_ar || r.id, en: r.name_en || r.name_ar || r.id },
+              ...(r.shortcut ? { shortcut: r.shortcut } : {}),
+              category: r.category || "custom"
+            }));
+            localStorage.setItem("wazeer_pos_payment_methods", JSON.stringify(mapped));
+            if (typeof renderQuickPaymentBar === "function") renderQuickPaymentBar();
+            const modal = document.getElementById("more-payment-modal");
+            if (modal && !modal.classList.contains("hidden") && typeof renderMorePaymentsList === "function") {
+              renderMorePaymentsList();
+            }
+            return;
+          }
+        }
+
+        // 2. Fallback to company_settings.branding.posPaymentMethods
         const res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/company_settings?select=id,branding&limit=1`, {
-          headers: {
-            "apikey": SUPABASE_CONFIG.anonKey,
-            "Authorization": `Bearer ${tok}`,
-            "Accept": "application/json"
-          },
+          headers: hdrs,
           cache: "no-store"
         });
         if (!res.ok) return;
@@ -7884,7 +7912,7 @@
       } catch (e) {}
     }
 
-    function savePosPaymentMethodsList(list) {
+    function savePosPaymentMethodsList(list, deletedId) {
       const normalized = list.map(m => ({
         id: m.id,
         icon: m.icon || "💳",
@@ -7898,7 +7926,7 @@
         localStorage.setItem("wazeer_pos_payment_methods", JSON.stringify(normalized));
       } catch (e) {}
 
-      // Persist to Supabase company_settings.branding.posPaymentMethods in background
+      // Persist to Supabase `pos_payment_methods` table (with `company_settings.branding` fallback)
       if (typeof navigator === "undefined" || navigator.onLine) {
         (async () => {
           try {
@@ -7907,8 +7935,32 @@
             const hdrs = {
               "apikey": SUPABASE_CONFIG.anonKey,
               "Authorization": `Bearer ${tok}`,
-              "Content-Type": "application/json"
+              "Content-Type": "application/json",
+              "Prefer": "resolution=merge-duplicates"
             };
+            if (deletedId) {
+              await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_payment_methods?id=eq.${encodeURIComponent(deletedId)}`, {
+                method: "DELETE",
+                headers: hdrs
+              }).catch(() => {});
+            }
+            const payload = normalized.map((m, idx) => ({
+              id: m.id,
+              name_ar: m.name.ar,
+              name_en: m.name.en,
+              icon: m.icon || "💳",
+              shortcut: m.shortcut || null,
+              is_active: true,
+              sort_order: idx + 1,
+              updated_at: new Date().toISOString()
+            }));
+            const tblSave = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_payment_methods?on_conflict=id`, {
+              method: "POST",
+              headers: hdrs,
+              body: JSON.stringify(payload)
+            });
+            if (tblSave.ok) return;
+
             const r = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/company_settings?select=id,branding&limit=1`, { headers: hdrs });
             if (!r.ok) return;
             const rows = await r.json();
@@ -8000,7 +8052,7 @@
         return;
       }
       const updated = getPosPaymentMethods().filter(m => m.id !== id);
-      savePosPaymentMethodsList(updated);
+      savePosPaymentMethodsList(updated, id);
       if (paymentMethod === id) selectPaymentMethod("cash");
       renderQuickPaymentBar();
       renderMorePaymentsList();

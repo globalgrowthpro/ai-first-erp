@@ -1780,11 +1780,44 @@ export function PosPage() {
     ];
   }, []);
 
-  // Load POS payment methods from Supabase company_settings.branding on mount & auth change
+  // Load POS payment methods from dedicated `pos_payment_methods` table (with branding JSONB fallback)
   useEffect(() => {
     let active = true;
     const loadFromDb = async () => {
       try {
+        const { data: tableRows, error: tableErr } = await (supabase as any)
+          .from("pos_payment_methods")
+          .select("*")
+          .eq("is_active", true)
+          .order("sort_order", { ascending: true })
+          .order("created_at", { ascending: true });
+
+        if (!tableErr && Array.isArray(tableRows) && tableRows.length > 0) {
+          const mapped: PosPaymentMethodConfig[] = tableRows.map((r: any) => ({
+            id: String(r.id),
+            name: { ar: String(r.name_ar || r.id), en: String(r.name_en || r.name_ar || r.id) },
+            icon: String(r.icon || "💳"),
+            badgeClass: String(
+              r.badge_class || "bg-teal-500/15 border-teal-500/40 text-teal-700 dark:text-teal-300"
+            ),
+            ...(r.shortcut ? { shortcut: String(r.shortcut) } : {}),
+            category: (r.category || "custom") as PosPaymentMethodConfig["category"],
+            description: {
+              ar: String(r.description_ar || ""),
+              en: String(r.description_en || ""),
+            },
+            isCustom: Boolean(r.is_custom),
+          }));
+          if (active) {
+            setPaymentMethods(mapped);
+            try {
+              localStorage.setItem("wazeer_pos_payment_methods", JSON.stringify(mapped));
+            } catch { }
+          }
+          return;
+        }
+
+        // Fallback to company_settings.branding if pos_payment_methods table is not yet created
         const { data } = (await supabase
           .from("company_settings")
           .select("id, branding")
@@ -1812,13 +1845,51 @@ export function PosPage() {
     };
   }, [mergeAndDedupePaymentMethods]);
 
-  const persistPaymentMethods = async (list: PosPaymentMethodConfig[]) => {
+  const persistPaymentMethods = async (list: PosPaymentMethodConfig[], deletedId?: string) => {
     setPaymentMethods(list);
     try {
       localStorage.setItem("wazeer_pos_payment_methods", JSON.stringify(list));
     } catch { }
 
     try {
+      const sb = supabase as any;
+      if (deletedId) {
+        await sb.from("pos_payment_methods").delete().eq("id", deletedId);
+      }
+
+      const rowsPayload = list.map((m, idx) => ({
+        id: m.id,
+        name_ar: m.name.ar,
+        name_en: m.name.en,
+        icon: m.icon || "💳",
+        badge_class: m.badgeClass || "bg-teal-500/15 border-teal-500/40 text-teal-700 dark:text-teal-300",
+        shortcut: m.shortcut || null,
+        category: m.category || "custom",
+        description_ar: m.description?.ar || "",
+        description_en: m.description?.en || "",
+        is_custom: Boolean(m.isCustom),
+        is_active: true,
+        sort_order: idx + 1,
+        updated_at: new Date().toISOString(),
+      }));
+
+      const { error: upsertErr } = await sb
+        .from("pos_payment_methods")
+        .upsert(rowsPayload, { onConflict: "id" });
+
+      if (!upsertErr) return;
+
+      // If table does not exist yet (404/PGRST205), fallback to company_settings.branding
+      if (upsertErr.code !== "PGRST205" && !String(upsertErr.message || "").includes("pos_payment_methods")) {
+        console.warn("Could not save payment methods to pos_payment_methods:", upsertErr.message);
+        toast.error(
+          lang === "ar"
+            ? "تعذر حفظ التعديل في قاعدة البيانات (يتطلب صلاحية مدير أو مسؤول)"
+            : `Could not save to database: ${upsertErr.message}`
+        );
+        return;
+      }
+
       const { data: existing } = (await supabase
         .from("company_settings")
         .select("id, branding")
@@ -1834,7 +1905,6 @@ export function PosPage() {
           .update({ branding: nextBranding, updated_at: new Date().toISOString() } as any)
           .eq("id", existing.id);
         if (error) {
-          console.warn("Could not save payment methods to Supabase:", error.message);
           toast.error(
             lang === "ar"
               ? "تعذر حفظ التعديل في قاعدة البيانات (يتطلب صلاحية مسؤول النظام)"
@@ -1938,7 +2008,7 @@ export function PosPage() {
       return;
     }
     const updated = paymentMethods.filter((m) => m.id !== id);
-    persistPaymentMethods(updated);
+    persistPaymentMethods(updated, id);
     if (paymentMethod === id) setPaymentMethod("cash");
     setShowAddPaymentModal(false);
     setEditingPaymentId(null);
