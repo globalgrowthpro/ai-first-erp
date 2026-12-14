@@ -726,6 +726,7 @@ export function PosPage() {
     boms: inventoryBoms,
     adjustStock,
     consumeAssemblyStock,
+    refreshStockMoves: refreshInventory,
   } = useInventoryStore();
 
   // Resolve assigned branch for currentUser (strictly checks branch assignment)
@@ -1027,10 +1028,23 @@ export function PosPage() {
       .on("postgres_changes", { event: "*", schema: "public", table: "pos_shifts" }, () => fetchDbPosData())
       .subscribe();
 
+    const syncCatalogNow = () => {
+      if (typeof navigator === "undefined" || navigator.onLine) {
+        refreshInventory().catch(() => {});
+      }
+    };
+    const intervalId = setInterval(syncCatalogNow, 15000);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") syncCatalogNow();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
     return () => {
       supabase.removeChannel(channel);
+      clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [fetchDbPosData]);
+  }, [fetchDbPosData, refreshInventory]);
 
   // Cashier Switcher Modal State
   const [showCashierSwitchModal, setShowCashierSwitchModal] = useState(false);

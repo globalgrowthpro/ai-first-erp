@@ -5813,8 +5813,15 @@
               linesByBomId[l.bom_id].push(l);
             });
 
+            const branchIdLow = String(branchId || "").trim().toLowerCase();
+            const branchUuidLow = branchUuid ? String(branchUuid).trim().toLowerCase() : "";
             const mapped = cloudProducts
-              .filter(p => p.is_active !== false && !p.is_raw_material && p.show_on_pos !== false && (!p.branch_id || p.branch_id === branchId || (branchUuid && p.branch_id === branchUuid)))
+              .filter(p => {
+                if (p.is_active === false || p.is_raw_material || p.show_on_pos === false) return false;
+                const pBr = String(p.branch_id || "").trim().toLowerCase();
+                if (!pBr || pBr === "all") return true;
+                return pBr === branchIdLow || (branchUuidLow && pBr === branchUuidLow);
+              })
               .map(p => {
                 const catObj = catDict[p.category_id];
                 let realStock = branchWhIds.size > 0
@@ -5861,8 +5868,35 @@
               try { localStorage.setItem("wazeer_pos_cached_categories", JSON.stringify(cloudCategories)); } catch (e) {}
             }
 
-            if (mapped.length > 0) {
+            if (Array.isArray(cloudProducts) && cloudProducts.length > 0) {
               PRODUCTS = mapped;
+              // Sync any updated name/price for items currently sitting in the active cart
+              if (Array.isArray(cart) && cart.length > 0) {
+                const byIdOrSku = new Map();
+                mapped.forEach(m => {
+                  byIdOrSku.set(String(m.id), m);
+                  if (m.sku) byIdOrSku.set(String(m.sku).toUpperCase(), m);
+                });
+                let cartChanged = false;
+                cart.forEach(c => {
+                  const fresh = byIdOrSku.get(String(c.id)) || (c.sku ? byIdOrSku.get(String(c.sku).toUpperCase()) : null);
+                  if (fresh) {
+                    if (c.nameAr !== fresh.nameAr || c.nameEn !== fresh.nameEn || Number(c.basePrice ?? c.price) !== Number(fresh.price)) {
+                      c.nameAr = fresh.nameAr;
+                      c.nameEn = fresh.nameEn;
+                      c.basePrice = fresh.price;
+                      c.price = fresh.price;
+                      c.vipPrice = fresh.vipPrice;
+                      c.vipClientIds = fresh.vipClientIds;
+                      c.vipValidUntil = fresh.vipValidUntil;
+                      cartChanged = true;
+                    }
+                  }
+                });
+                if (cartChanged && typeof updateCartUI === "function") {
+                  updateCartUI();
+                }
+              }
               // Always save a lightweight dedicated VIP rules cache (~2KB) so it never fails localStorage quota
               try {
                 const vipCache = {};
