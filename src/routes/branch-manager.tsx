@@ -105,6 +105,8 @@ interface BranchShiftRow {
   openedAt: string;
   closedAt?: string | null;
   openingCash: number;
+  closingCash?: number | undefined;
+  variance?: number | undefined;
   cashSales: number;
   cardSales: number;
   walletSales: number;
@@ -280,6 +282,21 @@ function BranchManagerPage() {
   const [countedCashInput, setCountedCashInput] = useState("");
   const [closeNotesInput, setCloseNotesInput] = useState("");
   const [submittingClose, setSubmittingClose] = useState(false);
+  const [lastClosedShiftReport, setLastClosedShiftReport] = useState<{
+    shiftNumber: string;
+    cashierName: string;
+    openingCash: number;
+    cashSales: number;
+    cardSales: number;
+    walletSales: number;
+    totalSales: number;
+    ordersCount: number;
+    expectedCash: number;
+    actualCash: number;
+    variance: number;
+    notes: string;
+    closedAt: string;
+  } | null>(null);
 
   const selectedBranchInfo = useMemo(() => {
     const selNorm = selectedBranchId.trim().toLowerCase();
@@ -300,14 +317,36 @@ function BranchManagerPage() {
   const fetchBranchShifts = useCallback(async () => {
     setShiftsLoading(true);
     try {
-      const [{ data, error }, { data: dbBranches }] = await Promise.all([
+      const [{ data, error }, { data: dbBranches }, { data: closeLogs }] = await Promise.all([
         supabase
           .from("pos_shifts")
           .select("*")
           .order("opened_at", { ascending: false })
           .limit(200),
         supabase.from("branches").select("id, code, name_ar, name_en"),
+        supabase
+          .from("audit_log")
+          .select("entity_id, payload, created_at")
+          .eq("entity", "pos_shifts")
+          .in("action", ["SHIFT_CLOSE_BALANCED", "SHIFT_CLOSE_SURPLUS", "SHIFT_CLOSE_SHORTAGE"])
+          .order("created_at", { ascending: false })
+          .limit(200),
       ]);
+
+      const closeAuditByShift = new Map<string, { actualCash?: number; variance?: number }>();
+      if (Array.isArray(closeLogs)) {
+        for (const log of closeLogs as any[]) {
+          const sNum = String(log.entity_id || "").trim();
+          if (!sNum || closeAuditByShift.has(sNum)) continue;
+          const p = log.payload || {};
+          if (p.actual_cash !== undefined) {
+            closeAuditByShift.set(sNum, {
+              actualCash: Number(p.actual_cash),
+              variance: p.variance !== undefined ? Number(p.variance) : undefined,
+            });
+          }
+        }
+      }
 
       if (error) {
         console.error("Failed to fetch branch shifts:", error);
@@ -367,23 +406,29 @@ function BranchManagerPage() {
         );
       });
 
-      const mapped: BranchShiftRow[] = matchingRows.map((row: any) => ({
-        id: String(row.id),
-        shiftNumber: String(row.shift_number || row.id),
-        branchId: String(row.branch_id || selectedBranchId),
-        cashierId: String(row.cashier_id || ""),
-        cashierName: String(row.cashier_name || "كاشير"),
-        openedAt: row.opened_at || row.created_at || new Date().toISOString(),
-        closedAt: row.closed_at || null,
-        openingCash: Number(row.opening_cash) || 0,
-        cashSales: Number(row.cash_sales) || 0,
-        cardSales: Number(row.card_sales) || 0,
-        walletSales: Number(row.wallet_sales) || 0,
-        totalSales: Number(row.total_sales) || 0,
-        ordersCount: Number(row.orders_count) || 0,
-        status: row.status === "closed" ? "closed" : "open",
-        notes: row.notes || null,
-      }));
+      const mapped: BranchShiftRow[] = matchingRows.map((row: any) => {
+        const sNum = String(row.shift_number || row.id);
+        const auditInfo = closeAuditByShift.get(sNum);
+        return {
+          id: String(row.id),
+          shiftNumber: sNum,
+          branchId: String(row.branch_id || selectedBranchId),
+          cashierId: String(row.cashier_id || ""),
+          cashierName: String(row.cashier_name || "كاشير"),
+          openedAt: row.opened_at || row.created_at || new Date().toISOString(),
+          closedAt: row.closed_at || null,
+          openingCash: Number(row.opening_cash) || 0,
+          closingCash: auditInfo?.actualCash,
+          variance: auditInfo?.variance,
+          cashSales: Number(row.cash_sales) || 0,
+          cardSales: Number(row.card_sales) || 0,
+          walletSales: Number(row.wallet_sales) || 0,
+          totalSales: Number(row.total_sales) || 0,
+          ordersCount: Number(row.orders_count) || 0,
+          status: row.status === "closed" ? "closed" : "open",
+          notes: row.notes || null,
+        };
+      });
       setShifts(mapped);
     } finally {
       setShiftsLoading(false);
@@ -977,9 +1022,8 @@ function BranchManagerPage() {
   };
 
   const handleOpenCloseModal = (sh: BranchShiftRow) => {
-    const expected = sh.openingCash + sh.cashSales;
     setShiftToClose(sh);
-    setCountedCashInput(String(expected));
+    setCountedCashInput("");
     setCloseNotesInput("");
   };
 
@@ -1023,24 +1067,43 @@ function BranchManagerPage() {
         },
       });
 
+      const closedAtIso = new Date().toISOString();
       await supabase
         .from("pos_shifts")
         .update({
           status: "closed",
-          closed_at: new Date().toISOString(),
+          closed_at: closedAtIso,
           total_sales: shiftToClose.totalSales,
           cash_sales: shiftToClose.cashSales,
           card_sales: shiftToClose.cardSales,
           wallet_sales: shiftToClose.walletSales,
           orders_count: shiftToClose.ordersCount,
-          updated_at: new Date().toISOString(),
+          notes: closeNotesInput || shiftToClose.notes || null,
+          updated_at: closedAtIso,
         })
         .eq("shift_number", shiftToClose.shiftNumber);
 
+      setLastClosedShiftReport({
+        shiftNumber: shiftToClose.shiftNumber,
+        cashierName: shiftToClose.cashierName,
+        openingCash: shiftToClose.openingCash,
+        cashSales: shiftToClose.cashSales,
+        cardSales: shiftToClose.cardSales,
+        walletSales: shiftToClose.walletSales,
+        totalSales: shiftToClose.totalSales,
+        ordersCount: shiftToClose.ordersCount,
+        expectedCash,
+        actualCash,
+        variance,
+        notes: closeNotesInput || "",
+        closedAt: closedAtIso,
+      });
+
       toast.success(
-        pick(`تم اعتماد وإغلاق وردية ${shiftToClose.cashierName}`, `Shift closed for ${shiftToClose.cashierName}`)
+        pick(`تم اعتماد وإغلاق وردية ${shiftToClose.cashierName} — تم فتح تقرير التقفيل`, `Shift closed for ${shiftToClose.cashierName} — Closing report opened`)
       );
       setShiftToClose(null);
+      setActiveTab("day_closing_report");
       await fetchBranchShifts();
     } catch (err) {
       console.error(err);
@@ -1302,12 +1365,95 @@ function BranchManagerPage() {
       <div className={activeTab === "shifts" ? "grid gap-6 lg:grid-cols-3" : "space-y-6"}>
         <div className={activeTab === "shifts" ? "lg:col-span-2 space-y-6" : "space-y-6"}>
           {activeTab === "day_closing_report" && (
-            <DayClosingReportView
-              branchId={selectedBranchId}
-              branchLabel={pick(selectedBranchInfo.ar, selectedBranchInfo.en)}
-              branchOrders={branchOrders}
-              branchShifts={enrichedShifts}
-            />
+            <div className="space-y-4">
+              {lastClosedShiftReport && (
+                <div className="rounded-2xl border-2 border-emerald-500/40 bg-emerald-50/70 dark:bg-emerald-950/25 p-4 shadow-sm space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-500/20 pb-2.5">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                      <div>
+                        <h3 className="text-sm font-black text-foreground">
+                          {pick(
+                            `تقرير تقفيل الوردية المعتمد — ${lastClosedShiftReport.cashierName}`,
+                            `Approved Shift Closing Report — ${lastClosedShiftReport.cashierName}`
+                          )}
+                        </h3>
+                        <p className="text-[11px] font-mono text-muted-foreground">
+                          {lastClosedShiftReport.shiftNumber} • {n(lastClosedShiftReport.ordersCount)} {pick("طلب", "orders")}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Btn variant="outline" size="sm" onClick={() => window.print()} className="gap-1.5 text-xs">
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>{pick("طباعة التقرير", "Print Report")}</span>
+                      </Btn>
+                      <button
+                        type="button"
+                        onClick={() => setLastClosedShiftReport(null)}
+                        className="px-2 py-1 rounded-lg border border-border text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 text-xs">
+                    <div className="rounded-xl border border-border/70 bg-card p-2.5">
+                      <span className="text-[10px] text-muted-foreground block">{pick("الرصيد الافتتاحي", "Opening Cash")}</span>
+                      <span className="font-mono font-bold">{money(lastClosedShiftReport.openingCash)}</span>
+                    </div>
+                    <div className="rounded-xl border border-border/70 bg-card p-2.5">
+                      <span className="text-[10px] text-muted-foreground block">{pick("مبيعات الكاش", "Cash Sales")}</span>
+                      <span className="font-mono font-bold text-emerald-600">{money(lastClosedShiftReport.cashSales)}</span>
+                    </div>
+                    <div className="rounded-xl border border-border/70 bg-card p-2.5">
+                      <span className="text-[10px] text-muted-foreground block">{pick("المتوقع بالدرج", "Expected Cash")}</span>
+                      <span className="font-mono font-bold">{money(lastClosedShiftReport.expectedCash)}</span>
+                    </div>
+                    <div className="rounded-xl border border-primary/40 bg-primary/5 p-2.5">
+                      <span className="text-[10px] text-primary font-bold block">{pick("النقدية الفعلية المدخلة", "Actual Counted Cash")}</span>
+                      <span className="font-mono font-black text-primary">{money(lastClosedShiftReport.actualCash)}</span>
+                    </div>
+                    <div className="rounded-xl border border-border/70 bg-card p-2.5">
+                      <span className="text-[10px] text-muted-foreground block">{pick("العجز / الزيادة", "Variance")}</span>
+                      <span
+                        className={`font-mono font-black ${
+                          lastClosedShiftReport.variance === 0
+                            ? "text-emerald-600"
+                            : lastClosedShiftReport.variance > 0
+                            ? "text-blue-600"
+                            : "text-rose-600"
+                        }`}
+                      >
+                        {lastClosedShiftReport.variance === 0
+                          ? pick("مطابق (0.00)", "Balanced (0.00)")
+                          : lastClosedShiftReport.variance > 0
+                          ? `+${money(lastClosedShiftReport.variance)}`
+                          : money(lastClosedShiftReport.variance)}
+                      </span>
+                    </div>
+                    <div className="rounded-xl border border-border/70 bg-card p-2.5">
+                      <span className="text-[10px] text-muted-foreground block">{pick("فيزا ومحافظ", "Card & Wallet")}</span>
+                      <span className="font-mono font-bold">
+                        {money(lastClosedShiftReport.cardSales + lastClosedShiftReport.walletSales)}
+                      </span>
+                    </div>
+                    <div className="rounded-xl border border-border/70 bg-card p-2.5">
+                      <span className="text-[10px] text-muted-foreground block">{pick("إجمالي المبيعات", "Total Sales")}</span>
+                      <span className="font-mono font-black text-foreground">{money(lastClosedShiftReport.totalSales)}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <DayClosingReportView
+                branchId={selectedBranchId}
+                branchLabel={pick(selectedBranchInfo.ar, selectedBranchInfo.en)}
+                branchOrders={branchOrders}
+                branchShifts={enrichedShifts}
+              />
+            </div>
           )}
 
           {activeTab === "cashier_monthly" && (
@@ -2082,61 +2228,28 @@ function BranchManagerPage() {
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5 text-xs bg-muted/40 p-3.5 rounded-xl border border-border/60">
-                <div>
-                  <span className="text-muted-foreground block">{pick("الرصيد الافتتاحي", "Opening Cash")}</span>
-                  <span className="font-mono font-bold">{money(shiftToClose.openingCash)}</span>
-                </div>
-                <div>
-                  <span className="text-muted-foreground block">{pick("مبيعات الكاش", "Cash Sales")}</span>
-                  <span className="font-mono font-bold text-emerald-600">{money(shiftToClose.cashSales)}</span>
-                </div>
-                <div>
-                  <span className="text-muted-foreground block">{pick("مبيعات الفيزا والمحافظ", "Card & Wallet")}</span>
-                  <span className="font-mono font-bold">{money(shiftToClose.cardSales + shiftToClose.walletSales)}</span>
-                </div>
-                <div>
-                  <span className="text-muted-foreground block">{pick("المتوقع في الدرج", "Expected in Drawer")}</span>
-                  <span className="font-mono font-black text-primary">
-                    {money(shiftToClose.openingCash + shiftToClose.cashSales)}
-                  </span>
-                </div>
+              <div className="rounded-xl border border-amber-500/30 bg-amber-50/70 dark:bg-amber-950/20 p-3 text-xs space-y-1">
+                <p className="font-bold text-amber-800 dark:text-amber-300">
+                  🔒 {pick("جرد النقدية الفعلي (تظهر تقارير التقفيل والعجز/الزيادة بعد إدخال النقدية)", "Blind Cash Count (Closing report & variance appear after entering cash)")}
+                </p>
+                <p className="text-[11px] text-muted-foreground font-mono">
+                  {shiftToClose.shiftNumber} • {pick("الرصيد الافتتاحي:", "Opening:")} {money(shiftToClose.openingCash)}
+                </p>
               </div>
 
               <div className="space-y-3 text-xs">
                 <div>
-                  <label className="block font-bold mb-1">{pick("النقدية الفعلية المعدودة بالدرج", "Actual Counted Cash")}</label>
+                  <label className="block font-bold mb-1">{pick("النقدية الفعلية المعدودة بالدرج *", "Actual Counted Cash *")}</label>
                   <input
                     type="number"
                     min={0}
+                    step="any"
+                    autoFocus
                     value={countedCashInput}
                     onChange={(e) => setCountedCashInput(e.target.value)}
-                    className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono font-black text-sm"
+                    placeholder={pick("أدخل المبلغ الفعلي الموجود بالدرج...", "Enter actual counted cash...")}
+                    className="w-full rounded-xl border border-primary/50 bg-background px-3 py-2 font-mono font-black text-sm"
                   />
-                  {(() => {
-                    const actual = Number(countedCashInput) || 0;
-                    const exp = shiftToClose.openingCash + shiftToClose.cashSales;
-                    const diff = actual - exp;
-                    return (
-                      <div className="mt-1.5 flex items-center gap-1.5 font-bold">
-                        {diff === 0 ? (
-                          <span className="text-emerald-600 flex items-center gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            {pick("مطابق تماماً (0.00)", "Balanced (0.00)")}
-                          </span>
-                        ) : diff > 0 ? (
-                          <span className="text-emerald-600">
-                            {pick(`زيادة في الصندوق: +${money(diff)}`, `Surplus: +${money(diff)}`)}
-                          </span>
-                        ) : (
-                          <span className="text-rose-600 flex items-center gap-1">
-                            <AlertTriangle className="w-3.5 h-3.5" />
-                            {pick(`عجز في الصندوق: ${money(diff)}`, `Shortage: ${money(diff)}`)}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })()}
                 </div>
 
                 <div>
@@ -2158,7 +2271,7 @@ function BranchManagerPage() {
                 <Btn size="sm" onClick={handleConfirmCloseShift} disabled={submittingClose}>
                   {submittingClose
                     ? pick("جاري الإغلاق...", "Closing...")
-                    : pick("اعتماد إغلاق الوردية", "Confirm Close Shift")}
+                    : pick("اعتماد النقدية وعرض تقرير التقفيل", "Confirm Cash & Show Closing Report")}
                 </Btn>
               </div>
             </div>
