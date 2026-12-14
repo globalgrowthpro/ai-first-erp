@@ -5,6 +5,7 @@ import {
   Calendar,
   Check,
   ChevronDown,
+  Clock,
   Download,
   Printer,
   RefreshCw,
@@ -32,6 +33,42 @@ export const Route = createFileRoute("/branch-sales")({
   }),
   component: BranchSalesReportPage,
 });
+
+const BS_CAIRO_YMD_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Africa/Cairo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+const BS_CAIRO_HM_FMT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Africa/Cairo",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+function addDaysYmd(ymd: string, deltaDays: number): string {
+  const [y = 2026, m = 1, d = 1] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + deltaDays, 12, 0, 0)).toISOString().slice(0, 10);
+}
+
+function extractCairoYmdHm(raw?: string | number | Date): { ymd: string; hm: string } | null {
+  if (!raw) return null;
+  try {
+    const d = raw instanceof Date ? raw : new Date(raw);
+    if (!Number.isNaN(d.getTime())) {
+      const ymd = BS_CAIRO_YMD_FMT.format(d);
+      const rawHm = BS_CAIRO_HM_FMT.format(d);
+      const hm = rawHm.startsWith("24:") ? `00:${rawHm.slice(3)}` : rawHm;
+      return { ymd, hm };
+    }
+  } catch {}
+  return null;
+}
+
+const DEFAULT_BRANCH_TIME_FROM = "09:00";
+const DEFAULT_BRANCH_TIME_TO = "05:00";
 
 function getCairoDateKey(dateInput: string | number | Date): string {
   return getBusinessDateKey(dateInput);
@@ -144,6 +181,8 @@ function BranchSalesReportPage() {
   usePosBusinessDayStore();
   const [fromDate, setFromDate] = useState<string>(todayCairo);
   const [toDate, setToDate] = useState<string>(todayCairo);
+  const [timeFrom, setTimeFrom] = useState<string>(DEFAULT_BRANCH_TIME_FROM);
+  const [timeTo, setTimeTo] = useState<string>(DEFAULT_BRANCH_TIME_TO);
   const [selectedBranch, setSelectedBranch] = useState<string>("all");
   const [branchMenuOpen, setBranchMenuOpen] = useState<boolean>(false);
   const [branchSearch, setBranchSearch] = useState<string>("");
@@ -177,17 +216,43 @@ function BranchSalesReportPage() {
     if (preset === "today") {
       setFromDate(today);
       setToDate(today);
+      if (!timeFrom && !timeTo) {
+        setTimeFrom(DEFAULT_BRANCH_TIME_FROM);
+        setTimeTo(DEFAULT_BRANCH_TIME_TO);
+      }
     } else if (preset === "week") {
       const start = new Date(now);
       start.setDate(start.getDate() - 6);
       setFromDate(getCairoDateKey(start));
       setToDate(today);
+      if (!timeFrom && !timeTo) {
+        setTimeFrom(DEFAULT_BRANCH_TIME_FROM);
+        setTimeTo(DEFAULT_BRANCH_TIME_TO);
+      }
     } else if (preset === "month") {
       setFromDate(today.slice(0, 8) + "01");
       setToDate(today);
+      if (!timeFrom && !timeTo) {
+        setTimeFrom(DEFAULT_BRANCH_TIME_FROM);
+        setTimeTo(DEFAULT_BRANCH_TIME_TO);
+      }
     } else {
       setFromDate("");
       setToDate("");
+      setTimeFrom("");
+      setTimeTo("");
+    }
+  };
+
+  const handleDateInputChange = (nextFrom: string, nextTo: string) => {
+    setFromDate(nextFrom);
+    setToDate(nextTo);
+    if (!nextFrom && !nextTo) {
+      setTimeFrom("");
+      setTimeTo("");
+    } else if (!timeFrom && !timeTo) {
+      setTimeFrom(DEFAULT_BRANCH_TIME_FROM);
+      setTimeTo(DEFAULT_BRANCH_TIME_TO);
     }
   };
 
@@ -228,14 +293,45 @@ function BranchSalesReportPage() {
         if (!matchesId && !matchesName) return false;
       }
       if (fromDate || toDate) {
-        const dKey = getCairoDateKey(o.createdAt);
-        if (!dKey) return false;
-        if (fromDate && dKey < fromDate) return false;
-        if (toDate && dKey > toDate) return false;
+        const ymdHm = extractCairoYmdHm(o.createdAt);
+        if (ymdHm) {
+          const orderStamp = `${ymdHm.ymd} ${ymdHm.hm}`;
+          const endBase = toDate || fromDate;
+          const isOvernight = Boolean(timeFrom && timeTo && timeTo <= timeFrom);
+          const endDate = endBase ? (isOvernight ? addDaysYmd(endBase, 1) : endBase) : "";
+          if (fromDate) {
+            const startStamp = `${fromDate} ${timeFrom || "00:00"}`;
+            if (orderStamp < startStamp) return false;
+          }
+          if (endDate) {
+            const endStamp = `${endDate} ${timeTo || "23:59"}`;
+            if (orderStamp > endStamp) return false;
+          }
+        } else {
+          const dKey = getCairoDateKey(o.createdAt);
+          if (!dKey) return false;
+          if (fromDate && dKey < fromDate) return false;
+          if (toDate && dKey > toDate) return false;
+        }
+      } else if (timeFrom || timeTo) {
+        const ymdHm = extractCairoYmdHm(o.createdAt);
+        if (!ymdHm) return false;
+        const hm = ymdHm.hm;
+        if (timeFrom && timeTo) {
+          if (timeFrom <= timeTo) {
+            if (hm < timeFrom || hm > timeTo) return false;
+          } else {
+            if (hm < timeFrom && hm > timeTo) return false;
+          }
+        } else if (timeFrom && hm < timeFrom) {
+          return false;
+        } else if (timeTo && hm > timeTo) {
+          return false;
+        }
       }
       return true;
     });
-  }, [mounted, orders, effectiveBranch, branchMap, dbBranches, fromDate, toDate]);
+  }, [mounted, orders, effectiveBranch, branchMap, dbBranches, fromDate, toDate, timeFrom, timeTo]);
 
   const branchRows = useMemo<BranchSummaryRow[]>(() => {
     const map = new Map<string, BranchSummaryRow>();
@@ -657,7 +753,7 @@ function BranchSalesReportPage() {
             <input
               type="date"
               value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
+              onChange={(e) => handleDateInputChange(e.target.value, toDate)}
               className="rounded-lg border border-border bg-background px-2 py-1 text-xs font-mono font-bold"
             />
           </div>
@@ -667,9 +763,33 @@ function BranchSalesReportPage() {
             <input
               type="date"
               value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
+              onChange={(e) => handleDateInputChange(fromDate, e.target.value)}
               className="rounded-lg border border-border bg-background px-2 py-1 text-xs font-mono font-bold"
             />
+          </div>
+
+          <div className="flex items-center gap-1.5 rounded-lg border border-border bg-background px-2 py-1">
+            <Clock className="size-3.5 text-primary shrink-0" />
+            <span className="font-bold text-muted-foreground">{pick("من:", "From:")}</span>
+            <input
+              type="time"
+              value={timeFrom}
+              onChange={(e) => setTimeFrom(e.target.value)}
+              className="bg-transparent text-xs font-mono font-bold focus:outline-none cursor-pointer"
+            />
+            <span className="text-muted-foreground/40">|</span>
+            <span className="font-bold text-muted-foreground">{pick("إلى:", "To:")}</span>
+            <input
+              type="time"
+              value={timeTo}
+              onChange={(e) => setTimeTo(e.target.value)}
+              className="bg-transparent text-xs font-mono font-bold focus:outline-none cursor-pointer"
+            />
+            {(fromDate || toDate) && timeFrom && timeTo && timeTo <= timeFrom && (
+              <span className="px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-700 dark:text-blue-300 text-[10px] font-bold whitespace-nowrap">
+                {pick("اليوم التالي", "Next day")}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1 ms-auto">
@@ -713,10 +833,19 @@ function BranchSalesReportPage() {
             {pick(effectiveBranchLabel.ar, effectiveBranchLabel.en)}
           </span>
           <span>
-            {pick("من:", "From:")} <span className="font-mono">{fromDate || "—"}</span>
+            {pick("من:", "From:")}{" "}
+            <span className="font-mono">
+              {fromDate || "—"} {timeFrom || ""}
+            </span>
           </span>
           <span>
-            {pick("إلى:", "To:")} <span className="font-mono">{toDate || "—"}</span>
+            {pick("إلى:", "To:")}{" "}
+            <span className="font-mono">
+              {toDate
+                ? (timeFrom && timeTo && timeTo <= timeFrom ? addDaysYmd(toDate, 1) : toDate)
+                : "—"}{" "}
+              {timeTo || ""}
+            </span>
           </span>
         </div>
 
