@@ -259,12 +259,23 @@ function Dashboard() {
   );
 
   // Today's VAT (14%) & Discounts from live POS orders (and corporate sales invoices for Admin)
+  // For tax-inclusive POS orders where tax_amount is stored as 0, extract 14% VAT = total * 14 / 114
   const todayTaxAmount = useMemo(() => {
-    const posVat = todayPosOrders.reduce((sum, o) => sum + (Number(o.vatAmount) || 0), 0);
+    const posVat = todayPosOrders.reduce((sum, o) => {
+      const explicitVat = Number(o.vatAmount) || 0;
+      if (explicitVat > 0) return sum + explicitVat;
+      const tot = Number(o.total) || 0;
+      return sum + (tot > 0 ? (tot * 14) / 114 : 0);
+    }, 0);
     const invVat = isBranchScoped
       ? 0
-      : todaySalesInvoices.reduce((sum, inv) => sum + (Number(inv.taxAmount) || 0), 0);
-    return posVat + invVat;
+      : todaySalesInvoices.reduce((sum, inv) => {
+          const explicitVat = Number(inv.taxAmount) || 0;
+          if (explicitVat > 0) return sum + explicitVat;
+          const amt = Number(inv.amount) || 0;
+          return sum + (amt > 0 ? (amt * 14) / 114 : 0);
+        }, 0);
+    return Math.round((posVat + invVat) * 100) / 100;
   }, [todayPosOrders, todaySalesInvoices, isBranchScoped]);
 
   const todayDiscountAmount = useMemo(() => {
@@ -405,26 +416,52 @@ function Dashboard() {
     }));
   }, [posOrders, salesInvoices, purchaseBills, lang, isBranchScoped, todayStr]);
 
-  const branchPaymentBreakdown = useMemo(() => {
-    const buckets = [
+  const todayPaymentBreakdown = useMemo(() => {
+    const buckets: Array<{ key: string; ar: string; en: string; icon: string; count: number; total: number }> = [
       { key: "cash", ar: "كاش", en: "Cash", icon: "💵", count: 0, total: 0 },
-      { key: "card", ar: "فيزا", en: "Visa", icon: "💳", count: 0, total: 0 },
-      { key: "wallet", ar: "محفظة", en: "Wallet", icon: "📱", count: 0, total: 0 },
+      { key: "card", ar: "فيزا / شبكة", en: "Visa / Card", icon: "💳", count: 0, total: 0 },
+      { key: "visa_bank_misr", ar: "فيزا بنك مصر", en: "Visa Bank Misr", icon: "🏦", count: 0, total: 0 },
+      { key: "visa_talabat", ar: "فيزا طلبات", en: "Visa Talabat", icon: "🛵", count: 0, total: 0 },
+      { key: "wallet", ar: "إنستاباي / محفظة", en: "InstaPay / Wallet", icon: "📱", count: 0, total: 0 },
       { key: "talabat", ar: "طلبات", en: "Talabat", icon: "🛵", count: 0, total: 0 },
       { key: "waffarha_voucher", ar: "وفرها", en: "Waffarha", icon: "🎟️", count: 0, total: 0 },
+      { key: "fawry", ar: "فوري / أمان", en: "Fawry / Aman", icon: "⚡", count: 0, total: 0 },
+      { key: "valu", ar: "تقسيط (ValU)", en: "ValU BNPL", icon: "🛍️", count: 0, total: 0 },
+      { key: "bank_transfer", ar: "تحويل بنكي", en: "Bank Transfer", icon: "🏦", count: 0, total: 0 },
+      { key: "credit", ar: "آجل / حساب عميل", en: "On Account", icon: "🏢", count: 0, total: 0 },
+      { key: "split", ar: "دفع مجزأ", en: "Split Pay", icon: "🔄", count: 0, total: 0 },
     ];
+    const byKey = new Map(buckets.map((b) => [b.key, b]));
+
     for (const o of todayPosOrders) {
+      const pm = String(o.paymentMethod || "").toLowerCase().trim();
+      const plat = String(o.orderPlatform || "").toLowerCase().trim();
       const key =
-        o.paymentMethod === "talabat" || o.orderPlatform === "talabat"
-          ? "talabat"
-          : o.paymentMethod === "waffarha_voucher" || o.orderPlatform === "waffarha"
-            ? "waffarha_voucher"
-            : o.paymentMethod || "cash";
-      const found = buckets.find((b) => b.key === key);
-      if (found) {
-        found.count += 1;
-        found.total += Number(o.total) || 0;
+        pm === "visa_talabat"
+          ? "visa_talabat"
+          : pm === "visa_bank_misr"
+            ? "visa_bank_misr"
+            : pm === "talabat" || pm === "talabat_app" || plat === "talabat"
+              ? "talabat"
+              : pm === "waffarha_voucher" || pm === "waffarha" || pm === "voucher" || plat === "waffarha"
+                ? "waffarha_voucher"
+                : pm || "cash";
+
+      let found = byKey.get(key);
+      if (!found) {
+        found = {
+          key,
+          ar: o.paymentMethodLabel || key,
+          en: o.paymentMethodLabel || key,
+          icon: "💳",
+          count: 0,
+          total: 0,
+        };
+        buckets.push(found);
+        byKey.set(key, found);
       }
+      found.count += 1;
+      found.total += Number(o.total) || 0;
     }
     return buckets;
   }, [todayPosOrders]);
@@ -589,29 +626,13 @@ function Dashboard() {
 
       {/* Top Dynamic KPI Cards: Scoped 6-card view for Branch Manager, Full 12-card view for Admin */}
       {isBranchScoped ? (
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6">
-            <KpiCard label={pick("مبيعات الفرع اليوم", "Branch Today Sales")} value={money(todayPosSales)} color="rose" />
-            <KpiCard label={pick("عدد طلبات الفرع اليوم", "Branch Orders Today")} value={`${n(todayPosOrders.length)} ${pick("طلب", "Orders")}`} color="fuchsia" />
-            <KpiCard label={t("kpi_avgTicket")} value={money(avgTicket)} color="teal" />
-            <KpiCard label={pick("نقدية الفرع (كاش اليوم)", "Branch Cash Today")} value={money(liveCash)} color="emerald" />
-            <KpiCard label={pick("ضريبة القيمة المضافة اليوم", "Today's VAT (14%)")} value={money(todayTaxAmount)} color="violet" />
-            <KpiCard label={pick("إجمالي الخصومات اليوم", "Today's Discounts")} value={money(todayDiscountAmount)} color="sky" />
-          </div>
-
-          <Panel title={pick("توزيع طرق الدفع بالفرع اليوم", "Today's Branch Payment Breakdown")}>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              {branchPaymentBreakdown.map((b) => (
-                <div key={b.key} className="surface-flat rounded-xl border border-border/70 p-3 flex flex-col gap-1">
-                  <div className="flex items-center justify-between text-xs font-bold text-muted-foreground">
-                    <span>{b.icon} {pick(b.ar, b.en)}</span>
-                    <span className="font-mono text-[11px] text-foreground">{n(b.count)}</span>
-                  </div>
-                  <div className="font-mono font-black text-sm text-foreground">{money(b.total)}</div>
-                </div>
-              ))}
-            </div>
-          </Panel>
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6">
+          <KpiCard label={pick("مبيعات الفرع اليوم", "Branch Today Sales")} value={money(todayPosSales)} color="rose" />
+          <KpiCard label={pick("عدد طلبات الفرع اليوم", "Branch Orders Today")} value={`${n(todayPosOrders.length)} ${pick("طلب", "Orders")}`} color="fuchsia" />
+          <KpiCard label={t("kpi_avgTicket")} value={money(avgTicket)} color="teal" />
+          <KpiCard label={pick("نقدية الفرع (كاش اليوم)", "Branch Cash Today")} value={money(liveCash)} color="emerald" />
+          <KpiCard label={pick("ضريبة القيمة المضافة اليوم", "Today's VAT (14%)")} value={money(todayTaxAmount)} color="violet" />
+          <KpiCard label={pick("إجمالي الخصومات اليوم", "Today's Discounts")} value={money(todayDiscountAmount)} color="sky" />
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
@@ -630,6 +651,29 @@ function Dashboard() {
           <KpiCard label={pick("إجمالي الخصومات اليوم", "Today's Discounts")} value={money(todayDiscountAmount)} color="sky" />
         </div>
       )}
+
+      {/* All Payment Methods Breakdown (Admin & Branch Manager) */}
+      <div className="mt-4">
+        <Panel
+          title={
+            isBranchScoped
+              ? pick("توزيع طرق الدفع بالفرع اليوم", "Today's Branch Payment Breakdown")
+              : pick("توزيع طرق الدفع اليوم (كافة الطرق)", "Today's Payment Methods Breakdown")
+          }
+        >
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+            {todayPaymentBreakdown.map((b) => (
+              <div key={b.key} className="surface-flat rounded-xl border border-border/70 p-3 flex flex-col gap-1">
+                <div className="flex items-center justify-between text-xs font-bold text-muted-foreground gap-1">
+                  <span className="truncate">{b.icon} {pick(b.ar, b.en)}</span>
+                  <span className="font-mono text-[11px] text-foreground shrink-0">{n(b.count)}</span>
+                </div>
+                <div className="font-mono font-black text-sm text-foreground">{money(b.total)}</div>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-3 mt-6">
         {/* Dynamic 7-Day Trend Chart */}
