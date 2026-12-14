@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import {
   ArrowLeftRight,
   TrendingDown,
@@ -6,6 +6,8 @@ import {
   SlidersHorizontal,
   Plus,
   FileSpreadsheet,
+  Upload,
+  Download,
   RotateCcw,
   Search,
   Filter,
@@ -13,6 +15,7 @@ import {
   Warehouse as WarehouseIcon,
   Package,
   AlertCircle,
+  CheckCircle2,
   FileText,
   Printer,
   X,
@@ -21,6 +24,7 @@ import {
   Check,
 } from "lucide-react";
 import * as XLSX from "xlsx";
+import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
 import { Btn, TablePagination, usePagination } from "@/components/kit";
 import {
@@ -70,6 +74,28 @@ export function StockMovementsTab({
   // Modal States
   const [isRecordModalOpen, setIsRecordModalOpen] = useState(false);
   const [selectedVoucher, setSelectedVoucher] = useState<StockMovementRecord | null>(null);
+
+  // Excel Import Modal States
+  interface ParsedImportRow {
+    rowNum: number;
+    skuInput: string;
+    product?: InventoryProduct | undefined;
+    moveType: StockMoveType;
+    quantity: number;
+    fromWarehouseId?: string | undefined;
+    fromWarehouseLabel?: string | undefined;
+    toWarehouseId?: string | undefined;
+    toWarehouseLabel?: string | undefined;
+    unitCost?: number | undefined;
+    reference: string;
+    movedAt?: string | undefined;
+    error?: string | undefined;
+  }
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [importFileName, setImportFileName] = useState("");
+  const [parsedImportRows, setParsedImportRows] = useState<ParsedImportRow[]>([]);
+  const [isImportingRows, setIsImportingRows] = useState(false);
+  const importFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Form States for New Movement
   const [formMoveType, setFormMoveType] = useState<StockMoveType>("in");
@@ -468,6 +494,245 @@ export function StockMovementsTab({
     safeDownloadWorkbook(workbook, `سجل_حركات_المخزون_${dateSuffix}.xlsx`);
   };
 
+  const handleDownloadImportTemplate = () => {
+    const sampleProd1 = products[0];
+    const sampleProd2 = products[1] || products[0];
+    const sampleWh1 = warehouses[0];
+    const sampleWh2 = warehouses[1] || warehouses[0];
+
+    const templateRows = [
+      {
+        "كود الصنف (SKU)": sampleProd1?.sku || "SKU-001",
+        "نوع الحركة (in/out/transfer/adjustment)": "in",
+        "الكمية": 50,
+        "من مخزن (كود أو اسم)": "",
+        "إلى مخزن (كود أو اسم)": sampleWh1?.code || sampleWh1?.name.ar || "WH-MAIN",
+        "التكلفة للوحدة (اختياري)": sampleProd1?.costPrice || 0,
+        "المرجع / السبب (اختياري)": "توريد رصيد افتتاحي",
+        "التاريخ (اختياري YYYY-MM-DD)": new Date().toISOString().slice(0, 10),
+      },
+      {
+        "كود الصنف (SKU)": sampleProd2?.sku || "SKU-002",
+        "نوع الحركة (in/out/transfer/adjustment)": "transfer",
+        "الكمية": 15,
+        "من مخزن (كود أو اسم)": sampleWh1?.code || sampleWh1?.name.ar || "WH-MAIN",
+        "إلى مخزن (كود أو اسم)": sampleWh2?.code || sampleWh2?.name.ar || "WH-BR1",
+        "التكلفة للوحدة (اختياري)": "",
+        "المرجع / السبب (اختياري)": "تحويل بين المخازن",
+        "التاريخ (اختياري YYYY-MM-DD)": new Date().toISOString().slice(0, 10),
+      },
+      {
+        "كود الصنف (SKU)": sampleProd1?.sku || "SKU-001",
+        "نوع الحركة (in/out/transfer/adjustment)": "out",
+        "الكمية": 5,
+        "من مخزن (كود أو اسم)": sampleWh1?.code || sampleWh1?.name.ar || "WH-MAIN",
+        "إلى مخزن (كود أو اسم)": "",
+        "التكلفة للوحدة (اختياري)": "",
+        "المرجع / السبب (اختياري)": "صرف تشغيل",
+        "التاريخ (اختياري YYYY-MM-DD)": new Date().toISOString().slice(0, 10),
+      },
+    ];
+
+    const tplSheet = XLSX.utils.json_to_sheet(templateRows);
+    tplSheet["!cols"] = Object.keys(templateRows[0] || {}).map((k) => ({ wch: Math.max(k.length + 4, 22) }));
+
+    const refRows = products.slice(0, 200).map((p, idx) => ({
+      "كود الصنف (SKU)": p.sku,
+      "اسم الصنف": p.name.ar,
+      "سعر التكلفة": p.costPrice,
+      "كود المخزن": warehouses[idx]?.code || "",
+      "اسم المخزن": warehouses[idx]?.name.ar || "",
+    }));
+    const refSheet = XLSX.utils.json_to_sheet(refRows.length > 0 ? refRows : [{ "ملاحظة": "لا توجد أصناف" }]);
+    refSheet["!cols"] = [{ wch: 20 }, { wch: 32 }, { wch: 14 }, { wch: 18 }, { wch: 28 }];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, tplSheet, "نموذج_حركات_المخزون");
+    XLSX.utils.book_append_sheet(wb, refSheet, "مرجع_الأصناف_والمخازن");
+    safeDownloadWorkbook(wb, "نموذج_استيراد_حركات_المخزون.xlsx");
+    toast.success(pick({ ar: "تم تحميل نموذج Excel الجاهز بنجاح", en: "Excel import template downloaded" }));
+  };
+
+  const normalizeImportText = (v: unknown) =>
+    String(v ?? "")
+      .trim()
+      .toLowerCase()
+      .replace(/[أإآ]/g, "ا")
+      .replace(/ة/g, "ه")
+      .replace(/ى/g, "ي")
+      .replace(/\s+/g, " ");
+
+  const parseMoveTypeCell = (raw: unknown): StockMoveType | null => {
+    const t = normalizeImportText(raw);
+    if (!t) return null;
+    if (["in", "inbound", "receipt", "استلام", "اضافه", "وارد", "توريد", "شراء"].some((k) => t === k || t.includes(k))) return "in";
+    if (["out", "outbound", "issue", "صرف", "منصرف", "سحب", "اخراج"].some((k) => t === k || t.includes(k))) return "out";
+    if (["transfer", "تحويل", "نقل"].some((k) => t === k || t.includes(k))) return "transfer";
+    if (["adjustment", "adjust", "تسويه", "جرد"].some((k) => t === k || t.includes(k))) return "adjustment";
+    return null;
+  };
+
+  const findWarehouseMatch = (raw: unknown): InventoryWarehouse | undefined => {
+    const q = normalizeImportText(raw);
+    if (!q) return undefined;
+    return warehouses.find(
+      (w) =>
+        normalizeImportText(w.id) === q ||
+        normalizeImportText(w.code) === q ||
+        normalizeImportText(w.name.ar) === q ||
+        normalizeImportText(w.name.en) === q ||
+        normalizeImportText(w.name.ar).includes(q)
+    );
+  };
+
+  const findProductMatch = (raw: unknown): InventoryProduct | undefined => {
+    const q = normalizeImportText(raw);
+    if (!q) return undefined;
+    return products.find(
+      (p) =>
+        normalizeImportText(p.sku) === q ||
+        normalizeImportText(p.id) === q ||
+        normalizeImportText(p.name.ar) === q ||
+        normalizeImportText(p.name.en) === q
+    );
+  };
+
+  const handleImportFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportFileName(file.name);
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: "array" });
+      const firstSheetName = wb.SheetNames[0];
+      if (!firstSheetName) {
+        toast.error(pick({ ar: "ملف Excel فارغ", en: "Excel file is empty" }));
+        return;
+      }
+      const rawRows = XLSX.utils.sheet_to_json<Record<string, any>>(wb.Sheets[firstSheetName]!, { defval: "" });
+      const pickCol = (row: Record<string, any>, candidates: string[]) => {
+        for (const c of candidates) {
+          if (row[c] !== undefined && String(row[c]).trim() !== "") return row[c];
+        }
+        const keys = Object.keys(row);
+        for (const k of keys) {
+          const nk = normalizeImportText(k);
+          if (candidates.some((c) => nk.includes(normalizeImportText(c)))) {
+            if (String(row[k]).trim() !== "") return row[k];
+          }
+        }
+        return "";
+      };
+
+      const parsed: ParsedImportRow[] = rawRows.map((row, idx) => {
+        const skuInput = String(
+          pickCol(row, ["كود الصنف (SKU)", "كود الصنف", "SKU", "sku", "Product", "اسم المنتج"])
+        ).trim();
+        const typeRaw = pickCol(row, ["نوع الحركة (in/out/transfer/adjustment)", "نوع الحركة", "Move Type", "type"]);
+        const qtyRaw = pickCol(row, ["الكمية", "Quantity", "qty"]);
+        const fromWhRaw = pickCol(row, ["من مخزن (كود أو اسم)", "من مخزن", "From Warehouse", "from_warehouse"]);
+        const toWhRaw = pickCol(row, ["إلى مخزن (كود أو اسم)", "إلى مخزن", "To Warehouse", "to_warehouse"]);
+        const costRaw = pickCol(row, ["التكلفة للوحدة (اختياري)", "التكلفة للوحدة", "التكلفة", "Unit Cost", "cost"]);
+        const refRaw = pickCol(row, ["المرجع / السبب (اختياري)", "المرجع / السبب", "المرجع", "Reference", "reason"]);
+        const dateRaw = pickCol(row, ["التاريخ (اختياري YYYY-MM-DD)", "التاريخ", "Date", "moved_at"]);
+
+        const product = findProductMatch(skuInput);
+        const moveType = parseMoveTypeCell(typeRaw);
+        const quantity = Math.abs(Number(qtyRaw) || 0);
+        const fromWh = findWarehouseMatch(fromWhRaw);
+        const toWh = findWarehouseMatch(toWhRaw);
+        const unitCost = String(costRaw).trim() !== "" && !Number.isNaN(Number(costRaw)) ? Number(costRaw) : undefined;
+        const reference = String(refRaw || "").trim() || "EXCEL-IMPORT";
+
+        let movedAt: string | undefined;
+        if (String(dateRaw).trim()) {
+          const d = new Date(String(dateRaw).trim());
+          if (!Number.isNaN(d.getTime())) movedAt = d.toISOString();
+        }
+
+        const errors: string[] = [];
+        if (!product) errors.push(pick({ ar: `الصنف غير موجود (${skuInput || "-"})`, en: `Product not found (${skuInput || "-"})` }));
+        if (!moveType) errors.push(pick({ ar: `نوع حركة غير صالح (${typeRaw || "-"})`, en: `Invalid move type (${typeRaw || "-"})` }));
+        if (quantity <= 0) errors.push(pick({ ar: "الكمية يجب أن تكون أكبر من 0", en: "Quantity must be > 0" }));
+        if ((moveType === "in" || moveType === "adjustment" || moveType === "transfer") && !toWh) {
+          errors.push(pick({ ar: "المخزن المستلم مطلوب", en: "Destination warehouse required" }));
+        }
+        if ((moveType === "out" || moveType === "transfer") && !fromWh) {
+          errors.push(pick({ ar: "المخزن المصدر مطلوب", en: "Source warehouse required" }));
+        }
+
+        return {
+          rowNum: idx + 2,
+          skuInput,
+          product,
+          moveType: moveType || "in",
+          quantity,
+          fromWarehouseId: fromWh?.id,
+          fromWarehouseLabel: fromWh ? pick(fromWh.name) : String(fromWhRaw || ""),
+          toWarehouseId: toWh?.id,
+          toWarehouseLabel: toWh ? pick(toWh.name) : String(toWhRaw || ""),
+          unitCost,
+          reference,
+          movedAt,
+          error: errors.length > 0 ? errors.join(" • ") : undefined,
+        };
+      });
+
+      setParsedImportRows(parsed);
+    } catch (err: any) {
+      toast.error(pick({ ar: "تعذر قراءة ملف Excel", en: "Failed to read Excel file" }));
+      console.error(err);
+    } finally {
+      if (e.target) e.target.value = "";
+    }
+  };
+
+  const handleConfirmImportRows = async () => {
+    const validRows = parsedImportRows.filter((r) => !r.error && r.product);
+    if (validRows.length === 0) {
+      toast.error(pick({ ar: "لا توجد صفوف صالحة للاستيراد", en: "No valid rows to import" }));
+      return;
+    }
+    setIsImportingRows(true);
+    let successCount = 0;
+    let failCount = 0;
+    try {
+      for (const r of validRows) {
+        try {
+          await onRecordMove({
+            moveType: r.moveType,
+            productId: r.product!.id,
+            fromWarehouseId: r.fromWarehouseId,
+            toWarehouseId: r.toWarehouseId,
+            quantity: r.quantity,
+            ...(r.unitCost !== undefined ? { unitCost: r.unitCost } : {}),
+            reference: r.reference,
+            ...(r.movedAt ? { movedAt: r.movedAt } : {}),
+          });
+          successCount++;
+        } catch {
+          failCount++;
+        }
+      }
+      await onRefresh();
+      if (successCount > 0) {
+        toast.success(
+          pick({
+            ar: `تم استيراد ${successCount} حركة مخزون بنجاح${failCount > 0 ? ` (فشل ${failCount})` : ""}`,
+            en: `Imported ${successCount} stock movement(s)${failCount > 0 ? ` (${failCount} failed)` : ""}`,
+          })
+        );
+      }
+      if (failCount === 0) {
+        setIsImportModalOpen(false);
+        setParsedImportRows([]);
+        setImportFileName("");
+      }
+    } finally {
+      setIsImportingRows(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* 1. Header Title & Top Actions Bar matching clean ERP design */}
@@ -492,6 +757,16 @@ export function StockMovementsTab({
           >
             <Plus className="w-4 h-4" />
             <span>{pick({ ar: "تسجيل حركة جديدة", en: "Record Movement" })}</span>
+          </Btn>
+
+          <Btn
+            variant="outline"
+            size="sm"
+            onClick={() => setIsImportModalOpen(true)}
+            className="rounded-xl px-3.5 py-2 text-xs font-semibold border-primary/40 text-primary hover:bg-primary/5 flex items-center gap-1.5 cursor-pointer"
+          >
+            <Upload className="w-4 h-4" />
+            <span>{pick({ ar: "استيراد من Excel", en: "Import from Excel Sheet" })}</span>
           </Btn>
 
           <Btn
@@ -1156,6 +1431,169 @@ export function StockMovementsTab({
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* 7. Import Stock Movements from Excel Modal */}
+      <Dialog open={isImportModalOpen} onOpenChange={setIsImportModalOpen}>
+        <DialogContent className="max-w-3xl max-h-[88vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base font-black">
+              <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
+              <span>{pick({ ar: "استيراد حركات المخزون من ملف Excel", en: "Import Stock Movements from Excel Sheet" })}</span>
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4 overflow-y-auto pr-1 text-xs">
+            {/* Step 1: Ready Template Download + Upload File */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-50/60 dark:bg-emerald-950/20 p-3.5 flex flex-col justify-between gap-2">
+                <div>
+                  <div className="font-black text-emerald-800 dark:text-emerald-300">
+                    {pick({ ar: "1. تحميل نموذج Excel الجاهز", en: "1. Download Ready Template" })}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                    {pick({
+                      ar: "يحتوي النموذج على الأعمدة المطلوبة + ورقة مرجعية بأكواد الأصناف والمخازن",
+                      en: "Includes required columns + a reference sheet with your SKUs and warehouses",
+                    })}
+                  </p>
+                </div>
+                <Btn
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleDownloadImportTemplate}
+                  className="w-full rounded-xl border-emerald-600/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>{pick({ ar: "تحميل النموذج الجاهز (.xlsx)", en: "Download Template (.xlsx)" })}</span>
+                </Btn>
+              </div>
+
+              <div className="rounded-xl border border-primary/30 bg-primary/5 p-3.5 flex flex-col justify-between gap-2">
+                <div>
+                  <div className="font-black text-foreground">
+                    {pick({ ar: "2. رفع ملف Excel بعد تعبئته", en: "2. Upload Filled Excel Sheet" })}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                    {importFileName
+                      ? `${pick({ ar: "الملف المحدد:", en: "Selected file:" })} ${importFileName}`
+                      : pick({ ar: "يدعم .xlsx و .xls و .csv", en: "Supports .xlsx, .xls, and .csv" })}
+                  </p>
+                </div>
+                <input
+                  ref={importFileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={handleImportFileChange}
+                  className="hidden"
+                />
+                <Btn
+                  type="button"
+                  size="sm"
+                  onClick={() => importFileInputRef.current?.click()}
+                  className="w-full rounded-xl bg-primary text-primary-foreground flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Upload className="w-4 h-4" />
+                  <span>{pick({ ar: "اختيار ملف Excel", en: "Choose Excel File" })}</span>
+                </Btn>
+              </div>
+            </div>
+
+            {/* Step 2: Preview & Validation Table */}
+            {parsedImportRows.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="font-bold text-foreground">
+                    {pick({ ar: "معاينة الصفوف قبل الحفظ:", en: "Preview Before Saving:" })}
+                  </div>
+                  <div className="flex items-center gap-2 text-[11px] font-bold">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                      {parsedImportRows.filter((r) => !r.error).length} {pick({ ar: "صالح", en: "Valid" })}
+                    </span>
+                    {parsedImportRows.some((r) => r.error) && (
+                      <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">
+                        {parsedImportRows.filter((r) => r.error).length} {pick({ ar: "أخطاء", en: "Errors" })}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="max-h-64 overflow-auto rounded-xl border border-border">
+                  <table className="w-full text-[11px] border-collapse">
+                    <thead className="bg-muted/80 sticky top-0">
+                      <tr className="border-b border-border font-bold">
+                        <th className="p-2 text-start">#</th>
+                        <th className="p-2 text-start">{pick({ ar: "الصنف", en: "Product" })}</th>
+                        <th className="p-2 text-center">{pick({ ar: "النوع", en: "Type" })}</th>
+                        <th className="p-2 text-center">{pick({ ar: "الكمية", en: "Qty" })}</th>
+                        <th className="p-2 text-start">{pick({ ar: "من / إلى مخزن", en: "Warehouses" })}</th>
+                        <th className="p-2 text-start">{pick({ ar: "الحالة", en: "Status" })}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {parsedImportRows.map((r) => (
+                        <tr
+                          key={r.rowNum}
+                          className={cn(
+                            "border-b border-border/50",
+                            r.error ? "bg-rose-50/60 dark:bg-rose-950/20" : "bg-background"
+                          )}
+                        >
+                          <td className="p-2 font-mono">{r.rowNum}</td>
+                          <td className="p-2 font-bold">
+                            {r.product ? `${pick(r.product.name)} (${r.product.sku})` : r.skuInput || "—"}
+                          </td>
+                          <td className="p-2 text-center font-mono">{r.moveType}</td>
+                          <td className="p-2 text-center font-mono font-bold">{r.quantity}</td>
+                          <td className="p-2 text-muted-foreground">
+                            {r.fromWarehouseLabel || "—"} → {r.toWarehouseLabel || "—"}
+                          </td>
+                          <td className="p-2">
+                            {r.error ? (
+                              <span className="text-rose-600 font-semibold">{r.error}</span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-emerald-700 font-bold">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                {pick({ ar: "جاهز", en: "Ready" })}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border/60">
+            <Btn
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsImportModalOpen(false)}
+              className="rounded-xl text-xs"
+            >
+              {pick({ ar: "إغلاق", en: "Close" })}
+            </Btn>
+            <Btn
+              type="button"
+              size="sm"
+              disabled={isImportingRows || parsedImportRows.filter((r) => !r.error).length === 0}
+              onClick={handleConfirmImportRows}
+              className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 cursor-pointer"
+            >
+              {isImportingRows
+                ? pick({ ar: "جاري الاستيراد...", en: "Importing..." })
+                : pick({
+                    ar: `استيراد (${parsedImportRows.filter((r) => !r.error).length}) حركة`,
+                    en: `Import (${parsedImportRows.filter((r) => !r.error).length}) Rows`,
+                  })}
+            </Btn>
+          </div>
         </DialogContent>
       </Dialog>
     </div>
