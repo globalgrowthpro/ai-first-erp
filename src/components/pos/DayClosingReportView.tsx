@@ -3,6 +3,7 @@ import {
   Banknote,
   Calendar,
   CheckCircle2,
+  Clock,
   Coins,
   CreditCard,
   FileSpreadsheet,
@@ -18,8 +19,10 @@ import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
 import { safeDownloadWorkbook } from "@/lib/excel-utils";
 import {
+  DEFAULT_OPERATING_WINDOW,
+  formatBusinessWindowLabel,
   getBusinessDateKey,
-  getCurrentBusinessDateKey,
+  isWithinBusinessWindow,
   usePosBusinessDayStore,
 } from "@/lib/pos-business-day-store";
 import { formatOrderDateTimeEnglish, type AdminPosOrder } from "@/lib/pos-orders-store";
@@ -157,27 +160,31 @@ export function DayClosingReportView({
   branchOrders,
   branchShifts = [],
 }: DayClosingReportViewProps) {
-  const { pick, money, n } = useI18n();
+  const { pick, money, n, lang } = useI18n();
   usePosBusinessDayStore(branchId);
 
-  const todayKey = useMemo(() => getCurrentBusinessDateKey(branchId), [branchId]);
+  const todayKey = useMemo(() => getBusinessDateKey(new Date(), DEFAULT_OPERATING_WINDOW), []);
   const yesterdayKey = useMemo(() => {
     const d = new Date(`${todayKey}T12:00:00Z`);
     d.setUTCDate(d.getUTCDate() - 1);
     return d.toISOString().slice(0, 10);
   }, [todayKey]);
 
-  const [selectedDate, setSelectedDate] = useState<string>(() => getCurrentBusinessDateKey(branchId));
+  const [selectedDate, setSelectedDate] = useState<string>(() =>
+    getBusinessDateKey(new Date(), DEFAULT_OPERATING_WINDOW)
+  );
+  const [timeFrom, setTimeFrom] = useState<string>(DEFAULT_OPERATING_WINDOW.opensAt);
+  const [timeTo, setTimeTo] = useState<string>(DEFAULT_OPERATING_WINDOW.closesAt);
   const [reportScope, setReportScope] = useState<"summary" | "cashier">("summary");
   const [selectedCashierKey, setSelectedCashierKey] = useState<string>("all");
 
-  // Orders for the selected Business Day
+  // Orders for the selected Business Day & 09:00 AM -> 05:00 AM next day window
   const dayAllOrders = useMemo(
     () =>
-      branchOrders.filter(
-        (o) => getBusinessDateKey(o.createdAt, o.branchId) === selectedDate
+      branchOrders.filter((o) =>
+        isWithinBusinessWindow(o.createdAt, selectedDate, selectedDate, timeFrom, timeTo)
       ),
-    [branchOrders, selectedDate]
+    [branchOrders, selectedDate, timeFrom, timeTo]
   );
 
   const validDayOrders = useMemo(
@@ -232,7 +239,7 @@ export function DayClosingReportView({
     const targetId = activeCashierRow.cashierId.toLowerCase();
     const targetName = activeCashierRow.cashierName.toLowerCase();
     return branchShifts.filter((s) => {
-      const sDate = getBusinessDateKey(s.openedAt, branchId);
+      const sDate = getBusinessDateKey(s.openedAt, DEFAULT_OPERATING_WINDOW);
       if (sDate !== selectedDate) return false;
       return (
         s.cashierId.toLowerCase() === targetId ||
@@ -423,7 +430,11 @@ export function DayClosingReportView({
 
             <button
               type="button"
-              onClick={() => setSelectedDate(todayKey)}
+              onClick={() => {
+                setSelectedDate(todayKey);
+                setTimeFrom(DEFAULT_OPERATING_WINDOW.opensAt);
+                setTimeTo(DEFAULT_OPERATING_WINDOW.closesAt);
+              }}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
                 selectedDate === todayKey
                   ? "bg-primary text-primary-foreground border-primary"
@@ -434,7 +445,11 @@ export function DayClosingReportView({
             </button>
             <button
               type="button"
-              onClick={() => setSelectedDate(yesterdayKey)}
+              onClick={() => {
+                setSelectedDate(yesterdayKey);
+                setTimeFrom(DEFAULT_OPERATING_WINDOW.opensAt);
+                setTimeTo(DEFAULT_OPERATING_WINDOW.closesAt);
+              }}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
                 selectedDate === yesterdayKey
                   ? "bg-primary text-primary-foreground border-primary"
@@ -443,6 +458,34 @@ export function DayClosingReportView({
             >
               {pick("أمس", "Yesterday")}
             </button>
+
+            <div className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-2.5 py-1">
+              <Clock className="size-3.5 text-primary shrink-0" />
+              <span className="text-[11px] font-bold text-muted-foreground">{pick("من:", "From:")}</span>
+              <input
+                type="time"
+                value={timeFrom}
+                onChange={(e) => setTimeFrom(e.target.value || DEFAULT_OPERATING_WINDOW.opensAt)}
+                className="bg-transparent text-xs font-mono font-bold text-foreground focus:outline-none"
+              />
+              <span className="text-muted-foreground/40">|</span>
+              <span className="text-[11px] font-bold text-muted-foreground">{pick("إلى:", "To:")}</span>
+              <input
+                type="time"
+                value={timeTo}
+                onChange={(e) => setTimeTo(e.target.value || DEFAULT_OPERATING_WINDOW.closesAt)}
+                className="bg-transparent text-xs font-mono font-bold text-foreground focus:outline-none"
+              />
+              {timeFrom && timeTo && timeTo <= timeFrom && (
+                <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold whitespace-nowrap">
+                  {pick("اليوم التالي", "Next day")}
+                </span>
+              )}
+            </div>
+
+            <span className="text-[11px] font-bold text-muted-foreground">
+              {formatBusinessWindowLabel(selectedDate, selectedDate, timeFrom, timeTo, lang === "ar")}
+            </span>
           </div>
 
           {/* Toggle: Overall Summary vs Per-Cashier */}
