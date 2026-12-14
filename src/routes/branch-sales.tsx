@@ -89,14 +89,29 @@ interface BranchSummaryRow {
   branchNameAr: string;
   branchNameEn: string;
   ordersCount: number;
-  itemsSales: number;
-  itemsTax: number;
-  discount: number;
-  service: number;
-  tax: number;
-  minChargeDiff: number;
-  roundingDiff: number;
+  cash: number;
+  visa: number;
+  talabat: number;
+  wallet: number;
+  bankTransfer: number;
+  otherPayments: number;
   netSales: number;
+}
+
+function classifyBranchSalePayment(
+  paymentMethod?: string,
+  orderPlatform?: string
+): "cash" | "visa" | "talabat" | "wallet" | "bankTransfer" | "otherPayments" {
+  const pm = String(paymentMethod || "").toLowerCase().trim();
+  const plat = String(orderPlatform || "").toLowerCase().trim();
+  if (pm === "talabat" || pm === "talabat_app" || pm === "visa_talabat" || plat === "talabat") return "talabat";
+  if (pm === "cash" || pm === "كاش" || pm === "نقدي") return "cash";
+  if (pm === "card" || pm === "visa" || pm === "visa_bank_misr" || pm === "mastercard" || pm === "valu" || pm === "pos_card") {
+    return "visa";
+  }
+  if (pm === "bank_transfer") return "bankTransfer";
+  if (pm === "wallet" || pm === "instapay" || pm === "fawry") return "wallet";
+  return "otherPayments";
 }
 
 function BranchSalesReportPage() {
@@ -345,31 +360,20 @@ function BranchSalesReportPage() {
         branchNameAr: mappedBranch?.ar || resolvedOrderBranch.ar || o.branchName?.ar || key,
         branchNameEn: mappedBranch?.en || resolvedOrderBranch.en || o.branchName?.en || key,
         ordersCount: 0,
-        itemsSales: 0,
-        itemsTax: 0,
-        discount: 0,
-        service: 0,
-        tax: 0,
-        minChargeDiff: 0,
-        roundingDiff: 0,
+        cash: 0,
+        visa: 0,
+        talabat: 0,
+        wallet: 0,
+        bankTransfer: 0,
+        otherPayments: 0,
         netSales: 0,
       };
 
-      const subtotal = Number(o.subtotal) || 0;
-      const vat = Number(o.vatAmount) || 0;
-      const discount = Number(o.discountAmount) || 0;
-      const service = Number(o.deliveryFee) || 0;
       const total = Number(o.total) || 0;
-      const computedNet = subtotal - discount + vat + service;
-      const roundingDiff = Math.round((total - computedNet) * 100) / 100;
+      const bucket = classifyBranchSalePayment(o.paymentMethod, o.orderPlatform);
 
       existing.ordersCount += 1;
-      existing.itemsSales += subtotal;
-      existing.itemsTax += vat;
-      existing.discount += discount;
-      existing.service += service;
-      existing.tax += vat;
-      existing.roundingDiff += Math.abs(roundingDiff) >= 0.01 ? roundingDiff : 0;
+      existing[bucket] += total;
       existing.netSales += total;
 
       map.set(key, existing);
@@ -409,17 +413,23 @@ function BranchSalesReportPage() {
         branchNameAr: resolved.ar,
         branchNameEn: resolved.en,
         ordersCount: 0,
-        itemsSales: 0,
-        itemsTax: 0,
-        discount: 0,
-        service: 0,
-        tax: 0,
-        minChargeDiff: 0,
-        roundingDiff: 0,
+        cash: 0,
+        visa: 0,
+        talabat: 0,
+        wallet: 0,
+        bankTransfer: 0,
+        otherPayments: 0,
         netSales: 0,
       };
+      const shCash = Number(s.cash_sales || 0);
+      const shCard = Number(s.card_sales || 0);
+      const shWallet = Number(s.wallet_sales || 0);
+      const shOther = Math.max(0, totalSales - shCash - shCard - shWallet);
       existing.ordersCount += ordersCnt;
-      existing.itemsSales += totalSales;
+      existing.cash += shCash;
+      existing.visa += shCard;
+      existing.wallet += shWallet;
+      existing.otherPayments += shOther;
       existing.netSales += totalSales;
       map.set(key, existing);
     }
@@ -433,24 +443,22 @@ function BranchSalesReportPage() {
     return branchRows.reduce(
       (acc, r) => ({
         ordersCount: acc.ordersCount + r.ordersCount,
-        itemsSales: acc.itemsSales + r.itemsSales,
-        itemsTax: acc.itemsTax + r.itemsTax,
-        discount: acc.discount + r.discount,
-        service: acc.service + r.service,
-        tax: acc.tax + r.tax,
-        minChargeDiff: acc.minChargeDiff + r.minChargeDiff,
-        roundingDiff: acc.roundingDiff + r.roundingDiff,
+        cash: acc.cash + r.cash,
+        visa: acc.visa + r.visa,
+        talabat: acc.talabat + r.talabat,
+        wallet: acc.wallet + r.wallet,
+        bankTransfer: acc.bankTransfer + r.bankTransfer,
+        otherPayments: acc.otherPayments + r.otherPayments,
         netSales: acc.netSales + r.netSales,
       }),
       {
         ordersCount: 0,
-        itemsSales: 0,
-        itemsTax: 0,
-        discount: 0,
-        service: 0,
-        tax: 0,
-        minChargeDiff: 0,
-        roundingDiff: 0,
+        cash: 0,
+        visa: 0,
+        talabat: 0,
+        wallet: 0,
+        bankTransfer: 0,
+        otherPayments: 0,
         netSales: 0,
       }
     );
@@ -531,13 +539,12 @@ function BranchSalesReportPage() {
     const header = [
       pick("الفرع", "Branch"),
       pick("الطلبات", "Orders"),
-      pick("مبيعات الأصناف", "Items Sales"),
-      pick("ضريبة الأصناف", "Items Tax"),
-      pick("الخصم", "Discount"),
-      pick("الخدمة", "Service"),
-      pick("الضريبة", "Tax"),
-      pick("فرق الحد الأدنى", "Min Charge Diff"),
-      pick("فرق التقريب", "Rounding Diff"),
+      pick("كاش", "Cash"),
+      pick("فيزا / بطاقة", "Visa / Card"),
+      pick("طلبات", "Talabat"),
+      pick("محفظة / إنستاباي", "Wallet / InstaPay"),
+      pick("تحويل بنكي", "Bank Transfer"),
+      pick("وفرها / أخرى", "Waffarha / Other"),
       pick("صافي المبيعات", "Net Sales"),
     ].join(",");
 
@@ -545,13 +552,12 @@ function BranchSalesReportPage() {
       [
         `"${(lang === "ar" ? r.branchNameAr : r.branchNameEn).replace(/"/g, '""')}"`,
         r.ordersCount,
-        r.itemsSales.toFixed(2),
-        r.itemsTax.toFixed(2),
-        r.discount.toFixed(2),
-        r.service.toFixed(2),
-        r.tax.toFixed(2),
-        r.minChargeDiff.toFixed(2),
-        r.roundingDiff.toFixed(2),
+        r.cash.toFixed(2),
+        r.visa.toFixed(2),
+        r.talabat.toFixed(2),
+        r.wallet.toFixed(2),
+        r.bankTransfer.toFixed(2),
+        r.otherPayments.toFixed(2),
         r.netSales.toFixed(2),
       ].join(",")
     );
@@ -560,13 +566,12 @@ function BranchSalesReportPage() {
       [
         `"${pick("الإجمالي", "Total")}"`,
         totals.ordersCount,
-        totals.itemsSales.toFixed(2),
-        totals.itemsTax.toFixed(2),
-        totals.discount.toFixed(2),
-        totals.service.toFixed(2),
-        totals.tax.toFixed(2),
-        totals.minChargeDiff.toFixed(2),
-        totals.roundingDiff.toFixed(2),
+        totals.cash.toFixed(2),
+        totals.visa.toFixed(2),
+        totals.talabat.toFixed(2),
+        totals.wallet.toFixed(2),
+        totals.bankTransfer.toFixed(2),
+        totals.otherPayments.toFixed(2),
         totals.netSales.toFixed(2),
       ].join(",")
     );
@@ -858,25 +863,22 @@ function BranchSalesReportPage() {
                   {pick("الطلبات", "Orders")}
                 </th>
                 <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
-                  {pick("مبيعات الأصناف", "Items Sales")}
+                  {pick("💵 كاش", "💵 Cash")}
                 </th>
                 <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
-                  {pick("ضريبة الأصناف", "Items Tax")}
+                  {pick("💳 فيزا", "💳 Visa")}
                 </th>
                 <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
-                  {pick("الخصم", "Discount")}
+                  {pick("🛵 طلبات", "🛵 Talabat")}
                 </th>
                 <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
-                  {pick("الخدمة", "Service")}
+                  {pick("📱 محفظة", "📱 Wallet")}
                 </th>
                 <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
-                  {pick("الضريبة", "Tax")}
+                  {pick("🏦 تحويل بنكي", "🏦 Bank Transfer")}
                 </th>
                 <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
-                  {pick("فرق الحد الأدنى", "Min Diff")}
-                </th>
-                <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
-                  {pick("فرق التقريب", "Rounding")}
+                  {pick("🎟️ وفرها / أخرى", "🎟️ Waffarha / Other")}
                 </th>
                 <th className="p-2.5 text-center whitespace-nowrap">
                   {pick("صافي المبيعات", "Net Sales")}
@@ -886,13 +888,13 @@ function BranchSalesReportPage() {
             <tbody className="divide-y divide-border/70">
               {!mounted || (loading && branchRows.length === 0) ? (
                 <tr>
-                  <td colSpan={10} className="p-8 text-center text-muted-foreground font-bold">
+                  <td colSpan={9} className="p-8 text-center text-muted-foreground font-bold">
                     {pick("جاري تحميل مبيعات الفروع من قاعدة البيانات...", "Loading branch sales from database...")}
                   </td>
                 </tr>
               ) : branchRows.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="p-8 text-center text-muted-foreground font-bold">
+                  <td colSpan={9} className="p-8 text-center text-muted-foreground font-bold">
                     {pick("لا توجد مبيعات مسجلة في الفترة المحددة", "No sales found for the selected period")}
                   </td>
                 </tr>
@@ -905,26 +907,23 @@ function BranchSalesReportPage() {
                     <td className="p-2.5 text-center font-mono font-bold text-indigo-700 dark:text-indigo-300 border-e border-border/60">
                       {row.ordersCount}
                     </td>
-                    <td className="p-2.5 text-center font-mono border-e border-border/60">
-                      {row.itemsSales.toFixed(2)}
+                    <td className="p-2.5 text-center font-mono font-bold text-emerald-700 dark:text-emerald-300 border-e border-border/60">
+                      {row.cash.toFixed(2)}
+                    </td>
+                    <td className="p-2.5 text-center font-mono font-bold text-blue-700 dark:text-blue-300 border-e border-border/60">
+                      {row.visa.toFixed(2)}
+                    </td>
+                    <td className="p-2.5 text-center font-mono font-bold text-orange-700 dark:text-orange-300 border-e border-border/60">
+                      {row.talabat.toFixed(2)}
+                    </td>
+                    <td className="p-2.5 text-center font-mono font-bold text-purple-700 dark:text-purple-300 border-e border-border/60">
+                      {row.wallet.toFixed(2)}
+                    </td>
+                    <td className="p-2.5 text-center font-mono font-bold text-cyan-700 dark:text-cyan-300 border-e border-border/60">
+                      {row.bankTransfer.toFixed(2)}
                     </td>
                     <td className="p-2.5 text-center font-mono border-e border-border/60">
-                      {row.itemsTax.toFixed(2)}
-                    </td>
-                    <td className="p-2.5 text-center font-mono border-e border-border/60">
-                      {row.discount.toFixed(2)}
-                    </td>
-                    <td className="p-2.5 text-center font-mono border-e border-border/60">
-                      {row.service.toFixed(2)}
-                    </td>
-                    <td className="p-2.5 text-center font-mono border-e border-border/60">
-                      {row.tax.toFixed(2)}
-                    </td>
-                    <td className="p-2.5 text-center font-mono border-e border-border/60">
-                      {row.minChargeDiff.toFixed(2)}
-                    </td>
-                    <td className="p-2.5 text-center font-mono border-e border-border/60">
-                      {row.roundingDiff.toFixed(2)}
+                      {row.otherPayments.toFixed(2)}
                     </td>
                     <td className="p-2.5 text-center font-mono font-black text-indigo-800 dark:text-indigo-300">
                       {row.netSales.toFixed(2)}
@@ -942,25 +941,22 @@ function BranchSalesReportPage() {
                   {totals.ordersCount}
                 </td>
                 <td className="p-2.5 text-center font-mono border-e border-border/60">
-                  {totals.itemsSales.toFixed(2)}
+                  {totals.cash.toFixed(2)}
                 </td>
                 <td className="p-2.5 text-center font-mono border-e border-border/60">
-                  {totals.itemsTax.toFixed(2)}
+                  {totals.visa.toFixed(2)}
                 </td>
                 <td className="p-2.5 text-center font-mono border-e border-border/60">
-                  {totals.discount.toFixed(2)}
+                  {totals.talabat.toFixed(2)}
                 </td>
                 <td className="p-2.5 text-center font-mono border-e border-border/60">
-                  {totals.service.toFixed(2)}
+                  {totals.wallet.toFixed(2)}
                 </td>
                 <td className="p-2.5 text-center font-mono border-e border-border/60">
-                  {totals.tax.toFixed(2)}
+                  {totals.bankTransfer.toFixed(2)}
                 </td>
                 <td className="p-2.5 text-center font-mono border-e border-border/60">
-                  {totals.minChargeDiff.toFixed(2)}
-                </td>
-                <td className="p-2.5 text-center font-mono border-e border-border/60">
-                  {totals.roundingDiff.toFixed(2)}
+                  {totals.otherPayments.toFixed(2)}
                 </td>
                 <td className="p-2.5 text-center font-mono text-indigo-900 dark:text-cyan-200">
                   {totals.netSales.toFixed(2)}
