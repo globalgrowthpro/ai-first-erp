@@ -95,7 +95,7 @@ function extractOrderDate(order: AdminPosOrder): string {
   return "";
 }
 
-// Cached Cairo HH:MM formatter (24h) for instant time-of-day filtering
+// Cached Cairo YYYY-MM-DD & HH:MM formatters (24h) for instant date+time filtering
 const CAIRO_TIME_HM_FORMATTER = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Africa/Cairo",
   hour: "2-digit",
@@ -103,18 +103,40 @@ const CAIRO_TIME_HM_FORMATTER = new Intl.DateTimeFormat("en-GB", {
   hour12: false,
 });
 
-function extractOrderTime(order: AdminPosOrder): string {
+const CAIRO_DATE_YMD_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Africa/Cairo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function addDaysYmd(ymd: string, deltaDays: number): string {
+  const [y = 2026, m = 1, d = 1] = ymd.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays, 12, 0, 0));
+  return dt.toISOString().slice(0, 10);
+}
+
+function extractOrderCairoYmdHm(order: AdminPosOrder): { ymd: string; hm: string } | null {
   const raw = order.createdAt || order.formattedDate;
-  if (!raw) return "";
+  if (!raw) return null;
   try {
     const d = new Date(raw);
     if (!Number.isNaN(d.getTime())) {
-      const hm = CAIRO_TIME_HM_FORMATTER.format(d);
-      return hm.startsWith("24:") ? `00:${hm.slice(3)}` : hm;
+      const ymd = CAIRO_DATE_YMD_FORMATTER.format(d);
+      const rawHm = CAIRO_TIME_HM_FORMATTER.format(d);
+      const hm = rawHm.startsWith("24:") ? `00:${rawHm.slice(3)}` : rawHm;
+      return { ymd, hm };
     }
   } catch {}
-  return "";
+  return null;
 }
+
+function extractOrderTime(order: AdminPosOrder): string {
+  return extractOrderCairoYmdHm(order)?.hm || "";
+}
+
+const DEFAULT_FILTER_TIME_FROM = "09:00";
+const DEFAULT_FILTER_TIME_TO = "05:00";
 
 function getTodayStr(): string {
   return getCurrentBusinessDateKey();
@@ -280,26 +302,46 @@ function AdminPosOrdersInner() {
     if (preset === "all") {
       setDateFrom("");
       setDateTo("");
-    } else if (preset === "today") {
-      setDateFrom(today);
-      setDateTo(today);
-    } else if (preset === "yesterday") {
-      const yest = getYesterdayStr();
-      setDateFrom(yest);
-      setDateTo(yest);
-    } else if (preset === "week") {
-      setDateFrom(getDaysAgoStr(7));
-      setDateTo(today);
-    } else if (preset === "month") {
-      setDateFrom(getStartOfMonthStr());
-      setDateTo(today);
+      setTimeFrom("");
+      setTimeTo("");
+    } else {
+      if (!timeFrom && !timeTo) {
+        setTimeFrom(DEFAULT_FILTER_TIME_FROM);
+        setTimeTo(DEFAULT_FILTER_TIME_TO);
+      }
+      if (preset === "today") {
+        setDateFrom(today);
+        setDateTo(today);
+      } else if (preset === "yesterday") {
+        const yest = getYesterdayStr();
+        setDateFrom(yest);
+        setDateTo(yest);
+      } else if (preset === "week") {
+        setDateFrom(getDaysAgoStr(7));
+        setDateTo(today);
+      } else if (preset === "month") {
+        setDateFrom(getStartOfMonthStr());
+        setDateTo(today);
+      }
     }
   };
 
   const handleCustomDateChange = (fromVal: string, toVal: string) => {
+    if (!fromVal && !toVal) {
+      setDatePreset("all");
+      setDateFrom("");
+      setDateTo("");
+      setTimeFrom("");
+      setTimeTo("");
+      return;
+    }
     setDatePreset("custom");
     setDateFrom(fromVal);
     setDateTo(toVal);
+    if (!timeFrom && !timeTo) {
+      setTimeFrom(DEFAULT_FILTER_TIME_FROM);
+      setTimeTo(DEFAULT_FILTER_TIME_TO);
+    }
   };
 
   const handleResetFilters = () => {
@@ -414,24 +456,39 @@ function AdminPosOrdersInner() {
       // 6. Status filter (completed, paid, parked, cancelled)
       if (selectedStatus !== "all" && o.status !== selectedStatus) return false;
 
-      // 7. Date range filter (from / to)
+      // 7 & 8. Combined Date + Time range filter (Africa/Cairo; overnight e.g. 09:00 -> 05:00 ends next calendar day)
       if (dateFrom || dateTo) {
-        const orderDate = extractOrderDate(o);
-        if (orderDate) {
-          if (dateFrom && orderDate < dateFrom) return false;
-          if (dateTo && orderDate > dateTo) return false;
-        }
-      }
+        const ymdHm = extractOrderCairoYmdHm(o);
+        if (ymdHm) {
+          const orderStamp = `${ymdHm.ymd} ${ymdHm.hm}`;
+          const startDate = dateFrom;
+          const endBaseDate = dateTo || dateFrom;
+          const isOvernightWindow = Boolean(timeFrom && timeTo && timeTo <= timeFrom);
+          const endDate = endBaseDate ? (isOvernightWindow ? addDaysYmd(endBaseDate, 1) : endBaseDate) : "";
 
-      // 8. Time-of-day range filter (from / to in Cairo local time; supports overnight ranges like 22:00 -> 03:00)
-      if (timeFrom || timeTo) {
+          if (startDate) {
+            const startStamp = `${startDate} ${timeFrom || "00:00"}`;
+            if (orderStamp < startStamp) return false;
+          }
+          if (endDate) {
+            const endStamp = `${endDate} ${timeTo || "23:59"}`;
+            if (orderStamp > endStamp) return false;
+          }
+        } else {
+          const orderDate = extractOrderDate(o);
+          if (orderDate) {
+            if (dateFrom && orderDate < dateFrom) return false;
+            if (dateTo && orderDate > dateTo) return false;
+          }
+        }
+      } else if (timeFrom || timeTo) {
+        // Time-of-day only filter when no date is selected
         const orderTime = extractOrderTime(o);
         if (!orderTime) return false;
         if (timeFrom && timeTo) {
           if (timeFrom <= timeTo) {
             if (orderTime < timeFrom || orderTime > timeTo) return false;
           } else {
-            // Overnight shift window (e.g. 22:00 to 03:00)
             if (orderTime < timeFrom && orderTime > timeTo) return false;
           }
         } else if (timeFrom && orderTime < timeFrom) {
@@ -937,6 +994,8 @@ function AdminPosOrdersInner() {
                   onClick={() => {
                     setDateFrom("");
                     setDateTo("");
+                    setTimeFrom("");
+                    setTimeTo("");
                     setDatePreset("all");
                   }}
                   className="text-muted-foreground hover:text-foreground text-xs px-1"
@@ -967,6 +1026,11 @@ function AdminPosOrdersInner() {
                 aria-label={pick("إلى الساعة", "To time")}
                 className="bg-transparent text-foreground text-xs font-mono font-bold focus:outline-none cursor-pointer"
               />
+              {(dateFrom || dateTo) && timeFrom && timeTo && timeTo <= timeFrom && (
+                <span className="px-1.5 py-0.5 rounded-md bg-blue-500/10 text-blue-700 dark:text-blue-300 text-[10px] font-bold whitespace-nowrap">
+                  {pick("اليوم التالي", "Next day")}
+                </span>
+              )}
               {(timeFrom || timeTo) && (
                 <button
                   type="button"
