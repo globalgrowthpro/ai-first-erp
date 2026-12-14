@@ -344,6 +344,38 @@ export function useDiscountsStore() {
     void fetchDiscountsFromDb();
   }, []);
 
+  const incrementDiscountUsage = useCallback(async (discountIds: string[]) => {
+    const uniqueIds = Array.from(new Set(discountIds.filter(Boolean)));
+    if (uniqueIds.length === 0) return;
+    const idSet = new Set(uniqueIds);
+    const updatedAt = new Date().toISOString();
+
+    dbDiscounts = dbDiscounts.map((d) =>
+      idSet.has(d.id) ? { ...d, usageCount: (Number(d.usageCount) || 0) + 1, updatedAt } : d
+    );
+    saveLocalCache(dbDiscounts);
+    notify();
+
+    for (const id of uniqueIds) {
+      try {
+        const { data: row } = await (supabase as any)
+          .from("discounts")
+          .select("usage_count")
+          .eq("id", id)
+          .maybeSingle();
+        if (row) {
+          const nextCount = (Number(row.usage_count) || 0) + 1;
+          await (supabase as any)
+            .from("discounts")
+            .update({ usage_count: nextCount, updated_at: updatedAt })
+            .eq("id", id);
+        }
+      } catch (err) {
+        console.warn("[Discounts Store] Increment usage_count warning:", err);
+      }
+    }
+  }, []);
+
   const activeDiscounts = useMemo(() => {
     return discounts.filter((d) => computeDiscountStatus(d) === "active");
   }, [discounts]);
@@ -436,6 +468,7 @@ export function useDiscountsStore() {
     deleteDiscount,
     toggleDiscountStatus,
     resetToSeedDiscounts,
+    incrementDiscountUsage,
     calculateProductDiscount,
   };
 }

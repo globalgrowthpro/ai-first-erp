@@ -127,6 +127,7 @@ interface CartItem {
   quantity: number;
   unitPrice: number;
   discount: number; // percentage or fixed
+  promoRuleId?: string | undefined;
   note?: string;
   weightGrams?: number;
 }
@@ -676,7 +677,7 @@ function CartItemQtyControl({
 
 export function PosPage() {
   const { t, pick, money, lang, dir, toggle } = useI18n();
-  const { calculateProductDiscount } = useDiscountsStore();
+  const { calculateProductDiscount, incrementDiscountUsage } = useDiscountsStore();
   const { settings } = useCompanySettings();
   const currencySymbol = lang === "ar" ? "ج.م" : "EGP";
   const { currentUser, logout } = useAuthStore();
@@ -2150,6 +2151,7 @@ export function PosPage() {
           quantity: actualAdd,
           unitPrice: finalUnitPrice,
           discount: promoDiscountAmount,
+          promoRuleId: appliedPromoRule?.id,
         },
       ];
     });
@@ -2577,6 +2579,13 @@ export function PosPage() {
 
             if (itemsErr) {
               console.error("Failed to insert pos_order_items to Supabase:", itemsErr);
+            }
+
+            const usedDiscountIds = Array.from(
+              new Set(cartSnapshot.map((ci) => ci.promoRuleId).filter((id): id is string => Boolean(id)))
+            );
+            if (usedDiscountIds.length > 0) {
+              void incrementDiscountUsage(usedDiscountIds);
             }
 
             // Update cashier shift in Supabase pos_shifts (scoped by BOTH branch_id and cashier_id)

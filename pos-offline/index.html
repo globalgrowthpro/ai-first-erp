@@ -6684,6 +6684,25 @@
               }
             }
 
+            // Increment usage_count for any promotional discount rules applied in this order
+            const usedPromoIds = Array.from(
+              new Set((order.items || []).map(it => it.promoRuleId).filter(Boolean))
+            );
+            for (const ruleId of usedPromoIds) {
+              try {
+                const dRes = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/discounts?id=eq.${encodeURIComponent(ruleId)}&select=usage_count`, { headers });
+                if (dRes.ok) {
+                  const dRows = await dRes.json().catch(() => []);
+                  const curCount = Number(dRows?.[0]?.usage_count) || 0;
+                  await fetch(`${SUPABASE_CONFIG.url}/rest/v1/discounts?id=eq.${encodeURIComponent(ruleId)}`, {
+                    method: "PATCH",
+                    headers,
+                    body: JSON.stringify({ usage_count: curCount + 1, updated_at: new Date().toISOString() })
+                  });
+                }
+              } catch (e) {}
+            }
+
             // 3. Update or create open shift in pos_shifts
             try {
               const cashInc = payMethod === "cash" ? orderTotal : 0;
@@ -7547,6 +7566,7 @@
           unitPrice: promo.discountedPrice,
           originalPrice: prod.price,
           discountAmount: promo.discountAmount,
+          promoRuleId: (!vipInfo.isVipApplied && promo.rule && promo.rule.id) ? promo.rule.id : null,
           isVipApplied: vipInfo.isVipApplied,
           quantity: 1,
           stock: prod.stock,
