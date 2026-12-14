@@ -635,15 +635,15 @@ function BranchSalesReportPage() {
           </div>
         </div>
 
-        {/* Filter Bar (Chain/Branch + From/To Dates + Quick Presets) */}
-        <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-border/60 text-xs">
-          <div className="flex items-center gap-1.5">
-            <Building2 className="size-3.5 text-muted-foreground" />
-            <span className="font-bold text-muted-foreground">
+        {/* Filter Bar (Chain/Branch + From/To Dates + From/To Time + Quick Presets in one line) */}
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 pt-2 border-t border-border/60 text-xs">
+          <div className="flex items-center gap-1 shrink-0">
+            <Building2 className="size-3.5 text-muted-foreground shrink-0" />
+            <span className="font-bold text-muted-foreground whitespace-nowrap">
               {pick("الفرع:", "Branch:")}
             </span>
             {isBranchRestricted ? (
-              <span className="rounded-lg border border-border bg-muted/60 px-2.5 py-1 text-xs font-bold text-foreground">
+              <span className="rounded-lg border border-border bg-muted/60 px-2 py-1 text-xs font-bold text-foreground whitespace-nowrap">
                 {pick(effectiveBranchLabel.ar, effectiveBranchLabel.en)}
               </span>
             ) : (
@@ -651,7 +651,7 @@ function BranchSalesReportPage() {
                 <button
                   type="button"
                   onClick={() => setBranchMenuOpen((o) => !o)}
-                  className="inline-flex items-center justify-between gap-2 min-w-[230px] max-w-[320px] rounded-lg border border-border bg-background hover:bg-muted/40 px-2.5 py-1.5 text-xs font-bold text-foreground cursor-pointer transition-colors"
+                  className="inline-flex items-center justify-between gap-1.5 min-w-[160px] max-w-[205px] rounded-lg border border-border bg-background hover:bg-muted/40 px-2 py-1 text-xs font-bold text-foreground cursor-pointer transition-colors"
                 >
                   <span className="truncate">
                     {selectedBranch === "all"
@@ -747,35 +747,33 @@ function BranchSalesReportPage() {
             )}
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <Calendar className="size-3.5 text-muted-foreground" />
+          <div className="flex items-center gap-1 rounded-lg border border-border bg-background px-1.5 py-1 shrink-0">
+            <Calendar className="size-3.5 text-muted-foreground shrink-0" />
             <span className="font-bold text-muted-foreground">{pick("من:", "From:")}</span>
             <input
               type="date"
               value={fromDate}
               onChange={(e) => handleDateInputChange(e.target.value, toDate)}
-              className="rounded-lg border border-border bg-background px-2 py-1 text-xs font-mono font-bold"
+              className="bg-transparent text-[11px] font-mono font-bold focus:outline-none cursor-pointer w-[112px]"
             />
-          </div>
-
-          <div className="flex items-center gap-1.5">
+            <span className="text-muted-foreground/40">|</span>
             <span className="font-bold text-muted-foreground">{pick("إلى:", "To:")}</span>
             <input
               type="date"
               value={toDate}
               onChange={(e) => handleDateInputChange(fromDate, e.target.value)}
-              className="rounded-lg border border-border bg-background px-2 py-1 text-xs font-mono font-bold"
+              className="bg-transparent text-[11px] font-mono font-bold focus:outline-none cursor-pointer w-[112px]"
             />
           </div>
 
-          <div className="flex items-center gap-1.5 rounded-lg border border-border bg-background px-2 py-1">
+          <div className="flex items-center gap-1 rounded-lg border border-border bg-background px-1.5 py-1 shrink-0">
             <Clock className="size-3.5 text-primary shrink-0" />
             <span className="font-bold text-muted-foreground">{pick("من:", "From:")}</span>
             <input
               type="time"
               value={timeFrom}
               onChange={(e) => setTimeFrom(e.target.value)}
-              className="bg-transparent text-xs font-mono font-bold focus:outline-none cursor-pointer"
+              className="bg-transparent text-[11px] font-mono font-bold focus:outline-none cursor-pointer"
             />
             <span className="text-muted-foreground/40">|</span>
             <span className="font-bold text-muted-foreground">{pick("إلى:", "To:")}</span>
@@ -783,41 +781,41 @@ function BranchSalesReportPage() {
               type="time"
               value={timeTo}
               onChange={(e) => setTimeTo(e.target.value)}
-              className="bg-transparent text-xs font-mono font-bold focus:outline-none cursor-pointer"
+              className="bg-transparent text-[11px] font-mono font-bold focus:outline-none cursor-pointer"
             />
             {(fromDate || toDate) && timeFrom && timeTo && timeTo <= timeFrom && (
-              <span className="px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-700 dark:text-blue-300 text-[10px] font-bold whitespace-nowrap">
+              <span className="px-1 py-0.5 rounded bg-blue-500/10 text-blue-700 dark:text-blue-300 text-[10px] font-bold whitespace-nowrap">
                 {pick("اليوم التالي", "Next day")}
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-1 ms-auto">
+          <div className="flex items-center gap-1 ms-auto shrink-0">
             <button
               type="button"
               onClick={() => applyPreset("today")}
-              className="px-2.5 py-1 rounded-lg border border-border bg-muted/50 hover:bg-muted font-bold cursor-pointer"
+              className="px-2 py-1 rounded-lg border border-border bg-muted/50 hover:bg-muted text-[11px] font-bold cursor-pointer whitespace-nowrap"
             >
               {pick("اليوم", "Today")}
             </button>
             <button
               type="button"
               onClick={() => applyPreset("week")}
-              className="px-2.5 py-1 rounded-lg border border-border bg-muted/50 hover:bg-muted font-bold cursor-pointer"
+              className="px-2 py-1 rounded-lg border border-border bg-muted/50 hover:bg-muted text-[11px] font-bold cursor-pointer whitespace-nowrap"
             >
               {pick("آخر 7 أيام", "7 Days")}
             </button>
             <button
               type="button"
               onClick={() => applyPreset("month")}
-              className="px-2.5 py-1 rounded-lg border border-border bg-muted/50 hover:bg-muted font-bold cursor-pointer"
+              className="px-2 py-1 rounded-lg border border-border bg-muted/50 hover:bg-muted text-[11px] font-bold cursor-pointer whitespace-nowrap"
             >
               {pick("هذا الشهر", "This Month")}
             </button>
             <button
               type="button"
               onClick={() => applyPreset("all")}
-              className="px-2.5 py-1 rounded-lg border border-border bg-muted/50 hover:bg-muted font-bold cursor-pointer"
+              className="px-2 py-1 rounded-lg border border-border bg-muted/50 hover:bg-muted text-[11px] font-bold cursor-pointer whitespace-nowrap"
             >
               {pick("الكل", "All")}
             </button>
