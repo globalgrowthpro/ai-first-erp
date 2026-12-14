@@ -95,6 +95,7 @@ interface BranchSummaryRow {
   wallet: number;
   bankTransfer: number;
   otherPayments: number;
+  vat: number;
   netSales: number;
 }
 
@@ -366,14 +367,18 @@ function BranchSalesReportPage() {
         wallet: 0,
         bankTransfer: 0,
         otherPayments: 0,
+        vat: 0,
         netSales: 0,
       };
 
       const total = Number(o.total) || 0;
+      const explicitVat = Number(o.vatAmount) || 0;
+      const orderVat = explicitVat > 0 ? explicitVat : total * 0.14;
       const bucket = classifyBranchSalePayment(o.paymentMethod, o.orderPlatform);
 
       existing.ordersCount += 1;
       existing[bucket] += total;
+      existing.vat += orderVat;
       existing.netSales += total;
 
       map.set(key, existing);
@@ -419,6 +424,7 @@ function BranchSalesReportPage() {
         wallet: 0,
         bankTransfer: 0,
         otherPayments: 0,
+        vat: 0,
         netSales: 0,
       };
       const shCash = Number(s.cash_sales || 0);
@@ -430,6 +436,7 @@ function BranchSalesReportPage() {
       existing.visa += shCard;
       existing.wallet += shWallet;
       existing.otherPayments += shOther;
+      existing.vat += totalSales * 0.14;
       existing.netSales += totalSales;
       map.set(key, existing);
     }
@@ -449,6 +456,7 @@ function BranchSalesReportPage() {
         wallet: acc.wallet + r.wallet,
         bankTransfer: acc.bankTransfer + r.bankTransfer,
         otherPayments: acc.otherPayments + r.otherPayments,
+        vat: acc.vat + r.vat,
         netSales: acc.netSales + r.netSales,
       }),
       {
@@ -459,6 +467,7 @@ function BranchSalesReportPage() {
         wallet: 0,
         bankTransfer: 0,
         otherPayments: 0,
+        vat: 0,
         netSales: 0,
       }
     );
@@ -545,6 +554,7 @@ function BranchSalesReportPage() {
       pick("محفظة / إنستاباي", "Wallet / InstaPay"),
       pick("تحويل بنكي", "Bank Transfer"),
       pick("وفرها / أخرى", "Waffarha / Other"),
+      pick("ضريبة القيمة المضافة (14%)", "VAT (14%)"),
       pick("صافي المبيعات", "Net Sales"),
     ].join(",");
 
@@ -558,6 +568,7 @@ function BranchSalesReportPage() {
         r.wallet.toFixed(2),
         r.bankTransfer.toFixed(2),
         r.otherPayments.toFixed(2),
+        r.vat.toFixed(2),
         r.netSales.toFixed(2),
       ].join(",")
     );
@@ -572,6 +583,7 @@ function BranchSalesReportPage() {
         totals.wallet.toFixed(2),
         totals.bankTransfer.toFixed(2),
         totals.otherPayments.toFixed(2),
+        totals.vat.toFixed(2),
         totals.netSales.toFixed(2),
       ].join(",")
     );
@@ -880,6 +892,9 @@ function BranchSalesReportPage() {
                 <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
                   {pick("🎟️ وفرها / أخرى", "🎟️ Waffarha / Other")}
                 </th>
+                <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
+                  {pick("🧾 الضريبة (14%)", "🧾 VAT (14%)")}
+                </th>
                 <th className="p-2.5 text-center whitespace-nowrap">
                   {pick("صافي المبيعات", "Net Sales")}
                 </th>
@@ -888,13 +903,13 @@ function BranchSalesReportPage() {
             <tbody className="divide-y divide-border/70">
               {!mounted || (loading && branchRows.length === 0) ? (
                 <tr>
-                  <td colSpan={9} className="p-8 text-center text-muted-foreground font-bold">
+                  <td colSpan={10} className="p-8 text-center text-muted-foreground font-bold">
                     {pick("جاري تحميل مبيعات الفروع من قاعدة البيانات...", "Loading branch sales from database...")}
                   </td>
                 </tr>
               ) : branchRows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="p-8 text-center text-muted-foreground font-bold">
+                  <td colSpan={10} className="p-8 text-center text-muted-foreground font-bold">
                     {pick("لا توجد مبيعات مسجلة في الفترة المحددة", "No sales found for the selected period")}
                   </td>
                 </tr>
@@ -924,6 +939,9 @@ function BranchSalesReportPage() {
                     </td>
                     <td className="p-2.5 text-center font-mono border-e border-border/60">
                       {row.otherPayments.toFixed(2)}
+                    </td>
+                    <td className="p-2.5 text-center font-mono font-bold text-violet-700 dark:text-violet-300 border-e border-border/60">
+                      {row.vat.toFixed(2)}
                     </td>
                     <td className="p-2.5 text-center font-mono font-black text-indigo-800 dark:text-indigo-300">
                       {row.netSales.toFixed(2)}
@@ -957,6 +975,9 @@ function BranchSalesReportPage() {
                 </td>
                 <td className="p-2.5 text-center font-mono border-e border-border/60">
                   {totals.otherPayments.toFixed(2)}
+                </td>
+                <td className="p-2.5 text-center font-mono border-e border-border/60">
+                  {totals.vat.toFixed(2)}
                 </td>
                 <td className="p-2.5 text-center font-mono text-indigo-900 dark:text-cyan-200">
                   {totals.netSales.toFixed(2)}
