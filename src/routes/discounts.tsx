@@ -128,6 +128,7 @@ function DiscountsPage() {
     nextMonth.setMonth(nextMonth.getMonth() + 1);
     return nextMonth.toISOString().slice(0, 10);
   });
+  const [formEndTime, setFormEndTime] = useState("23:59");
   const [formMinOrder, setFormMinOrder] = useState<number>(0);
   const [formMaxDiscount, setFormMaxDiscount] = useState<number>(0);
   const [formIsActive, setFormIsActive] = useState(true);
@@ -154,6 +155,7 @@ function DiscountsPage() {
     const nextM = new Date();
     nextM.setMonth(nextM.getMonth() + 1);
     setFormEndDate(nextM.toISOString().slice(0, 10));
+    setFormEndTime("23:59");
     setFormMinOrder(0);
     setFormMaxDiscount(0);
     setFormIsActive(true);
@@ -181,8 +183,10 @@ function DiscountsPage() {
       !rule.branchIds.includes("all");
     setFormBranchScope(hasSpecificBranches ? "selected" : "all");
     setFormBranchIds(hasSpecificBranches ? (rule.branchIds || []) : []);
-    setFormStartDate(rule.startDate);
-    setFormEndDate(rule.endDate);
+    setFormStartDate(String(rule.startDate || "").slice(0, 10));
+    const rawEnd = String(rule.endDate || "").trim().replace("T", " ");
+    setFormEndDate(rawEnd.slice(0, 10));
+    setFormEndTime(rawEnd.length > 10 ? rawEnd.slice(11, 16) : "23:59");
     setFormMinOrder(rule.minOrderAmount || 0);
     setFormMaxDiscount(rule.maxDiscountAmount || 0);
     setFormIsActive(rule.isActive);
@@ -231,6 +235,8 @@ function DiscountsPage() {
 
     const resolvedBranchIds = formBranchScope === "all" ? ["all"] : formBranchIds;
 
+    const finalEndDate = formEndTime ? `${formEndDate} ${formEndTime}` : formEndDate;
+
     if (editingDiscount) {
       updateDiscount(editingDiscount.id, {
         code: formCode.trim() || editingDiscount.code,
@@ -252,7 +258,7 @@ function DiscountsPage() {
         productNames: formScope === "products" ? matchedProductNames : undefined,
         branchIds: resolvedBranchIds,
         startDate: formStartDate,
-        endDate: formEndDate,
+        endDate: finalEndDate,
         minOrderAmount: formMinOrder > 0 ? Number(formMinOrder) : undefined,
         maxDiscountAmount: formMaxDiscount > 0 ? Number(formMaxDiscount) : undefined,
         isActive: formIsActive,
@@ -279,7 +285,7 @@ function DiscountsPage() {
         productNames: formScope === "products" ? matchedProductNames : undefined,
         branchIds: resolvedBranchIds,
         startDate: formStartDate,
-        endDate: formEndDate,
+        endDate: finalEndDate,
         minOrderAmount: formMinOrder > 0 ? Number(formMinOrder) : undefined,
         maxDiscountAmount: formMaxDiscount > 0 ? Number(formMaxDiscount) : undefined,
         isActive: formIsActive,
@@ -1289,8 +1295,8 @@ function DiscountsPage() {
               )}
             </div>
 
-            {/* Date Range: Start Date & End Date */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Date Range: Start Date, End Date & Ending Time */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-bold text-foreground mb-1">
                   {pick("تاريخ البداية (ساري من) *", "Start Date (Valid From) *")}
@@ -1313,6 +1319,18 @@ function DiscountsPage() {
                   required
                   value={formEndDate}
                   onChange={(e) => setFormEndDate(e.target.value)}
+                  className="w-full h-9 font-mono rounded-lg border border-input bg-background px-3 text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-foreground mb-1">
+                  {pick("وقت النهاية (ينتهي الساعة)", "Ending Time")}
+                </label>
+                <input
+                  type="time"
+                  value={formEndTime}
+                  onChange={(e) => setFormEndTime(e.target.value)}
                   className="w-full h-9 font-mono rounded-lg border border-input bg-background px-3 text-xs focus:outline-none focus:ring-1 focus:ring-primary"
                 />
               </div>

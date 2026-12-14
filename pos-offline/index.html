@@ -7287,8 +7287,18 @@
 
       for (const rule of rules) {
         if (!rule.isActive) continue;
-        if (rule.startDate && todayStr < rule.startDate) continue;
-        if (rule.endDate && todayStr > rule.endDate) continue;
+        const nowHm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+        const nowStamp = `${todayStr} ${nowHm}`;
+        const startRaw = String(rule.startDate || "").trim().replace("T", " ");
+        const endRaw = String(rule.endDate || "").trim().replace("T", " ");
+        if (startRaw) {
+          const startCmp = startRaw.length <= 10 ? `${startRaw} 00:00` : startRaw.slice(0, 16);
+          if (nowStamp < startCmp) continue;
+        }
+        if (endRaw) {
+          const endCmp = endRaw.length <= 10 ? `${endRaw} 23:59` : endRaw.slice(0, 16);
+          if (nowStamp > endCmp) continue;
+        }
 
         if (Array.isArray(rule.branchIds) && rule.branchIds.length > 0 && !rule.branchIds.includes("all")) {
           const normalizedRuleBranches = rule.branchIds.map(b => String(b || "").trim().toLowerCase());

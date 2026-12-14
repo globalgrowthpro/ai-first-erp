@@ -109,19 +109,29 @@ function mapDiscountToDbRow(rule: DiscountRule) {
   };
 }
 
-// Helper to determine the status of a discount rule based on dates & isActive
+// Helper to determine the status of a discount rule based on dates/times & isActive
 export function computeDiscountStatus(discount: DiscountRule, targetDate?: string | Date): DiscountStatus {
   if (!discount.isActive) return "paused";
 
   const now = targetDate ? new Date(targetDate) : new Date();
   const pad2 = (n: number) => String(n).padStart(2, "0");
   const todayStr = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+  const nowStamp = `${todayStr} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
 
-  if (discount.startDate && todayStr < discount.startDate) {
-    return "scheduled";
+  const startRaw = String(discount.startDate || "").trim().replace("T", " ");
+  if (startRaw) {
+    const startCmp = startRaw.length <= 10 ? `${startRaw} 00:00` : startRaw.slice(0, 16);
+    if (nowStamp < startCmp) {
+      return "scheduled";
+    }
   }
-  if (discount.endDate && todayStr > discount.endDate) {
-    return "expired";
+
+  const endRaw = String(discount.endDate || "").trim().replace("T", " ");
+  if (endRaw) {
+    const endCmp = endRaw.length <= 10 ? `${endRaw} 23:59` : endRaw.slice(0, 16);
+    if (nowStamp > endCmp) {
+      return "expired";
+    }
   }
   return "active";
 }
