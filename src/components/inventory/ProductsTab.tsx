@@ -108,6 +108,33 @@ export function ProductsTab({
   const [bulkVipClient, setBulkVipClient] = useState<string>("ALL_VIP");
   const [bulkVipValidUntil, setBulkVipValidUntil] = useState<string>("");
 
+  // ── Inline Row Edit State ──────────────────────────────────────────
+  const [editingRowId, setEditingRowId] = useState<string | null>(null);
+  const [savingRowId, setSavingRowId] = useState<string | null>(null);
+  const [rowDraft, setRowDraft] = useState<{
+    sku: string;
+    nameAr: string;
+    nameEn: string;
+    categoryId: string;
+    group: string;
+    branchId: string;
+    qty: string;
+    costPrice: string;
+    sellingPrice: string;
+    showOnPos: boolean;
+  }>({
+    sku: "",
+    nameAr: "",
+    nameEn: "",
+    categoryId: "",
+    group: "",
+    branchId: "ALL",
+    qty: "0",
+    costPrice: "0",
+    sellingPrice: "0",
+    showOnPos: true,
+  });
+
   // Modal states
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<InventoryProduct | null>(null);
@@ -929,6 +956,81 @@ export function ProductsTab({
     }
   };
 
+  const startInlineEdit = (p: InventoryProduct) => {
+    setEditingRowId(p.id);
+    setRowDraft({
+      sku: p.sku || "",
+      nameAr: p.name?.ar || "",
+      nameEn: p.name?.en || "",
+      categoryId: p.categoryId || "",
+      group: p.group || "",
+      branchId: p.branchId || "ALL",
+      qty: String(p.qty ?? 0),
+      costPrice: String(p.costPrice ?? 0),
+      sellingPrice: String(p.sellingPrice ?? 0),
+      showOnPos: Boolean(p.showOnPos),
+    });
+  };
+
+  const cancelInlineEdit = () => {
+    setEditingRowId(null);
+  };
+
+  const saveInlineRow = async (p: InventoryProduct) => {
+    if (savingRowId === p.id) return;
+    const nextSku = rowDraft.sku.trim();
+    const nextNameAr = rowDraft.nameAr.trim();
+    const nextNameEn = rowDraft.nameEn.trim() || nextNameAr;
+    const nextCost = Number(rowDraft.costPrice);
+    const nextSelling = Number(rowDraft.sellingPrice);
+    const nextQty = Number(rowDraft.qty);
+
+    if (!nextSku || !nextNameAr) {
+      toast.error(pick("الكود واسم الصنف مطلوبان", "SKU and Product Name are required"));
+      return;
+    }
+
+    const updates: Partial<InventoryProduct> = {
+      sku: nextSku,
+      name: { ar: nextNameAr, en: nextNameEn },
+      categoryId: rowDraft.categoryId || undefined,
+      group: rowDraft.group.trim(),
+      branchId: rowDraft.branchId === "ALL" ? "ALL" : rowDraft.branchId,
+      costPrice: !isNaN(nextCost) && nextCost >= 0 ? Math.round(nextCost * 100) / 100 : p.costPrice,
+      sellingPrice: !isNaN(nextSelling) && nextSelling >= 0 ? Math.round(nextSelling * 100) / 100 : p.sellingPrice,
+      showOnPos: rowDraft.showOnPos,
+    };
+
+    const isOnDemand =
+      p.technicalType === "ON_DEMAND_ASSEMBLY" ||
+      (!p.isRawMaterial && p.sku.startsWith("BRN-") && p.technicalType !== "FINISHED");
+    if (!isOnDemand && !isNaN(nextQty) && nextQty >= 0 && nextQty !== p.qty) {
+      updates.qty = nextQty;
+    }
+
+    setSavingRowId(p.id);
+    try {
+      await onUpdateProduct(p.id, updates);
+      toast.success(pick("تم حفظ التعديل في قاعدة البيانات", "Row saved to database"));
+      setEditingRowId(null);
+    } catch (err) {
+      console.error("Inline row save failed:", err);
+      toast.error(pick("تعذر حفظ التعديل في قاعدة البيانات", "Failed to save row to database"));
+    } finally {
+      setSavingRowId(null);
+    }
+  };
+
+  const handleRowKeyDown = (e: React.KeyboardEvent, p: InventoryProduct) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      saveInlineRow(p);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      cancelInlineEdit();
+    }
+  };
+
   // ── Export to Excel Handler ─────────────────────────────────────────
   const handleExportExcel = () => {
     if (!filteredProducts || filteredProducts.length === 0) {
@@ -1604,13 +1706,16 @@ export function ProductsTab({
                 const isLow = p.qty <= p.minStock;
                 const margin = p.sellingPrice > 0 ? Math.round(((p.sellingPrice - p.costPrice) / p.sellingPrice) * 100) : 0;
                 const isSelected = selectedIdSet.has(p.id);
+                const isRowEditing = editingRowId === p.id;
+                const isRowSaving = savingRowId === p.id;
 
                 return (
                   <tr
                     key={p.id}
                     className={cn(
                       "hover:bg-secondary/40 transition-colors",
-                      isSelected && "bg-primary/5"
+                      isSelected && "bg-primary/5",
+                      isRowEditing && "bg-amber-50/60 dark:bg-amber-950/20"
                     )}
                   >
                     {/* Bulk Select Checkbox */}
@@ -1638,16 +1743,50 @@ export function ProductsTab({
                             <Package className="size-4 text-muted-foreground/50" />
                           </div>
                         )}
-                        <span className="font-mono text-xs font-bold bg-secondary border border-border px-2 py-0.5 rounded-md whitespace-nowrap">
-                          {p.sku}
-                        </span>
+                        {isRowEditing ? (
+                          <input
+                            type="text"
+                            value={rowDraft.sku}
+                            onChange={(e) => setRowDraft((d) => ({ ...d, sku: e.target.value }))}
+                            onKeyDown={(e) => handleRowKeyDown(e, p)}
+                            className="w-24 font-mono text-xs font-bold bg-background border border-primary/50 px-2 py-1 rounded-md"
+                          />
+                        ) : (
+                          <span
+                            onClick={() => startInlineEdit(p)}
+                            title={pick("اضغط للتعديل المباشر في الصف", "Click to edit inline")}
+                            className="font-mono text-xs font-bold bg-secondary border border-border px-2 py-0.5 rounded-md whitespace-nowrap cursor-pointer hover:border-primary/60"
+                          >
+                            {p.sku}
+                          </span>
+                        )}
                       </div>
                     </Td>
 
                     {/* Name */}
                     <Td className="font-bold text-foreground">
                       <div>
-                        <p>{pick(p.name.ar, p.name.en)}</p>
+                        {isRowEditing ? (
+                          <input
+                            type="text"
+                            value={lang === "ar" ? rowDraft.nameAr : rowDraft.nameEn}
+                            onChange={(e) =>
+                              setRowDraft((d) =>
+                                lang === "ar" ? { ...d, nameAr: e.target.value } : { ...d, nameEn: e.target.value }
+                              )
+                            }
+                            onKeyDown={(e) => handleRowKeyDown(e, p)}
+                            className="w-full min-w-[140px] rounded-md border border-primary/50 bg-background px-2 py-1 text-xs font-bold"
+                          />
+                        ) : (
+                          <p
+                            onClick={() => startInlineEdit(p)}
+                            title={pick("اضغط للتعديل المباشر في الصف", "Click to edit inline")}
+                            className="cursor-pointer hover:text-primary transition-colors"
+                          >
+                            {pick(p.name.ar, p.name.en)}
+                          </p>
+                        )}
                         <div className="flex flex-wrap items-center gap-1 mt-0.5">
                           {p.technicalType === "ON_DEMAND_ASSEMBLY" ||
                             (!p.isRawMaterial && p.sku.startsWith("BRN-") && p.technicalType !== "FINISHED") ? (
@@ -1717,49 +1856,103 @@ export function ProductsTab({
 
                     {/* Group & Category Combined */}
                     <Td>
-                      <div className="flex flex-col gap-1 items-start">
-                        {p.group && (
-                          <span className="inline-block rounded-md bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
-                            {p.group}
-                          </span>
-                        )}
-                        {cat ? (
-                          <span
-                            className={cn(
-                              "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10px] font-bold shadow-2xs whitespace-nowrap",
-                              getCategoryStyle(cat).className
-                            )}
+                      {isRowEditing ? (
+                        <div className="space-y-1 min-w-[130px]">
+                          <select
+                            value={rowDraft.categoryId}
+                            onChange={(e) => setRowDraft((d) => ({ ...d, categoryId: e.target.value }))}
+                            onKeyDown={(e) => handleRowKeyDown(e, p)}
+                            className="w-full rounded-md border border-primary/50 bg-background px-2 py-1 text-[11px] font-semibold"
                           >
+                            <option value="">{pick("— بدون تصنيف —", "— None —")}</option>
+                            {categories.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {pick(c.name.ar, c.name.en)}
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            type="text"
+                            value={rowDraft.group}
+                            onChange={(e) => setRowDraft((d) => ({ ...d, group: e.target.value }))}
+                            onKeyDown={(e) => handleRowKeyDown(e, p)}
+                            placeholder={pick("المجموعة", "Group")}
+                            className="w-full rounded-md border border-border bg-background px-2 py-0.5 text-[11px]"
+                          />
+                        </div>
+                      ) : (
+                        <div
+                          onClick={() => startInlineEdit(p)}
+                          title={pick("اضغط للتعديل المباشر في الصف", "Click to edit inline")}
+                          className="flex flex-col gap-1 items-start cursor-pointer"
+                        >
+                          {p.group && (
+                            <span className="inline-block rounded-md bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
+                              {p.group}
+                            </span>
+                          )}
+                          {cat ? (
                             <span
                               className={cn(
-                                "size-1.5 rounded-full shrink-0",
-                                getCategoryStyle(cat).dot
+                                "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10px] font-bold shadow-2xs whitespace-nowrap",
+                                getCategoryStyle(cat).className
                               )}
-                            />
-                            <span>{pick(cat.name.ar, cat.name.en)}</span>
-                          </span>
-                        ) : (
-                          !p.group && (
-                            <span className="text-muted-foreground text-xs">—</span>
-                          )
-                        )}
-                      </div>
+                            >
+                              <span
+                                className={cn(
+                                  "size-1.5 rounded-full shrink-0",
+                                  getCategoryStyle(cat).dot
+                                )}
+                              />
+                              <span>{pick(cat.name.ar, cat.name.en)}</span>
+                            </span>
+                          ) : (
+                            !p.group && (
+                              <span className="text-muted-foreground text-xs">—</span>
+                            )
+                          )}
+                        </div>
+                      )}
                     </Td>
 
                     {/* Warehouse / Branch Scope */}
                     <Td className="text-xs text-muted-foreground">
-                      {!p.branchId || p.branchId === "ALL" ? (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap">
+                      {isRowEditing ? (
+                        <select
+                          value={rowDraft.branchId}
+                          onChange={(e) => setRowDraft((d) => ({ ...d, branchId: e.target.value }))}
+                          onKeyDown={(e) => handleRowKeyDown(e, p)}
+                          className="w-full min-w-[140px] rounded-md border border-primary/50 bg-background px-2 py-1 text-[11px] font-semibold text-foreground"
+                        >
+                          <option value="ALL">{pick("🌐 كل الفروع", "🌐 All Branches")}</option>
+                          {branches.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              📍 {pick(b.name.ar, b.name.en)}
+                            </option>
+                          ))}
+                        </select>
+                      ) : !p.branchId || p.branchId === "ALL" ? (
+                        <span
+                          onClick={() => startInlineEdit(p)}
+                          title={pick("اضغط لتغيير الفرع في الصف", "Click to change branch inline")}
+                          className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap cursor-pointer hover:border-primary/60"
+                        >
                           🌐 {pick("كل الفروع (تعميم على الجميع)", "All Branches")}
                         </span>
                       ) : (
-                        (() => {
-                          const matchedBranch = branches.find((b) => b.id === p.branchId);
-                          if (matchedBranch) return pick(matchedBranch.name.ar, matchedBranch.name.en);
-                          const matchedWh = warehouses.find((w) => w.id === p.branchId);
-                          if (matchedWh) return pick(matchedWh.name.ar, matchedWh.name.en);
-                          return wh ? pick(wh.name.ar, wh.name.en) : "—";
-                        })()
+                        <span
+                          onClick={() => startInlineEdit(p)}
+                          title={pick("اضغط لتغيير الفرع في الصف", "Click to change branch inline")}
+                          className="cursor-pointer hover:text-primary font-semibold"
+                        >
+                          {(() => {
+                            const matchedBranch = branches.find((b) => b.id === p.branchId);
+                            if (matchedBranch) return pick(matchedBranch.name.ar, matchedBranch.name.en);
+                            const matchedWh = warehouses.find((w) => w.id === p.branchId);
+                            if (matchedWh) return pick(matchedWh.name.ar, matchedWh.name.en);
+                            return wh ? pick(wh.name.ar, wh.name.en) : "—";
+                          })()}
+                        </span>
                       )}
                     </Td>
 
@@ -1811,8 +2004,27 @@ export function ProductsTab({
                             </div>
                           );
                         })()
+                      ) : isRowEditing ? (
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={rowDraft.qty}
+                            onChange={(e) => setRowDraft((d) => ({ ...d, qty: e.target.value }))}
+                            onKeyDown={(e) => handleRowKeyDown(e, p)}
+                            className="w-20 rounded-md border border-primary/50 bg-background px-2 py-1 text-xs font-mono font-bold"
+                          />
+                          <span className="text-[11px] text-muted-foreground">
+                            {unit ? pick(unit.name.ar, unit.code) : ""}
+                          </span>
+                        </div>
                       ) : (
-                        <div>
+                        <div
+                          onClick={() => startInlineEdit(p)}
+                          title={pick("اضغط لتعديل الرصيد في الصف", "Click to edit stock inline")}
+                          className="cursor-pointer"
+                        >
                           <div className="flex items-center gap-1.5">
                             <span
                               className={cn(
@@ -1839,11 +2051,46 @@ export function ProductsTab({
                     </Td>
 
                     {/* Cost Price */}
-                    <Td className="num text-xs text-muted-foreground">{money(p.costPrice)}</Td>
+                    <Td className="num text-xs text-muted-foreground">
+                      {isRowEditing ? (
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={rowDraft.costPrice}
+                          onChange={(e) => setRowDraft((d) => ({ ...d, costPrice: e.target.value }))}
+                          onKeyDown={(e) => handleRowKeyDown(e, p)}
+                          className="w-20 rounded-md border border-primary/50 bg-background px-2 py-1 text-xs font-mono font-bold text-foreground"
+                        />
+                      ) : (
+                        <span
+                          onClick={() => startInlineEdit(p)}
+                          title={pick("اضغط لتعديل سعر التكلفة في الصف", "Click to edit cost inline")}
+                          className="cursor-pointer hover:text-primary"
+                        >
+                          {money(p.costPrice)}
+                        </span>
+                      )}
+                    </Td>
 
                     {/* Selling Price */}
                     <Td className="num font-bold text-foreground">
-                      <div>
+                      {isRowEditing ? (
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={rowDraft.sellingPrice}
+                          onChange={(e) => setRowDraft((d) => ({ ...d, sellingPrice: e.target.value }))}
+                          onKeyDown={(e) => handleRowKeyDown(e, p)}
+                          className="w-24 rounded-md border border-primary/50 bg-background px-2 py-1 text-xs font-mono font-bold"
+                        />
+                      ) : (
+                      <div
+                        onClick={() => startInlineEdit(p)}
+                        title={pick("اضغط لتعديل سعر البيع في الصف", "Click to edit price inline")}
+                        className="cursor-pointer"
+                      >
                         <span>{money(p.sellingPrice)}</span>
                         {p.vat !== undefined && p.vat > 0 && (
                           <div
@@ -1865,6 +2112,7 @@ export function ProductsTab({
                           </div>
                         )}
                       </div>
+                      )}
                     </Td>
 
                     {/* Show on POS on/off Switch */}
@@ -1886,6 +2134,33 @@ export function ProductsTab({
                     {/* Actions */}
                     <Td className="text-center">
                       <div className="flex items-center justify-center gap-1">
+                        {isRowEditing ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => saveInlineRow(p)}
+                              disabled={isRowSaving}
+                              className="rounded-lg border border-emerald-500/40 bg-emerald-600 text-white p-1 hover:bg-emerald-700 transition-colors shadow-sm cursor-pointer"
+                              title={pick("حفظ التعديل في قاعدة البيانات (Enter)", "Save row to database (Enter)")}
+                            >
+                              {isRowSaving ? (
+                                <Loader2 className="size-3.5 animate-spin" />
+                              ) : (
+                                <Check className="size-3.5" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={cancelInlineEdit}
+                              disabled={isRowSaving}
+                              className="rounded-lg border border-border bg-card p-1 text-muted-foreground hover:bg-muted transition-colors shadow-sm cursor-pointer"
+                              title={pick("إلغاء (Esc)", "Cancel (Esc)")}
+                            >
+                              <X className="size-3.5" />
+                            </button>
+                          </>
+                        ) : (
+                          <>
                         <button
                           type="button"
                           onClick={() => openEditModalWithComponents(p)}
@@ -1915,6 +2190,8 @@ export function ProductsTab({
                         >
                           <Trash2 className="size-3.5" />
                         </button>
+                          </>
+                        )}
                       </div>
                     </Td>
                   </tr>
