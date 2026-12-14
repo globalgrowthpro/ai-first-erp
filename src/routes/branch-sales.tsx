@@ -16,7 +16,13 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { useAuthStore } from "@/lib/auth-store";
 import { supabase } from "@/integrations/supabase/client";
-import { getBusinessDateKey, usePosBusinessDayStore } from "@/lib/pos-business-day-store";
+import {
+  DEFAULT_OPERATING_WINDOW,
+  addDaysYmd,
+  getBusinessDateKey,
+  isWithinBusinessWindow,
+  usePosBusinessDayStore,
+} from "@/lib/pos-business-day-store";
 import { BRANCH_NAMES_MAP, usePosOrdersStore } from "@/lib/pos-orders-store";
 import { useInventoryStore } from "@/lib/inventory-store";
 import { resolveBranchName } from "@/components/pos/AdminPosShiftsView";
@@ -34,41 +40,8 @@ export const Route = createFileRoute("/branch-sales")({
   component: BranchSalesReportPage,
 });
 
-const BS_CAIRO_YMD_FMT = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Africa/Cairo",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
-const BS_CAIRO_HM_FMT = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Africa/Cairo",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
-
-function addDaysYmd(ymd: string, deltaDays: number): string {
-  const [y = 2026, m = 1, d = 1] = ymd.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + deltaDays, 12, 0, 0)).toISOString().slice(0, 10);
-}
-
-function extractCairoYmdHm(raw?: string | number | Date): { ymd: string; hm: string } | null {
-  if (!raw) return null;
-  try {
-    const d = raw instanceof Date ? raw : new Date(raw);
-    if (!Number.isNaN(d.getTime())) {
-      const ymd = BS_CAIRO_YMD_FMT.format(d);
-      const rawHm = BS_CAIRO_HM_FMT.format(d);
-      const hm = rawHm.startsWith("24:") ? `00:${rawHm.slice(3)}` : rawHm;
-      return { ymd, hm };
-    }
-  } catch {}
-  return null;
-}
-
-const DEFAULT_BRANCH_TIME_FROM = "09:00";
-const DEFAULT_BRANCH_TIME_TO = "05:00";
+const DEFAULT_BRANCH_TIME_FROM = DEFAULT_OPERATING_WINDOW.opensAt;
+const DEFAULT_BRANCH_TIME_TO = DEFAULT_OPERATING_WINDOW.closesAt;
 
 function getCairoDateKey(dateInput: string | number | Date): string {
   return getBusinessDateKey(dateInput);
@@ -308,40 +281,8 @@ function BranchSalesReportPage() {
           (Boolean(targetEnNorm) && orderEnNorm === targetEnNorm);
         if (!matchesId && !matchesName) return false;
       }
-      if (fromDate || toDate) {
-        const ymdHm = extractCairoYmdHm(o.createdAt);
-        if (ymdHm) {
-          const orderStamp = `${ymdHm.ymd} ${ymdHm.hm}`;
-          const endBase = toDate || fromDate;
-          const isOvernight = Boolean(timeFrom && timeTo && timeTo <= timeFrom);
-          const endDate = endBase ? (isOvernight ? addDaysYmd(endBase, 1) : endBase) : "";
-          if (fromDate) {
-            const startStamp = `${fromDate} ${timeFrom || "00:00"}`;
-            if (orderStamp < startStamp) return false;
-          }
-          if (endDate) {
-            const endStamp = `${endDate} ${timeTo || "23:59"}`;
-            if (orderStamp > endStamp) return false;
-          }
-        } else {
-          const dKey = getCairoDateKey(o.createdAt);
-          if (!dKey) return false;
-          if (fromDate && dKey < fromDate) return false;
-          if (toDate && dKey > toDate) return false;
-        }
-      } else if (timeFrom || timeTo) {
-        const ymdHm = extractCairoYmdHm(o.createdAt);
-        if (!ymdHm) return false;
-        const hm = ymdHm.hm;
-        if (timeFrom && timeTo) {
-          if (timeFrom <= timeTo) {
-            if (hm < timeFrom || hm > timeTo) return false;
-          } else {
-            if (hm < timeFrom && hm > timeTo) return false;
-          }
-        } else if (timeFrom && hm < timeFrom) {
-          return false;
-        } else if (timeTo && hm > timeTo) {
+      if (fromDate || toDate || timeFrom || timeTo) {
+        if (!isWithinBusinessWindow(o.createdAt, fromDate, toDate, timeFrom, timeTo)) {
           return false;
         }
       }
@@ -389,9 +330,11 @@ function BranchSalesReportPage() {
     for (const s of fallbackShifts) {
       const rawBr = String(s.branch_id || "").trim();
       const resolved = resolveBranchName(rawBr, branchMap);
-      const shiftDate = getCairoDateKey(s.opened_at || s.created_at);
-      if (fromDate && shiftDate && shiftDate < fromDate) continue;
-      if (toDate && shiftDate && shiftDate > toDate) continue;
+      if (fromDate || toDate || timeFrom || timeTo) {
+        if (!isWithinBusinessWindow(s.opened_at || s.created_at, fromDate, toDate, timeFrom, timeTo)) {
+          continue;
+        }
+      }
 
       if (effectiveBranch !== "all") {
         const eff = effectiveBranch.toLowerCase();
@@ -843,6 +786,10 @@ function BranchSalesReportPage() {
       {/* Summary Banner + Classic Branch Table */}
       <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
         <div className="bg-cyan-100 dark:bg-cyan-950/60 border-b border-cyan-300 dark:border-cyan-800 px-4 py-2 flex flex-wrap items-center justify-around gap-4 text-xs font-black text-slate-900 dark:text-cyan-100">
+          <span>
+            {pick("مصدر البيانات:", "Data Source:")}{" "}
+            {pick("طلبات نقاط البيع (POS)", "Live POS Orders")}
+          </span>
           <span>
             {pick("السلسلة:", "Chain:")}{" "}
             {pick(effectiveBranchLabel.ar, effectiveBranchLabel.en)}

@@ -24,7 +24,13 @@ import { useOrgStore } from "@/lib/org-store";
 import { useManufacturingStore } from "@/lib/manufacturing-store";
 import { useCompanySettings } from "@/lib/settings-store";
 import { BRANCH_NAMES_MAP, usePosOrdersStore, formatOrderDateTimeEnglish } from "@/lib/pos-orders-store";
-import { getBusinessDateKey, getCurrentBusinessDateKey, usePosBusinessDayStore } from "@/lib/pos-business-day-store";
+import {
+  DEFAULT_OPERATING_WINDOW,
+  formatBusinessWindowLabel,
+  getBusinessDateKey,
+  isWithinBusinessWindow,
+  usePosBusinessDayStore,
+} from "@/lib/pos-business-day-store";
 
 // Cached Intl formatter at module scope (avoids 40,000+ allocations per render on 5,000+ orders)
 const DASHBOARD_CAIRO_YMD_FMT = new Intl.DateTimeFormat("en-CA", {
@@ -218,17 +224,34 @@ function Dashboard() {
 
   usePosBusinessDayStore(isBranchScoped ? rawAssignedBranch : undefined);
 
-  // --- Dynamic Live Financial Computations (Unified Business Day + Africa/Cairo Timezone, Zero Fake Fallbacks) ---
-  const todayStr = getCurrentBusinessDateKey(isBranchScoped ? rawAssignedBranch : undefined);
+  // --- Dynamic Live Financial Computations (Unified 09:00 AM -> 05:00 AM Africa/Cairo Window) ---
+  const todayStr = getBusinessDateKey(new Date(), DEFAULT_OPERATING_WINDOW);
   const calendarTodayStr = toCairoYmd(new Date());
+  const todayWindowLabel = useMemo(
+    () =>
+      formatBusinessWindowLabel(
+        todayStr,
+        todayStr,
+        DEFAULT_OPERATING_WINDOW.opensAt,
+        DEFAULT_OPERATING_WINDOW.closesAt,
+        lang === "ar"
+      ),
+    [todayStr, lang]
+  );
 
-  // Filter today's POS (Business-Day aware, excluding cancelled) and Commercial Invoices (Cairo date)
+  // Filter today's POS (Unified 09:00 AM -> 05:00 AM next day, excluding cancelled)
   const todayPosOrders = useMemo(
     () =>
       posOrders.filter(
         (o) =>
           o.status !== "cancelled" &&
-          getBusinessDateKey(o.createdAt, o.branchId) === todayStr
+          isWithinBusinessWindow(
+            o.createdAt,
+            todayStr,
+            todayStr,
+            DEFAULT_OPERATING_WINDOW.opensAt,
+            DEFAULT_OPERATING_WINDOW.closesAt
+          )
       ),
     [posOrders, todayStr]
   );
@@ -241,10 +264,6 @@ function Dashboard() {
     () => salesInvoices.filter((inv) => toCairoYmd(inv.date) === calendarTodayStr),
     [salesInvoices, calendarTodayStr]
   );
-  const todayInvoiceSales = useMemo(
-    () => todaySalesInvoices.reduce((sum, inv) => sum + (Number(inv.amount) || 0), 0),
-    [todaySalesInvoices]
-  );
 
   // Overall POS volume
   const livePosSales = useMemo(
@@ -252,13 +271,10 @@ function Dashboard() {
     [posOrders]
   );
 
-  // Daily Gross Sales across branches and corporate catering (strictly today's real sales)
-  const liveTotalSales = useMemo(
-    () => todayPosSales + (isBranchScoped ? 0 : todayInvoiceSales),
-    [todayPosSales, todayInvoiceSales, isBranchScoped]
-  );
+  // Daily Gross Sales (unified with POS Orders & Branch Sales for the exact same window)
+  const liveTotalSales = todayPosSales;
 
-  // Today's VAT (14%) & Discounts from live POS orders (and corporate sales invoices for Admin)
+  // Today's VAT (14%) & Discounts from live POS orders
   const todayTaxAmount = useMemo(() => {
     const posVat = todayPosOrders.reduce((sum, o) => {
       const explicitVat = Number(o.vatAmount) || 0;
@@ -266,24 +282,12 @@ function Dashboard() {
       const tot = Number(o.total) || 0;
       return sum + tot * 0.14;
     }, 0);
-    const invVat = isBranchScoped
-      ? 0
-      : todaySalesInvoices.reduce((sum, inv) => {
-          const explicitVat = Number(inv.taxAmount) || 0;
-          if (explicitVat > 0) return sum + explicitVat;
-          const amt = Number(inv.amount) || 0;
-          return sum + amt * 0.14;
-        }, 0);
-    return Math.round((posVat + invVat) * 100) / 100;
-  }, [todayPosOrders, todaySalesInvoices, isBranchScoped]);
+    return Math.round(posVat * 100) / 100;
+  }, [todayPosOrders]);
 
   const todayDiscountAmount = useMemo(() => {
-    const posDisc = todayPosOrders.reduce((sum, o) => sum + (Number(o.discountAmount) || 0), 0);
-    const invDisc = isBranchScoped
-      ? 0
-      : todaySalesInvoices.reduce((sum, inv) => sum + (Number(inv.discount) || 0), 0);
-    return posDisc + invDisc;
-  }, [todayPosOrders, todaySalesInvoices, isBranchScoped]);
+    return todayPosOrders.reduce((sum, o) => sum + (Number(o.discountAmount) || 0), 0);
+  }, [todayPosOrders]);
 
   // Today's Raw Material & Supplier Purchases (strictly today's real purchases)
   const todayPurchaseBills = useMemo(
@@ -357,10 +361,7 @@ function Dashboard() {
     return Math.round(liveTotalSales - liveTotalPurchases - dailyOperatingExpenses);
   }, [liveTotalSales, liveTotalPurchases, dailyOperatingExpenses]);
 
-  const totalOrdersCount = useMemo(
-    () => todayPosOrders.length + (isBranchScoped ? 0 : todaySalesInvoices.length),
-    [todayPosOrders.length, todaySalesInvoices.length, isBranchScoped]
-  );
+  const totalOrdersCount = todayPosOrders.length;
 
   const avgTicket = totalOrdersCount > 0 ? Math.round(liveTotalSales / totalOrdersCount) : 0;
 
@@ -585,8 +586,8 @@ function Dashboard() {
         title={t("nav_dashboard")}
         subtitle={
           isBranchScoped && assignedBranchInfo
-            ? `${pick("عرض مخصص لمدير الفرع", "Branch-Scoped View")} · ${pick(assignedBranchInfo.ar, assignedBranchInfo.en)} (${todayStr})`
-            : `${pick(companySettings.nameAr, companySettings.nameEn) || t("company")} · ${t("today")} (${todayStr})`
+            ? `${pick("عرض مخصص لمدير الفرع", "Branch-Scoped View")} · ${pick(assignedBranchInfo.ar, assignedBranchInfo.en)} · ${pick("مصدر البيانات: طلبات نقاط البيع (POS)", "Data Source: Live POS Orders")} · ${todayWindowLabel}`
+            : `${pick(companySettings.nameAr, companySettings.nameEn) || t("company")} · ${pick("مصدر البيانات: طلبات نقاط البيع (POS)", "Data Source: Live POS Orders")} · ${todayWindowLabel}`
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">

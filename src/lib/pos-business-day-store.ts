@@ -58,11 +58,107 @@ export interface OperatingScheduleWindow {
   timezone: string;
 }
 
-const DEFAULT_OPERATING_WINDOW: OperatingScheduleWindow = {
-  opensAt: "10:00",
-  closesAt: "03:00",
+export const DEFAULT_OPERATING_WINDOW: OperatingScheduleWindow = {
+  opensAt: "09:00",
+  closesAt: "05:00",
   timezone: "Africa/Cairo",
 };
+
+const CAIRO_YMD_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Africa/Cairo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+const CAIRO_HM_FMT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Africa/Cairo",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+export function addDaysYmd(ymd: string, deltaDays: number): string {
+  const [y = 2026, m = 1, d = 1] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + deltaDays, 12, 0, 0)).toISOString().slice(0, 10);
+}
+
+export function extractCairoYmdHm(raw?: string | number | Date): { ymd: string; hm: string } | null {
+  if (!raw) return null;
+  try {
+    const d = raw instanceof Date ? raw : new Date(raw);
+    if (!Number.isNaN(d.getTime())) {
+      const ymd = CAIRO_YMD_FMT.format(d);
+      const rawHm = CAIRO_HM_FMT.format(d);
+      const hm = rawHm.startsWith("24:") ? `00:${rawHm.slice(3)}` : rawHm;
+      return { ymd, hm };
+    }
+  } catch {}
+  return null;
+}
+
+/**
+ * Checks whether a timestamp falls within the unified Africa/Cairo date + time window.
+ * Overnight windows (e.g. 09:00 -> 05:00) automatically extend `toDate` to the next calendar day.
+ */
+export function isWithinBusinessWindow(
+  rawDate: string | number | Date | undefined,
+  fromDate?: string,
+  toDate?: string,
+  timeFrom = "09:00",
+  timeTo = "05:00"
+): boolean {
+  const ymdHm = extractCairoYmdHm(rawDate);
+  if (!ymdHm) return false;
+
+  if (fromDate || toDate) {
+    const orderStamp = `${ymdHm.ymd} ${ymdHm.hm}`;
+    const endBase = toDate || fromDate;
+    const isOvernight = Boolean(timeFrom && timeTo && timeTo <= timeFrom);
+    const endDate = endBase ? (isOvernight ? addDaysYmd(endBase, 1) : endBase) : "";
+    if (fromDate) {
+      const startStamp = `${fromDate} ${timeFrom || "00:00"}`;
+      if (orderStamp < startStamp) return false;
+    }
+    if (endDate) {
+      const endStamp = `${endDate} ${timeTo || "23:59"}`;
+      if (orderStamp > endStamp) return false;
+    }
+    return true;
+  }
+
+  if (timeFrom || timeTo) {
+    const hm = ymdHm.hm;
+    if (timeFrom && timeTo) {
+      if (timeFrom <= timeTo) {
+        return hm >= timeFrom && hm <= timeTo;
+      }
+      return hm >= timeFrom || hm <= timeTo;
+    }
+    if (timeFrom && hm < timeFrom) return false;
+    if (timeTo && hm > timeTo) return false;
+  }
+
+  return true;
+}
+
+export function formatBusinessWindowLabel(
+  fromDate: string,
+  toDate: string,
+  timeFrom: string,
+  timeTo: string,
+  isAr: boolean
+): string {
+  const endBase = toDate || fromDate;
+  const isOvernight = Boolean(timeFrom && timeTo && timeTo <= timeFrom);
+  const endDate = endBase && isOvernight ? addDaysYmd(endBase, 1) : endBase;
+  const tFrom = formatTime12h(timeFrom || "09:00", isAr);
+  const tTo = formatTime12h(timeTo || "05:00", isAr);
+  if (isAr) {
+    return `من ${fromDate} (${tFrom}) إلى ${endDate} (${tTo}) · توقيت القاهرة`;
+  }
+  return `From ${fromDate} (${tFrom}) to ${endDate} (${tTo}) · Africa/Cairo`;
+}
 
 // Module-level cache of loaded pos_operating_hours so every report respects live configured hours
 const operatingHoursCache = new Map<string, OperatingScheduleWindow>();

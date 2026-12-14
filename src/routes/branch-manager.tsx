@@ -33,7 +33,13 @@ import { BRANCH_NAMES_MAP, PAYMENT_METHOD_NAMES_MAP, usePosOrdersStore, type Adm
 import { BusinessDayPanel } from "@/components/pos/BusinessDayPanel";
 import { CashierMonthlySalesReport } from "@/components/pos/CashierMonthlySalesReport";
 import { DayClosingReportView } from "@/components/pos/DayClosingReportView";
-import { getBusinessDateKey, usePosBusinessDayStore } from "@/lib/pos-business-day-store";
+import {
+  DEFAULT_OPERATING_WINDOW,
+  formatBusinessWindowLabel,
+  getBusinessDateKey,
+  isWithinBusinessWindow,
+  usePosBusinessDayStore,
+} from "@/lib/pos-business-day-store";
 import { resolveBranchName } from "@/components/pos/AdminPosShiftsView";
 import { useHrStore } from "@/lib/hr-store";
 import { supabase } from "@/integrations/supabase/client";
@@ -400,7 +406,18 @@ function BranchManagerPage() {
   }, [fetchBranchShifts, selectedBranchId, selectedBranchInfo, dbUsers]);
 
   // Orders scoped to this branch (matches UUID, branch code like br-368, or normalized Arabic/English names)
-  const todayKey = useMemo(() => getCairoDateKey(new Date()), []);
+  const todayKey = useMemo(() => getBusinessDateKey(new Date(), DEFAULT_OPERATING_WINDOW), []);
+  const todayWindowLabel = useMemo(
+    () =>
+      formatBusinessWindowLabel(
+        todayKey,
+        todayKey,
+        DEFAULT_OPERATING_WINDOW.opensAt,
+        DEFAULT_OPERATING_WINDOW.closesAt,
+        lang === "ar"
+      ),
+    [todayKey, lang]
+  );
   const branchOrders = useMemo(() => {
     const selLower = selectedBranchId.trim().toLowerCase();
     const codeLower = (selectedBranchInfo.id || "").trim().toLowerCase();
@@ -424,7 +441,17 @@ function BranchManagerPage() {
   }, [orders, selectedBranchId, selectedBranchInfo]);
 
   const todayBranchOrders = useMemo(() => {
-    return branchOrders.filter((o) => getCairoDateKey(o.createdAt) === todayKey);
+    return branchOrders.filter(
+      (o) =>
+        o.status !== "cancelled" &&
+        isWithinBusinessWindow(
+          o.createdAt,
+          todayKey,
+          todayKey,
+          DEFAULT_OPERATING_WINDOW.opensAt,
+          DEFAULT_OPERATING_WINDOW.closesAt
+        )
+    );
   }, [branchOrders, todayKey]);
 
   // Live shift metrics enriched with today's orders when open
@@ -1094,6 +1121,14 @@ function BranchManagerPage() {
             </Btn>
           )}
         </div>
+      </div>
+
+      {/* Data Source & Unified Business Window Label */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-border/70 bg-muted/30 text-[11px] font-bold text-muted-foreground">
+        <span>
+          {pick("مصدر البيانات: طلبات نقاط البيع (POS)", "Data Source: Live POS Orders")}
+        </span>
+        <span>{todayWindowLabel}</span>
       </div>
 
       {/* 4 KPI Cards (matching soft gradient + wave UI/UX) */}

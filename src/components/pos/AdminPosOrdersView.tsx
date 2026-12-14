@@ -20,7 +20,13 @@ import * as XLSX from "xlsx";
 import { safeDownloadWorkbook } from "@/lib/excel-utils";
 import { useI18n } from "@/lib/i18n";
 import { useAuthStore } from "@/lib/auth-store";
-import { getBusinessDateKey, getCurrentBusinessDateKey, usePosBusinessDayStore } from "@/lib/pos-business-day-store";
+import {
+  DEFAULT_OPERATING_WINDOW,
+  formatBusinessWindowLabel,
+  getBusinessDateKey,
+  getCurrentBusinessDateKey,
+  usePosBusinessDayStore,
+} from "@/lib/pos-business-day-store";
 import { DataTable, KpiCard, Panel, Td, TablePagination, usePagination } from "@/components/kit";
 import {
   usePosOrdersStore,
@@ -135,8 +141,8 @@ function extractOrderTime(order: AdminPosOrder): string {
   return extractOrderCairoYmdHm(order)?.hm || "";
 }
 
-const DEFAULT_FILTER_TIME_FROM = "09:00";
-const DEFAULT_FILTER_TIME_TO = "05:00";
+const DEFAULT_FILTER_TIME_FROM = DEFAULT_OPERATING_WINDOW.opensAt;
+const DEFAULT_FILTER_TIME_TO = DEFAULT_OPERATING_WINDOW.closesAt;
 
 function getTodayStr(): string {
   return getCurrentBusinessDateKey();
@@ -542,18 +548,22 @@ function AdminPosOrdersInner() {
     paginatedItems: paginatedOrders,
   } = usePagination(filteredOrders, ordersPageSize);
 
-  // Recalculate KPIs dynamically for filtered result set
+  // Recalculate KPIs dynamically for filtered result set (excluding cancelled unless explicitly viewing cancelled)
   const filteredMetrics = useMemo(() => {
-    const totalCount = filteredOrders.length;
-    const totalSales = filteredOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    const activeOrders =
+      selectedStatus === "cancelled"
+        ? filteredOrders
+        : filteredOrders.filter((o) => o.status !== "cancelled");
+    const totalCount = activeOrders.length;
+    const totalSales = activeOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
     const avgTicket = totalCount > 0 ? Math.round(totalSales / totalCount) : 0;
-    const aggregatorOrders = filteredOrders.filter(
+    const aggregatorOrders = activeOrders.filter(
       (o) => o.orderPlatform && o.orderPlatform !== "direct"
     ).length;
-    const cashSales = filteredOrders
+    const cashSales = activeOrders
       .filter((o) => o.paymentMethod === "cash")
       .reduce((s, o) => s + (Number(o.total) || 0), 0);
-    const cardSales = filteredOrders
+    const cardSales = activeOrders
       .filter((o) => o.paymentMethod === "card" || o.paymentMethod === "wallet")
       .reduce((s, o) => s + (Number(o.total) || 0), 0);
 
@@ -565,7 +575,7 @@ function AdminPosOrdersInner() {
       cashSales,
       cardSales,
     };
-  }, [filteredOrders]);
+  }, [filteredOrders, selectedStatus]);
 
   const activeKpis = isFiltered ? filteredMetrics : (metrics || filteredMetrics);
 
@@ -710,6 +720,24 @@ function AdminPosOrdersInner() {
 
   return (
     <div className="space-y-4">
+      {/* Data Source & Active Date/Time Window Label */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-border/70 bg-muted/30 text-[11px] font-bold text-muted-foreground">
+        <span>
+          {pick("مصدر البيانات: طلبات نقاط البيع (POS)", "Data Source: Live POS Orders")}
+        </span>
+        <span>
+          {dateFrom || dateTo
+            ? formatBusinessWindowLabel(
+                dateFrom || dateTo,
+                dateTo || dateFrom,
+                timeFrom || "00:00",
+                timeTo || "23:59",
+                lang === "ar"
+              )
+            : pick("النطاق: كل التواريخ · توقيت القاهرة", "Range: All Dates · Africa/Cairo")}
+        </span>
+      </div>
+
       {/* 1. POS Retail Performance KPIs (Updates dynamically with active date range & filters) */}
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         <KpiCard
