@@ -259,13 +259,12 @@ function Dashboard() {
   );
 
   // Today's VAT (14%) & Discounts from live POS orders (and corporate sales invoices for Admin)
-  // For tax-inclusive POS orders where tax_amount is stored as 0, extract 14% VAT = total * 14 / 114
   const todayTaxAmount = useMemo(() => {
     const posVat = todayPosOrders.reduce((sum, o) => {
       const explicitVat = Number(o.vatAmount) || 0;
       if (explicitVat > 0) return sum + explicitVat;
       const tot = Number(o.total) || 0;
-      return sum + (tot > 0 ? (tot * 14) / 114 : 0);
+      return sum + tot * 0.14;
     }, 0);
     const invVat = isBranchScoped
       ? 0
@@ -273,7 +272,7 @@ function Dashboard() {
           const explicitVat = Number(inv.taxAmount) || 0;
           if (explicitVat > 0) return sum + explicitVat;
           const amt = Number(inv.amount) || 0;
-          return sum + (amt > 0 ? (amt * 14) / 114 : 0);
+          return sum + amt * 0.14;
         }, 0);
     return Math.round((posVat + invVat) * 100) / 100;
   }, [todayPosOrders, todaySalesInvoices, isBranchScoped]);
@@ -433,20 +432,23 @@ function Dashboard() {
     ];
     const byKey = new Map(buckets.map((b) => [b.key, b]));
 
-    for (const o of todayPosOrders) {
-      const pm = String(o.paymentMethod || "").toLowerCase().trim();
-      const plat = String(o.orderPlatform || "").toLowerCase().trim();
-      const key =
-        pm === "visa_talabat"
-          ? "visa_talabat"
-          : pm === "visa_bank_misr"
-            ? "visa_bank_misr"
-            : pm === "talabat" || pm === "talabat_app" || plat === "talabat"
-              ? "talabat"
-              : pm === "waffarha_voucher" || pm === "waffarha" || pm === "voucher" || plat === "waffarha"
-                ? "waffarha_voucher"
-                : pm || "cash";
+    const normalizeBucketKey = (rawPm?: string, rawPlat?: string) => {
+      const pm = String(rawPm || "").toLowerCase().trim();
+      const plat = String(rawPlat || "").toLowerCase().trim();
+      if (pm === "visa_talabat") return "visa_talabat";
+      if (pm === "visa_bank_misr") return "visa_bank_misr";
+      if (pm === "talabat" || pm === "talabat_app" || plat === "talabat") return "talabat";
+      if (pm === "waffarha_voucher" || pm === "waffarha" || pm === "voucher" || plat === "waffarha") {
+        return "waffarha_voucher";
+      }
+      if (pm === "visa" || pm === "mastercard" || pm === "pos_card") return "card";
+      if (pm === "instapay") return "wallet";
+      if (pm === "نقدي" || pm === "كاش") return "cash";
+      return pm || "cash";
+    };
 
+    for (const o of todayPosOrders) {
+      const key = normalizeBucketKey(o.paymentMethod, o.orderPlatform);
       let found = byKey.get(key);
       if (!found) {
         found = {
@@ -463,8 +465,21 @@ function Dashboard() {
       found.count += 1;
       found.total += Number(o.total) || 0;
     }
+
+    if (!isBranchScoped) {
+      for (const inv of todaySalesInvoices) {
+        const key = normalizeBucketKey((inv as any).paymentMethod || (Number(inv.balance) > 0 ? "credit" : "cash"));
+        let found = byKey.get(key);
+        if (!found) {
+          found = byKey.get("credit")!;
+        }
+        found.count += 1;
+        found.total += Number(inv.amount) || 0;
+      }
+    }
+
     return buckets;
-  }, [todayPosOrders]);
+  }, [todayPosOrders, todaySalesInvoices, isBranchScoped]);
 
   // --- Dynamic Live Operational Issues ---
   const dynamicIssues = useMemo(() => {
@@ -659,6 +674,12 @@ function Dashboard() {
             isBranchScoped
               ? pick("توزيع طرق الدفع بالفرع اليوم", "Today's Branch Payment Breakdown")
               : pick("توزيع طرق الدفع اليوم (كافة الطرق)", "Today's Payment Methods Breakdown")
+          }
+          action={
+            <span className="text-xs font-mono font-black text-foreground">
+              {n(todayPaymentBreakdown.reduce((s, b) => s + b.count, 0))} {pick("طلب", "Orders")} ·{" "}
+              {money(todayPaymentBreakdown.reduce((s, b) => s + b.total, 0))}
+            </span>
           }
         >
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
