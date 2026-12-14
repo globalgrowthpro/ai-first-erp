@@ -20,7 +20,6 @@ import { useI18n } from "@/lib/i18n";
 import { safeDownloadWorkbook } from "@/lib/excel-utils";
 import {
   DEFAULT_OPERATING_WINDOW,
-  formatBusinessWindowLabel,
   getBusinessDateKey,
   isWithinBusinessWindow,
   usePosBusinessDayStore,
@@ -160,7 +159,7 @@ export function DayClosingReportView({
   branchOrders,
   branchShifts = [],
 }: DayClosingReportViewProps) {
-  const { pick, money, n, lang } = useI18n();
+  const { pick, money, n } = useI18n();
   usePosBusinessDayStore(branchId);
 
   const todayKey = useMemo(() => getBusinessDateKey(new Date(), DEFAULT_OPERATING_WINDOW), []);
@@ -482,10 +481,6 @@ export function DayClosingReportView({
                 </span>
               )}
             </div>
-
-            <span className="text-[11px] font-bold text-muted-foreground">
-              {formatBusinessWindowLabel(selectedDate, selectedDate, timeFrom, timeTo, lang === "ar")}
-            </span>
           </div>
 
           {/* Toggle: Overall Summary vs Per-Cashier */}
