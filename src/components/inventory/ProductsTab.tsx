@@ -78,7 +78,7 @@ export function ProductsTab({
   onUpdateBom,
   onOpenImport,
 }: ProductsTabProps) {
-  const { t, pick, money, n, dir } = useI18n();
+  const { t, pick, money, n, dir, lang } = useI18n();
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
