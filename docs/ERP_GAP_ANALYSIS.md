@@ -26,11 +26,6 @@ The application already covers core operational modules backed by Supabase (`src
    - **Current state:** `src/lib/rbac.ts` (`canPerformAction`, `usePermission`) and `profiles.allowed_actions` exist, and permissions are configurable in `/settings`.
    - **Missing:** Most action buttons across routes (`invoice.delete`, `purchase.pay`, `accounting.edit`, `payment.approve`, `stock.adjust`, `stocktake.post`, `ai.configure`) are not yet gated by `canPerformAction()`, and Supabase RLS policies only enforce admin checks on `branches`, `user_roles`, `user_pages`, and `profiles` — not granular operation-level policies on `sales_invoices`, `journal_entries`, or `stock_levels`.
 
-2. **Live Egyptian ETA E-Invoicing & E-Receipt Integration**
-   - **Current state:** POS receipts (`src/routes/pos.tsx`, `pos-offline/index.html`) render a local QR code with Arabic text.
-   - **Missing:** Real integration with the **Egyptian Tax Authority (ETA)** API:
-     - OAuth2 token + digital signature (USB e-Signature Token / HSM) for B2B invoices (`sales_invoices`).
-     - ETA E-Receipt POS integration (serial/POS registration, UUID, submission status, retry queue, ETA validation URL in QR).
 
 3. **Accounting Period Locking & Fiscal Year Closing**
    - **Current state:** `journal_entries` and `journal_lines` support manual & automated postings.
@@ -68,12 +63,7 @@ The application already covers core operational modules backed by Supabase (`src
      - Post-Dated Checks (PDC) lifecycle (`Received → Deposited → Cleared / Bounced`).
      - Automated settlement reconciliation for POS clearing accounts (`1125` Card Terminals, `1128` InstaPay).
 
-10. **HR & Payroll Completeness**
-    - **Missing:**
-      - Biometric/fingerprint attendance device integration (e.g. ZKTeco import/sync).
-      - Employee loans & advances with automatic monthly payroll deductions.
-      - Egyptian social insurance & progressive income tax bracket calculation in `payroll_runs`.
-      - Shift scheduling & overtime rules per branch.
+
 
 11. **CRM, Customer Credit Limits & Loyalty**
     - **Missing:**
@@ -106,8 +96,3 @@ The application already covers core operational modules backed by Supabase (`src
 
 16. **Centralized Document Storage (Supabase Storage)**
     - **Missing:** Attachment upload/preview for supplier invoices, delivery notes, employee contracts/IDs, and maintenance photos.
-
-17. **Live Delivery Aggregator & Notification Gateways**
-    - **Missing:**
-      - Webhook/API integrations for **Talabat / Elmenus / Breadfast** (currently manual reference number entry at POS).
-      - Live SMS / WhatsApp / SMTP credentials & template triggers (`gateways-store.ts` currently stores config without active dispatch workers).
