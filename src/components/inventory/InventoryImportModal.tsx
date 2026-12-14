@@ -20,6 +20,7 @@ import {
   Layers,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import { toast } from "sonner";
 import { Btn, DataTable, Td } from "@/components/kit";
 import {
   Dialog,
@@ -1313,8 +1314,24 @@ export function InventoryImportModal({
     if (parsedRows.length === 0) return;
 
     if (activeTab === "products") {
+      const seenSkusInSheet = new Set<string>();
+      const duplicateSkusInSheet: string[] = [];
+      let updatesCount = 0;
+      let newCount = 0;
+
       const items: Omit<InventoryProduct, "id">[] = parsedRows.map((r, i) => {
         const sku = String(r["كود الصنف (SKU)"] || r["كود الصنف"] || r["SKU"] || r["sku"] || `SKU-${Date.now()}-${i}`).trim();
+        const skuNormCheck = sku.toUpperCase();
+        if (seenSkusInSheet.has(skuNormCheck)) {
+          duplicateSkusInSheet.push(sku);
+          return null;
+        }
+        seenSkusInSheet.add(skuNormCheck);
+        if (products.some((p) => p.sku && p.sku.trim().toUpperCase() === skuNormCheck)) {
+          updatesCount++;
+        } else {
+          newCount++;
+        }
         const ar = String(
           r["اسم الصنف (عربي)"] ||
           r["اسم الصنف (بالعربية)"] ||
@@ -1505,9 +1522,6 @@ export function InventoryImportModal({
 
         const skuNorm = sku.toUpperCase();
 
-        // Skip duplicates already in products list
-        if (products.some((p) => p.sku.toUpperCase() === skuNorm)) return null;
-
         // productType parsing
         const rawProdType = String(
           r["جهة الإنتاج / التكويد (مصنع / فرع)"] ||
@@ -1636,7 +1650,23 @@ export function InventoryImportModal({
         };
       }).filter(Boolean) as Omit<InventoryProduct, "id">[];
 
-      onImportProducts(items);
+      if (items.length > 0) {
+        onImportProducts(items);
+        toast.success(
+          pick(
+            `تم قبول الاستيراد: ${newCount} صنف جديد، وتحديث ${updatesCount} صنف موجود${duplicateSkusInSheet.length > 0 ? ` (تم رفض ${duplicateSkusInSheet.length} كود مكرر)` : ""}`,
+            `Import applied: ${newCount} new, ${updatesCount} updated${duplicateSkusInSheet.length > 0 ? ` (${duplicateSkusInSheet.length} duplicate SKU(s) rejected)` : ""}`
+          )
+        );
+      }
+      if (duplicateSkusInSheet.length > 0) {
+        toast.warning(
+          pick(
+            `تم تجاهل الأكواد المكررة داخل الشيت: ${duplicateSkusInSheet.slice(0, 5).join("، ")}${duplicateSkusInSheet.length > 5 ? "..." : ""}`,
+            `Duplicate SKUs in sheet rejected: ${duplicateSkusInSheet.slice(0, 5).join(", ")}${duplicateSkusInSheet.length > 5 ? "..." : ""}`
+          )
+        );
+      }
 
       // Auto-import recipes / BOM if recipe column is present
       const bomsToImport: Omit<InventoryBom, "id">[] = [];
@@ -2236,6 +2266,40 @@ export function InventoryImportModal({
                       {pick("تغيير الملف", "Change File")}
                     </button>
                   </div>
+
+                  {activeTab === "products" && parsedRows.length > 0 && (() => {
+                    const existingSet = new Set(products.map((p) => String(p.sku || "").trim().toUpperCase()).filter(Boolean));
+                    const seen = new Set<string>();
+                    let updates = 0;
+                    let added = 0;
+                    let dupes = 0;
+                    for (const r of parsedRows) {
+                      const rawSku = String(r["كود الصنف (SKU)"] || r["كود الصنف"] || r["SKU"] || r["sku"] || "").trim().toUpperCase();
+                      if (!rawSku) continue;
+                      if (seen.has(rawSku)) {
+                        dupes++;
+                        continue;
+                      }
+                      seen.add(rawSku);
+                      if (existingSet.has(rawSku)) updates++;
+                      else added++;
+                    }
+                    return (
+                      <div className="rounded-xl border border-border/80 bg-secondary/40 px-3 py-2 flex flex-wrap items-center gap-3 text-[11px] font-bold">
+                        <span className="text-emerald-700 dark:text-emerald-400">
+                          ➕ {pick(`أصناف جديدة: ${added}`, `New: ${added}`)}
+                        </span>
+                        <span className="text-blue-700 dark:text-blue-400">
+                          🔄 {pick(`تحديث أصناف موجودة: ${updates}`, `Updates: ${updates}`)}
+                        </span>
+                        {dupes > 0 && (
+                          <span className="text-amber-700 dark:text-amber-400">
+                            ⚠️ {pick(`أكواد مكررة بالملف (لن تُقبل): ${dupes}`, `Duplicate SKUs in file (rejected): ${dupes}`)}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Preview Table */}
                   <div className="rounded-xl border border-border overflow-hidden bg-card">

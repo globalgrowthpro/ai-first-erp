@@ -1262,12 +1262,24 @@ export function useInventoryStore() {
       prod.showOnPos !== undefined ? Boolean(prod.showOnPos) : !Boolean(prod.isRawMaterial);
     const finalVat = prod.vat !== undefined ? prod.vat : 14;
 
-    const existing = dbProducts.find(
-      (p) => p.sku && prod.sku && p.sku.trim().toUpperCase() === prod.sku.trim().toUpperCase()
+    const cleanSku = String(prod.sku || "").trim();
+    const cleanSkuUpper = cleanSku.toUpperCase();
+    let existing: InventoryProduct | { id: string } | undefined = dbProducts.find(
+      (p) => p.sku && cleanSkuUpper && p.sku.trim().toUpperCase() === cleanSkuUpper
     );
 
+    if (!existing && cleanSku) {
+      const { data: dbMatch } = await supabase
+        .from("products")
+        .select("id")
+        .ilike("sku", cleanSku)
+        .limit(1)
+        .maybeSingle();
+      if (dbMatch?.id) existing = { id: dbMatch.id };
+    }
+
     const dbPayload: any = {
-      sku: prod.sku,
+      sku: cleanSku,
       name_ar: prod.name.ar,
       name_en: prod.name.en,
       category_id: resolvedCategoryId,
@@ -1299,6 +1311,30 @@ export function useInventoryStore() {
         console.warn("Supabase upsertProduct update warning:", updErr);
       }
       savedRow = updData || existing;
+
+      // Sync stock level on re-import update if quantity is provided
+      const whId = resolveValidWarehouseId(prod.warehouseId);
+      if (whId && prod.qty !== undefined) {
+        const { data: existingStock } = await supabase
+          .from("stock_levels")
+          .select("id")
+          .eq("product_id", existing.id)
+          .eq("warehouse_id", whId)
+          .limit(1)
+          .maybeSingle();
+        if (existingStock?.id) {
+          await supabase
+            .from("stock_levels")
+            .update({ quantity: prod.qty })
+            .eq("id", existingStock.id);
+        } else {
+          await supabase.from("stock_levels").insert({
+            product_id: existing.id,
+            warehouse_id: whId,
+            quantity: prod.qty,
+          });
+        }
+      }
     } else {
       const { data, error } = await supabase.from("products").insert(dbPayload).select().single();
       if (error) {
@@ -1653,8 +1689,18 @@ export function useInventoryStore() {
   const importProducts = useCallback(
     async (items: Omit<InventoryProduct, "id">[]) => {
       if (!items || items.length === 0) return 0;
-      let count = 0;
+      const seenSkus = new Set<string>();
+      const uniqueItems: Omit<InventoryProduct, "id">[] = [];
       for (const prod of items) {
+        const skuKey = String(prod.sku || "").trim().toUpperCase();
+        if (skuKey) {
+          if (seenSkus.has(skuKey)) continue;
+          seenSkus.add(skuKey);
+        }
+        uniqueItems.push(prod);
+      }
+      let count = 0;
+      for (const prod of uniqueItems) {
         try {
           await upsertProductInternal(prod, true);
           count++;
