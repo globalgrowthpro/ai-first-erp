@@ -41,6 +41,42 @@ import { toast } from "sonner";
 import { Btn, DataTable, Td } from "@/components/kit";
 import { exportBranchReportToExcel } from "@/lib/branch-report-export";
 
+const BM_CAIRO_YMD_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Africa/Cairo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+const BM_CAIRO_HM_FMT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Africa/Cairo",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+function addDaysYmdBm(ymd: string, deltaDays: number): string {
+  const [y = 2026, m = 1, d = 1] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + deltaDays, 12, 0, 0)).toISOString().slice(0, 10);
+}
+
+function extractCairoYmdHmBm(raw?: string | number | Date): { ymd: string; hm: string } | null {
+  if (!raw) return null;
+  try {
+    const d = raw instanceof Date ? raw : new Date(raw);
+    if (!Number.isNaN(d.getTime())) {
+      const ymd = BM_CAIRO_YMD_FMT.format(d);
+      const rawHm = BM_CAIRO_HM_FMT.format(d);
+      const hm = rawHm.startsWith("24:") ? `00:${rawHm.slice(3)}` : rawHm;
+      return { ymd, hm };
+    }
+  } catch {}
+  return null;
+}
+
+const DEFAULT_BM_TIME_FROM = "09:00";
+const DEFAULT_BM_TIME_TO = "05:00";
+
 export const Route = createFileRoute("/branch-manager")({
   head: () => ({
     meta: [
@@ -173,7 +209,56 @@ function BranchManagerPage() {
   const [selectedPaymentFilter, setSelectedPaymentFilter] = useState("all");
   const [ordersPage, setOrdersPage] = useState(1);
   const ORDERS_PER_PAGE = 30;
-  const [reportPeriod, setReportPeriod] = useState<"today" | "7d" | "all">("today");
+  const [reportPeriod, setReportPeriod] = useState<"today" | "7d" | "month" | "all" | "custom">("today");
+  const todayBizKey = useMemo(() => getBusinessDateKey(new Date()), []);
+  const [filterFromDate, setFilterFromDate] = useState<string>(todayBizKey);
+  const [filterToDate, setFilterToDate] = useState<string>(todayBizKey);
+  const [filterTimeFrom, setFilterTimeFrom] = useState<string>(DEFAULT_BM_TIME_FROM);
+  const [filterTimeTo, setFilterTimeTo] = useState<string>(DEFAULT_BM_TIME_TO);
+
+  const applyBmDatePreset = (preset: "today" | "7d" | "month" | "all") => {
+    setReportPeriod(preset);
+    const today = getBusinessDateKey(new Date());
+    if (preset === "all") {
+      setFilterFromDate("");
+      setFilterToDate("");
+      setFilterTimeFrom("");
+      setFilterTimeTo("");
+      return;
+    }
+    if (!filterTimeFrom && !filterTimeTo) {
+      setFilterTimeFrom(DEFAULT_BM_TIME_FROM);
+      setFilterTimeTo(DEFAULT_BM_TIME_TO);
+    }
+    if (preset === "today") {
+      setFilterFromDate(today);
+      setFilterToDate(today);
+    } else if (preset === "7d") {
+      const d = new Date(`${today}T12:00:00Z`);
+      d.setUTCDate(d.getUTCDate() - 6);
+      setFilterFromDate(d.toISOString().slice(0, 10));
+      setFilterToDate(today);
+    } else if (preset === "month") {
+      setFilterFromDate(`${today.slice(0, 7)}-01`);
+      setFilterToDate(today);
+    }
+  };
+
+  const handleBmCustomDateChange = (nextFrom: string, nextTo: string) => {
+    setFilterFromDate(nextFrom);
+    setFilterToDate(nextTo);
+    if (!nextFrom && !nextTo) {
+      setReportPeriod("all");
+      setFilterTimeFrom("");
+      setFilterTimeTo("");
+    } else {
+      setReportPeriod("custom");
+      if (!filterTimeFrom && !filterTimeTo) {
+        setFilterTimeFrom(DEFAULT_BM_TIME_FROM);
+        setFilterTimeTo(DEFAULT_BM_TIME_TO);
+      }
+    }
+  };
   const [activeTab, setActiveTab] = useState<"report" | "day_closing_report" | "cashier_monthly" | "orders" | "shifts" | "daily_closing">("report");
   const [viewingOrder, setViewingOrder] = useState<AdminPosOrder | null>(null);
 
@@ -503,9 +588,47 @@ function BranchManagerPage() {
     return Array.from(set);
   }, [branchOrders]);
 
+  const matchesBmDateTimeWindow = useCallback(
+    (createdAt?: string) => {
+      if (filterFromDate || filterToDate) {
+        const ymdHm = extractCairoYmdHmBm(createdAt);
+        if (ymdHm) {
+          const orderStamp = `${ymdHm.ymd} ${ymdHm.hm}`;
+          const endBase = filterToDate || filterFromDate;
+          const isOvernight = Boolean(filterTimeFrom && filterTimeTo && filterTimeTo <= filterTimeFrom);
+          const endDate = endBase ? (isOvernight ? addDaysYmdBm(endBase, 1) : endBase) : "";
+          if (filterFromDate && orderStamp < `${filterFromDate} ${filterTimeFrom || "00:00"}`) return false;
+          if (endDate && orderStamp > `${endDate} ${filterTimeTo || "23:59"}`) return false;
+          return true;
+        }
+        const dKey = getCairoDateKey(createdAt || "");
+        if (!dKey) return false;
+        if (filterFromDate && dKey < filterFromDate) return false;
+        if (filterToDate && dKey > filterToDate) return false;
+        return true;
+      }
+      if (filterTimeFrom || filterTimeTo) {
+        const ymdHm = extractCairoYmdHmBm(createdAt);
+        if (!ymdHm) return false;
+        const hm = ymdHm.hm;
+        if (filterTimeFrom && filterTimeTo) {
+          if (filterTimeFrom <= filterTimeTo) {
+            return hm >= filterTimeFrom && hm <= filterTimeTo;
+          }
+          return hm >= filterTimeFrom || hm <= filterTimeTo;
+        }
+        if (filterTimeFrom && hm < filterTimeFrom) return false;
+        if (filterTimeTo && hm > filterTimeTo) return false;
+      }
+      return true;
+    },
+    [filterFromDate, filterToDate, filterTimeFrom, filterTimeTo]
+  );
+
   const filteredBranchOrders = useMemo(() => {
     const q = orderSearch.trim().toLowerCase();
     return branchOrders.filter((o) => {
+      if (!matchesBmDateTimeWindow(o.createdAt)) return false;
       if (q) {
         const hay = `${o.orderNumber} ${o.cashierName} ${o.customerName} ${o.customerPhone || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -515,11 +638,11 @@ function BranchManagerPage() {
       if (selectedPaymentFilter !== "all" && o.paymentMethod !== selectedPaymentFilter) return false;
       return true;
     });
-  }, [branchOrders, orderSearch, selectedCashierFilter, selectedChannelFilter, selectedPaymentFilter]);
+  }, [branchOrders, matchesBmDateTimeWindow, orderSearch, selectedCashierFilter, selectedChannelFilter, selectedPaymentFilter]);
 
   useEffect(() => {
     setOrdersPage(1);
-  }, [selectedBranchId, orderSearch, selectedCashierFilter, selectedChannelFilter, selectedPaymentFilter]);
+  }, [selectedBranchId, orderSearch, selectedCashierFilter, selectedChannelFilter, selectedPaymentFilter, filterFromDate, filterToDate, filterTimeFrom, filterTimeTo]);
 
   const totalOrdersPages = Math.max(1, Math.ceil(filteredBranchOrders.length / ORDERS_PER_PAGE));
   const safeOrdersPage = Math.min(ordersPage, totalOrdersPages);
@@ -530,13 +653,8 @@ function BranchManagerPage() {
 
   // --- Branch Related Orders Report (Payment Methods, Cashiers, Items) ---
   const reportOrders = useMemo(() => {
-    if (reportPeriod === "all") return branchOrders;
-    if (reportPeriod === "today") return todayBranchOrders;
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - 6);
-    const cutoffKey = getCairoDateKey(cutoff);
-    return branchOrders.filter((o) => getCairoDateKey(o.createdAt) >= cutoffKey);
-  }, [branchOrders, todayBranchOrders, reportPeriod]);
+    return branchOrders.filter((o) => matchesBmDateTimeWindow(o.createdAt));
+  }, [branchOrders, matchesBmDateTimeWindow]);
 
   const getEffectiveOrderBucket = (o: AdminPosOrder): string => {
     if (o.paymentMethod === "talabat" || o.orderPlatform === "talabat") return "talabat";
@@ -715,16 +833,19 @@ function BranchManagerPage() {
   }, [reportOrders]);
 
   const buildReportExportPayload = () => {
-    const periodMap = {
+    const periodMap: Record<typeof reportPeriod, { ar: string; en: string }> = {
       today: { ar: "اليوم", en: "Today" },
       "7d": { ar: "آخر 7 أيام", en: "Last 7 Days" },
+      month: { ar: "هذا الشهر", en: "This Month" },
+      custom: { ar: `${filterFromDate || "—"} → ${filterToDate || "—"}`, en: `${filterFromDate || "—"} → ${filterToDate || "—"}` },
       all: { ar: "كل الفترات", en: "All Time" },
-    }[reportPeriod];
+    };
+    const periodLabel = periodMap[reportPeriod];
     return {
       branchNameAr: selectedBranchInfo.ar,
       branchNameEn: selectedBranchInfo.en,
-      periodLabelAr: periodMap.ar,
-      periodLabelEn: periodMap.en,
+      periodLabelAr: periodLabel.ar,
+      periodLabelEn: periodLabel.en,
       generatedBy: (lang === "en" ? currentUser.name.en : currentUser.name.ar) || currentUser.email,
       lang,
       orders: reportOrders,
@@ -1308,27 +1429,77 @@ function BranchManagerPage() {
                   )}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(
-                  [
-                    { id: "today", ar: "اليوم", en: "Today" },
-                    { id: "7d", ar: "آخر 7 أيام", en: "Last 7 Days" },
-                    { id: "all", ar: "الكل", en: "All Time" },
-                  ] as const
-                ).map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setReportPeriod(p.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                      reportPeriod === p.id
-                        ? "bg-primary text-primary-foreground shadow-xs"
-                        : "bg-muted/60 text-muted-foreground hover:bg-muted"
-                    }`}
-                  >
-                    {pick(p.ar, p.en)}
-                  </button>
-                ))}
+              <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 text-xs">
+                {/* Date From -> To */}
+                <div className="flex items-center gap-1 rounded-lg border border-border bg-background px-1.5 py-1 shrink-0">
+                  <Calendar className="size-3.5 text-muted-foreground shrink-0" />
+                  <span className="font-bold text-muted-foreground">{pick("من:", "From:")}</span>
+                  <input
+                    type="date"
+                    value={filterFromDate}
+                    onChange={(e) => handleBmCustomDateChange(e.target.value, filterToDate)}
+                    className="bg-transparent text-[11px] font-mono font-bold focus:outline-none cursor-pointer w-[112px]"
+                  />
+                  <span className="text-muted-foreground/40">|</span>
+                  <span className="font-bold text-muted-foreground">{pick("إلى:", "To:")}</span>
+                  <input
+                    type="date"
+                    value={filterToDate}
+                    onChange={(e) => handleBmCustomDateChange(filterFromDate, e.target.value)}
+                    className="bg-transparent text-[11px] font-mono font-bold focus:outline-none cursor-pointer w-[112px]"
+                  />
+                </div>
+
+                {/* Time From -> To (09:00 AM -> 05:00 AM next day by default) */}
+                <div className="flex items-center gap-1 rounded-lg border border-border bg-background px-1.5 py-1 shrink-0">
+                  <Clock className="size-3.5 text-primary shrink-0" />
+                  <span className="font-bold text-muted-foreground">{pick("من:", "From:")}</span>
+                  <input
+                    type="time"
+                    value={filterTimeFrom}
+                    onChange={(e) => setFilterTimeFrom(e.target.value)}
+                    className="bg-transparent text-[11px] font-mono font-bold focus:outline-none cursor-pointer"
+                  />
+                  <span className="text-muted-foreground/40">|</span>
+                  <span className="font-bold text-muted-foreground">{pick("إلى:", "To:")}</span>
+                  <input
+                    type="time"
+                    value={filterTimeTo}
+                    onChange={(e) => setFilterTimeTo(e.target.value)}
+                    className="bg-transparent text-[11px] font-mono font-bold focus:outline-none cursor-pointer"
+                  />
+                  {(filterFromDate || filterToDate) && filterTimeFrom && filterTimeTo && filterTimeTo <= filterTimeFrom && (
+                    <span className="px-1 py-0.5 rounded bg-blue-500/10 text-blue-700 dark:text-blue-300 text-[10px] font-bold whitespace-nowrap">
+                      {pick("اليوم التالي", "Next day")}
+                    </span>
+                  )}
+                </div>
+
+                {/* Quick Presets */}
+                <div className="flex items-center gap-1 shrink-0">
+                  {(
+                    [
+                      { id: "today", ar: "اليوم", en: "Today" },
+                      { id: "7d", ar: "آخر 7 أيام", en: "7 Days" },
+                      { id: "month", ar: "هذا الشهر", en: "This Month" },
+                      { id: "all", ar: "الكل", en: "All" },
+                    ] as const
+                  ).map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => applyBmDatePreset(p.id)}
+                      className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap border ${
+                        reportPeriod === p.id
+                          ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                          : "bg-muted/50 border-border text-muted-foreground hover:bg-muted"
+                      }`}
+                    >
+                      {pick(p.ar, p.en)}
+                    </button>
+                  ))}
+                </div>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -1340,7 +1511,7 @@ function BranchManagerPage() {
                       )
                     );
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   title={pick("تصدير الطلبات وطرق الدفع والكاشيرية والأصناف إلى Excel", "Export Orders, Payments, Users & Items to Excel")}
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -1518,6 +1689,76 @@ function BranchManagerPage() {
               <span className="text-[11px] font-mono text-muted-foreground">
                 {n(filteredBranchOrders.length)} / {n(branchOrders.length)} {pick("طلب", "orders")}
               </span>
+            </div>
+
+            {/* Single-line Date & Time Filter Strip (09:00 AM -> 05:00 AM next day) */}
+            <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 pt-2 border-t border-border/60 text-xs">
+              <div className="flex items-center gap-1 rounded-lg border border-border bg-background px-1.5 py-1 shrink-0">
+                <Calendar className="size-3.5 text-muted-foreground shrink-0" />
+                <span className="font-bold text-muted-foreground">{pick("من:", "From:")}</span>
+                <input
+                  type="date"
+                  value={filterFromDate}
+                  onChange={(e) => handleBmCustomDateChange(e.target.value, filterToDate)}
+                  className="bg-transparent text-[11px] font-mono font-bold focus:outline-none cursor-pointer w-[112px]"
+                />
+                <span className="text-muted-foreground/40">|</span>
+                <span className="font-bold text-muted-foreground">{pick("إلى:", "To:")}</span>
+                <input
+                  type="date"
+                  value={filterToDate}
+                  onChange={(e) => handleBmCustomDateChange(filterFromDate, e.target.value)}
+                  className="bg-transparent text-[11px] font-mono font-bold focus:outline-none cursor-pointer w-[112px]"
+                />
+              </div>
+
+              <div className="flex items-center gap-1 rounded-lg border border-border bg-background px-1.5 py-1 shrink-0">
+                <Clock className="size-3.5 text-primary shrink-0" />
+                <span className="font-bold text-muted-foreground">{pick("من:", "From:")}</span>
+                <input
+                  type="time"
+                  value={filterTimeFrom}
+                  onChange={(e) => setFilterTimeFrom(e.target.value)}
+                  className="bg-transparent text-[11px] font-mono font-bold focus:outline-none cursor-pointer"
+                />
+                <span className="text-muted-foreground/40">|</span>
+                <span className="font-bold text-muted-foreground">{pick("إلى:", "To:")}</span>
+                <input
+                  type="time"
+                  value={filterTimeTo}
+                  onChange={(e) => setFilterTimeTo(e.target.value)}
+                  className="bg-transparent text-[11px] font-mono font-bold focus:outline-none cursor-pointer"
+                />
+                {(filterFromDate || filterToDate) && filterTimeFrom && filterTimeTo && filterTimeTo <= filterTimeFrom && (
+                  <span className="px-1 py-0.5 rounded bg-blue-500/10 text-blue-700 dark:text-blue-300 text-[10px] font-bold whitespace-nowrap">
+                    {pick("اليوم التالي", "Next day")}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1 ms-auto shrink-0">
+                {(
+                  [
+                    { id: "today", ar: "اليوم", en: "Today" },
+                    { id: "7d", ar: "آخر 7 أيام", en: "7 Days" },
+                    { id: "month", ar: "هذا الشهر", en: "This Month" },
+                    { id: "all", ar: "الكل", en: "All" },
+                  ] as const
+                ).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => applyBmDatePreset(p.id)}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap border ${
+                      reportPeriod === p.id
+                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                        : "bg-muted/50 border-border text-muted-foreground hover:bg-muted"
+                    }`}
+                  >
+                    {pick(p.ar, p.en)}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
