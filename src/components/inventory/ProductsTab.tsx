@@ -97,6 +97,8 @@ export function ProductsTab({
   const [bulkApplying, setBulkApplying] = useState(false);
   const [bulkCategory, setBulkCategory] = useState<string>("__no_change__");
   const [bulkGroup, setBulkGroup] = useState<string>("");
+  const [bulkBranchId, setBulkBranchId] = useState<string>("__no_change__");
+  const [bulkSkuPrefix, setBulkSkuPrefix] = useState<string>("");
   const [bulkPriceMode, setBulkPriceMode] = useState<"none" | "set" | "increase_pct" | "decrease_pct">("none");
   const [bulkPriceValue, setBulkPriceValue] = useState<string>("");
   const [bulkCostValue, setBulkCostValue] = useState<string>("");
@@ -805,6 +807,8 @@ export function ProductsTab({
     }
     setBulkCategory("__no_change__");
     setBulkGroup("");
+    setBulkBranchId("__no_change__");
+    setBulkSkuPrefix("");
     setBulkPriceMode("none");
     setBulkPriceValue("");
     setBulkCostValue("");
@@ -816,6 +820,34 @@ export function ProductsTab({
     setBulkEditOpen(true);
   };
 
+  const handleSelectBySkuPrefix = (rawPrefix?: string) => {
+    const prefix = (rawPrefix ?? bulkSkuPrefix).trim().toLowerCase();
+    if (!prefix) {
+      toast.info(pick("اكتب بادئة الكود أولاً (مثل WAZ)", "Enter a SKU prefix first (e.g. WAZ)"));
+      return;
+    }
+    const matched = products.filter((p) =>
+      String(p.sku || "").trim().toLowerCase().startsWith(prefix)
+    );
+    if (matched.length === 0) {
+      toast.info(
+        pick(
+          `لا توجد أصناف يبدأ كودها بـ "${prefix.toUpperCase()}"`,
+          `No products found with SKU starting with "${prefix.toUpperCase()}"`
+        )
+      );
+      return;
+    }
+    setBulkSkuPrefix(prefix.toUpperCase());
+    setSelectedProductIds(matched.map((p) => p.id));
+    toast.success(
+      pick(
+        `تم تحديد ${matched.length} صنف يبدأ كودها بـ ${prefix.toUpperCase()}`,
+        `Selected ${matched.length} products starting with ${prefix.toUpperCase()}`
+      )
+    );
+  };
+
   const handleApplyBulkEdit = async () => {
     if (selectedProductIds.length === 0) return;
     const priceNum = Number(bulkPriceValue);
@@ -825,6 +857,7 @@ export function ProductsTab({
     const hasAnyChange =
       bulkCategory !== "__no_change__" ||
       bulkGroup.trim() !== "" ||
+      bulkBranchId !== "__no_change__" ||
       (bulkPriceMode !== "none" && bulkPriceValue.trim() !== "" && !isNaN(priceNum)) ||
       (bulkCostValue.trim() !== "" && !isNaN(costNum)) ||
       bulkShowOnPos !== "__no_change__" ||
@@ -842,6 +875,9 @@ export function ProductsTab({
         const updates: Partial<InventoryProduct> = {};
         if (bulkCategory !== "__no_change__") updates.categoryId = bulkCategory;
         if (bulkGroup.trim() !== "") updates.group = bulkGroup.trim();
+        if (bulkBranchId !== "__no_change__") {
+          updates.branchId = bulkBranchId;
+        }
         if (bulkCostValue.trim() !== "" && !isNaN(costNum) && costNum >= 0) {
           updates.costPrice = Math.round(costNum * 100) / 100;
         }
@@ -3096,8 +3132,46 @@ export function ProductsTab({
           </p>
 
           <div className="space-y-4 py-2 text-xs">
-            {/* Category & Group */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Quick Select by SKU Prefix (e.g. WAZ) */}
+            <div className="rounded-xl border border-primary/25 bg-primary/5 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="font-bold text-foreground">
+                  🔍 {pick("تحديد سريع ببادئة الكود (SKU Prefix)", "Quick Select by SKU Prefix")}
+                </label>
+                <div className="flex items-center gap-1.5">
+                  {["WAZ", "BRN", "RAW"].map((pfx) => (
+                    <button
+                      key={pfx}
+                      type="button"
+                      onClick={() => handleSelectBySkuPrefix(pfx)}
+                      className="px-2 py-0.5 rounded-md border border-primary/30 bg-background hover:bg-primary hover:text-primary-foreground font-mono text-[11px] font-bold transition-colors cursor-pointer"
+                    >
+                      {pfx}*
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={bulkSkuPrefix}
+                  onChange={(e) => setBulkSkuPrefix(e.target.value)}
+                  placeholder={pick("مثال: WAZ أو BRN", "e.g. WAZ or BRN")}
+                  className="flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-mono font-semibold uppercase"
+                />
+                <Btn
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleSelectBySkuPrefix()}
+                  className="text-xs font-bold shrink-0 cursor-pointer"
+                >
+                  {pick("تحديد المطابق", "Select Matching")}
+                </Btn>
+              </div>
+            </div>
+
+            {/* Category, Group & Branch */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block font-bold mb-1">{pick("التصنيف", "Category")}</label>
                 <select
@@ -3122,6 +3196,23 @@ export function ProductsTab({
                   placeholder={pick("اتركه فارغاً لعدم التغيير", "Leave blank for no change")}
                   className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold"
                 />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">{pick("الفرع / النطاق", "Branch / Scope")}</label>
+                <select
+                  value={bulkBranchId}
+                  onChange={(e) => setBulkBranchId(e.target.value)}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold"
+                >
+                  <option value="__no_change__">{pick("— لا تغيير —", "— No Change —")}</option>
+                  <option value="ALL">{pick("🌐 جميع الفروع", "🌐 All Branches")}</option>
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      📍 {pick(b.name.ar, b.name.en)}{" "}
+                      {b.isWazeerOwned ? "" : pick("(فرنشايز)", "(Franchise)")}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
