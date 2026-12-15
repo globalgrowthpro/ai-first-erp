@@ -234,6 +234,113 @@ function Merge-LegacySingleInvoices {
     } catch {}
 }
 
+function Get-LocalInvoicesPayload {
+    $respData = @{ success = $true; count = 0; orders = @() }
+    try {
+        $desktopPaths = @(
+            [System.Environment]::GetFolderPath("Desktop"),
+            (Join-Path $env:USERPROFILE "OneDrive\Desktop"),
+            (Join-Path $env:USERPROFILE "Desktop")
+        ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
+
+        $cutoff = (Get-Date).AddDays(-7)
+        $orderMap = @{}
+        $orderList = New-Object System.Collections.ArrayList
+
+        foreach ($desk in $desktopPaths) {
+            $mainFolder = Join-Path $desk "Wazeer-Cashier-Shift-Invoices"
+            if (-not (Test-Path $mainFolder)) { continue }
+
+            $csvFiles = Get-ChildItem -Path $mainFolder -Filter "*.csv" -File -ErrorAction SilentlyContinue |
+                Where-Object {
+                    $_.LastWriteTime -ge $cutoff -and
+                    $_.Name -notlike "*_Summary.csv" -and
+                    $_.Name -notlike "shift_*.csv"
+                }
+
+            foreach ($f in $csvFiles) {
+                try {
+                    $rawText = [System.IO.File]::ReadAllText($f.FullName, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
+                    if ([string]::IsNullOrWhiteSpace($rawText)) { continue }
+                    $rows = $rawText | ConvertFrom-Csv
+                    foreach ($r in $rows) {
+                        $invId = ""
+                        $pInv = $r.PSObject.Properties | Where-Object { $_.Name -like "*رقم الفاتورة*" -or $_.Name -like "*Invoice*" } | Select-Object -First 1
+                        if ($pInv) { $invId = ([string]$pInv.Value).Trim() }
+                        if ([string]::IsNullOrWhiteSpace($invId) -or $invId -eq "===") { continue }
+
+                        $getCol = {
+                            param($patterns)
+                            foreach ($pat in $patterns) {
+                                $prop = $r.PSObject.Properties | Where-Object { $_.Name -like $pat } | Select-Object -First 1
+                                if ($prop -and -not [string]::IsNullOrWhiteSpace([string]$prop.Value)) {
+                                    return ([string]$prop.Value).Trim()
+                                }
+                            }
+                            return ""
+                        }
+
+                        if (-not $orderMap.ContainsKey($invId)) {
+                            $subVal = 0.0; [double]::TryParse((& $getCol @("*المجموع الفرعي*", "*Subtotal*")), [System.Globalization.NumberStyles]::Any, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$subVal) | Out-Null
+                            $discVal = 0.0; [double]::TryParse((& $getCol @("*الخصم*", "*Discount*")), [System.Globalization.NumberStyles]::Any, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$discVal) | Out-Null
+                            $vatVal = 0.0; [double]::TryParse((& $getCol @("*ضريبة القيمة المضافة*", "*VAT*")), [System.Globalization.NumberStyles]::Any, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$vatVal) | Out-Null
+                            $totVal = 0.0; [double]::TryParse((& $getCol @("*الصافي الإجمالي*", "*Total*")), [System.Globalization.NumberStyles]::Any, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$totVal) | Out-Null
+
+                            $entry = @{
+                                id             = $invId
+                                dateTime       = (& $getCol @("*التاريخ*", "*Date*"))
+                                branch         = (& $getCol @("*الفرع*", "*Branch*"))
+                                cashier        = (& $getCol @("*الكاشير*", "*Cashier*"))
+                                customerName   = (& $getCol @("*العميل*", "*Customer*"))
+                                orderType      = (& $getCol @("*نوع الطلب*", "*Type*"))
+                                payMethodLabel = (& $getCol @("*طريقة الدفع*", "*Payment*"))
+                                subtotal       = $subVal
+                                discountAmount = $discVal
+                                taxAmount      = $vatVal
+                                total          = $totVal
+                                items          = (New-Object System.Collections.ArrayList)
+                            }
+                            $orderMap[$invId] = $entry
+                            [void]$orderList.Add($entry)
+                        }
+
+                        $itemName = (& $getCol @("*الصنف*", "*Item*"))
+                        $qtyVal = 1.0; [double]::TryParse((& $getCol @("*الكمية*", "*Qty*")), [System.Globalization.NumberStyles]::Any, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$qtyVal) | Out-Null
+                        $unitVal = 0.0; [double]::TryParse((& $getCol @("*سعر الوحدة*", "*Unit*")), [System.Globalization.NumberStyles]::Any, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$unitVal) | Out-Null
+                        if ([string]::IsNullOrWhiteSpace($itemName)) { $itemName = "صنف" }
+
+                        [void]$orderMap[$invId].items.Add(@{
+                            nameAr    = $itemName
+                            quantity  = if ($qtyVal -gt 0) { $qtyVal } else { 1 }
+                            unitPrice = $unitVal
+                        })
+                    }
+                } catch {}
+            }
+            # Stop after the first Desktop path that had the folder so OneDrive + Desktop don't duplicate
+            break
+        }
+
+        $respData = @{
+            success = $true
+            count   = $orderList.Count
+            orders  = $orderList
+        }
+    } catch {
+        $respData = @{
+            success = $false
+            count   = 0
+            orders  = @()
+            error   = $_.Exception.Message
+        }
+    }
+
+    return @{
+        StatusCode = 200
+        Json = ($respData | ConvertTo-Json -Depth 6 -Compress)
+    }
+}
+
 # Merge any legacy single-invoice CSVs into daily per-cashier files on startup
 Merge-LegacySingleInvoices
 
@@ -269,6 +376,17 @@ if ($httpStarted) {
             }
 
             $rawPath = [System.Uri]::UnescapeDataString($request.Url.LocalPath.TrimStart('/'))
+
+            if ($request.HttpMethod -eq "GET" -and ($rawPath -eq "api/list-local-invoices" -or $rawPath -eq "list-local-invoices")) {
+                $response.ContentType = "application/json; charset=utf-8"
+                $result = Get-LocalInvoicesPayload
+                $response.StatusCode = $result.StatusCode
+                $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes($result.Json)
+                $response.ContentLength64 = $jsonBytes.Length
+                $response.OutputStream.Write($jsonBytes, 0, $jsonBytes.Length)
+                $response.OutputStream.Close()
+                continue
+            }
 
             if ($request.HttpMethod -eq "POST" -and ($rawPath -eq "api/save-invoice" -or $rawPath -eq "save-invoice")) {
                 $response.ContentType = "application/json; charset=utf-8"
@@ -374,6 +492,16 @@ while ($true) {
         if ($method -eq "OPTIONS") {
             $hdr = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`n${corsHeaders}Content-Length: 0`r`n`r`n")
             $stream.Write($hdr, 0, $hdr.Length)
+            $client.Close()
+            continue
+        }
+
+        if ($method -eq "GET" -and ($rawPath -eq "api/list-local-invoices" -or $rawPath -eq "list-local-invoices")) {
+            $result = Get-LocalInvoicesPayload
+            $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes($result.Json)
+            $hdr = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`n${corsHeaders}Content-Type: application/json; charset=utf-8`r`nContent-Length: $($jsonBytes.Length)`r`n`r`n")
+            $stream.Write($hdr, 0, $hdr.Length)
+            $stream.Write($jsonBytes, 0, $jsonBytes.Length)
             $client.Close()
             continue
         }

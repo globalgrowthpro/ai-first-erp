@@ -5965,13 +5965,143 @@
       return false;
     }
 
-    // Unified automatic background sync (orders upload + catalog/VIP/stock + customers + account status)
+    // Reconcile local Wazeer-Cashier-Shift-Invoices folder against Supabase pos_orders
+    // Any invoice present on disk (last 7 days) that is missing from Supabase is queued & sent automatically
+    let _lastDiskReconcileAt = 0;
+    let _isDiskReconciling = false;
+    async function reconcileDiskInvoicesWithDatabase(force = false) {
+      if (_isDiskReconciling) return 0;
+      if (!force && Date.now() - _lastDiskReconcileAt < 120000) return 0;
+      if (typeof navigator !== "undefined" && !navigator.onLine) return 0;
+
+      const apiBase = window.location.origin && window.location.origin.startsWith("http")
+        ? window.location.origin
+        : "http://localhost:8099";
+
+      _isDiskReconciling = true;
+      try {
+        const token = await getSupabaseAuthToken(false);
+        if (!token) return 0;
+
+        const localRes = await fetch(`${apiBase}/api/list-local-invoices`, { cache: "no-store" }).catch(() => null);
+        if (!localRes || !localRes.ok) return 0;
+        const localData = await localRes.json().catch(() => null);
+        const diskOrders = (localData && Array.isArray(localData.orders)) ? localData.orders : [];
+        _lastDiskReconcileAt = Date.now();
+        if (diskOrders.length === 0) return 0;
+
+        const existingLocalIds = new Set((MY_ORDERS || []).map(o => String(o.id || "").trim()));
+        const candidates = diskOrders.filter(o => o && o.id && !existingLocalIds.has(String(o.id).trim()));
+        if (candidates.length === 0) return 0;
+
+        const sbHeaders = {
+          "apikey": SUPABASE_CONFIG.anonKey,
+          "Authorization": `Bearer ${token}`,
+          "Accept": "application/json"
+        };
+
+        // Check in chunks of 50 which invoice numbers already exist in Supabase
+        const existingInDb = new Set();
+        for (let i = 0; i < candidates.length; i += 50) {
+          const chunk = candidates.slice(i, i + 50);
+          const inList = chunk.map(o => `"${String(o.id).replace(/"/g, "")}"`).join(",");
+          const qUrl = `${SUPABASE_CONFIG.url}/rest/v1/pos_orders?order_number=in.(${encodeURIComponent(inList)})&select=order_number`;
+          const dbRes = await fetch(qUrl, { headers: sbHeaders, cache: "no-store" }).catch(() => null);
+          if (!dbRes || !dbRes.ok) return 0; // Abort safely rather than risk duplicates
+          const rows = await dbRes.json().catch(() => []);
+          if (Array.isArray(rows)) {
+            rows.forEach(r => { if (r && r.order_number) existingInDb.add(String(r.order_number).trim()); });
+          }
+        }
+
+        const missingFromDb = candidates.filter(o => !existingInDb.has(String(o.id).trim()));
+        if (missingFromDb.length === 0) return 0;
+
+        const mapPmLabelToCode = (lbl) => {
+          const s = String(lbl || "").toLowerCase();
+          if (s.includes("بنك مصر") || s.includes("bank misr")) return "visa_bank_misr";
+          if (s.includes("فيزا طلبات") || s.includes("visa talabat")) return "visa_talabat";
+          if (s.includes("طلبات") || s.includes("talabat")) return "talabat";
+          if (s.includes("وفرها") || s.includes("waffarha")) return "waffarha_voucher";
+          if (s.includes("تحويل") || s.includes("transfer")) return "bank_transfer";
+          if (s.includes("محفظة") || s.includes("إنستاباي") || s.includes("wallet") || s.includes("instapay")) return "wallet";
+          if (s.includes("فوري") || s.includes("fawry")) return "fawry";
+          if (s.includes("فاليو") || s.includes("valu")) return "valu";
+          if (s.includes("فيزا") || s.includes("شبكة") || s.includes("card") || s.includes("visa")) return "card";
+          return "cash";
+        };
+
+        const defaultBranchId = typeof resolveBranchId === "function" ? resolveBranchId() : "korba";
+        const defaultCashierId = (activeCashier && (activeCashier.username || activeCashier.code)) || "cashier_korba";
+
+        let queuedCount = 0;
+        for (const dOrd of missingFromDb) {
+          const pmCode = mapPmLabelToCode(dOrd.payMethodLabel);
+          const otStr = String(dOrd.orderType || "");
+          const oType = otStr.includes("صالة") ? "dine_in" : otStr.includes("توصيل") ? "delivery" : "takeaway";
+          let createdIso = new Date().toISOString();
+          if (dOrd.dateTime) {
+            const parsedDt = new Date(dOrd.dateTime);
+            if (!isNaN(parsedDt.getTime())) createdIso = parsedDt.toISOString();
+          }
+          const itemsArr = Array.isArray(dOrd.items) && dOrd.items.length > 0
+            ? dOrd.items.map(it => ({
+                id: null,
+                sku: "REC-ITEM",
+                nameAr: it.nameAr || "صنف",
+                nameEn: it.nameAr || "Item",
+                quantity: Math.max(1, Number(it.quantity) || 1),
+                unitPrice: Number(it.unitPrice) || 0
+              }))
+            : [];
+          const recoveredOrder = {
+            id: String(dOrd.id).trim(),
+            createdAt: createdIso,
+            time: new Date(createdIso).toLocaleTimeString("en-US", { timeZone: "Africa/Cairo", hour12: false }),
+            branchId: defaultBranchId,
+            cashierId: defaultCashierId,
+            cashier: dOrd.cashier || (activeCashier && activeCashier.name) || "كاشير",
+            customerName: dOrd.customerName || "عميل نقدي / صالة",
+            orderType: oType,
+            orderPlatform: pmCode === "talabat" || pmCode === "visa_talabat" ? "talabat" : "direct",
+            itemsSummary: itemsArr.map(i => `${i.nameAr} (${i.quantity})`).join("، ") || "فاتورة مستعادة",
+            items: itemsArr,
+            subtotal: Number(dOrd.subtotal) || Number(dOrd.total) || 0,
+            discountAmount: Number(dOrd.discountAmount) || 0,
+            taxAmount: Number(dOrd.taxAmount) || 0,
+            total: Number(dOrd.total) || 0,
+            tenderAmount: Number(dOrd.total) || 0,
+            changeAmount: 0,
+            payMethod: pmCode,
+            payMethodLabel: getPaymentMethodBadgeLabel(pmCode),
+            isSynced: false
+          };
+          MY_ORDERS.unshift(recoveredOrder);
+          queuedCount++;
+        }
+
+        if (queuedCount > 0) {
+          saveOrdersToStorage();
+          updatePendingSyncBadges();
+          console.log(`[Disk Reconcile] Queued ${queuedCount} missing invoice(s) from Wazeer-Cashier-Shift-Invoices for DB sync.`);
+        }
+        return queuedCount;
+      } catch (err) {
+        console.warn("[Disk Reconcile] Notice:", err);
+        return 0;
+      } finally {
+        _isDiskReconciling = false;
+      }
+    }
+
+    // Unified automatic background sync (disk reconcile + orders upload + catalog/VIP/stock + customers + account status)
     let isAutoBgSyncRunning = false;
     async function runFullBackgroundSync() {
       if (isAutoBgSyncRunning) return;
       if (typeof navigator === "undefined" || !navigator.onLine) return;
       isAutoBgSyncRunning = true;
       try {
+        await reconcileDiskInvoicesWithDatabase(false).catch(() => {});
         await Promise.all([
           typeof syncPendingOrdersToDatabase === "function" ? syncPendingOrdersToDatabase(true).catch(() => {}) : Promise.resolve(),
           typeof syncLiveCatalogFromCloud === "function" ? syncLiveCatalogFromCloud().catch(() => {}) : Promise.resolve(),
@@ -9136,6 +9266,9 @@
       if (syncLabel) syncLabel.textContent = isAr ? "جاري الرفع..." : "Syncing...";
 
       try {
+        if (typeof reconcileDiskInvoicesWithDatabase === "function") {
+          await reconcileDiskInvoicesWithDatabase(true).catch(() => {});
+        }
         const unsyncedBefore = (MY_ORDERS || []).filter(o => !o.isSynced).length;
         const syncedCount = await syncPendingOrdersToDatabase(false);
         await Promise.all([
