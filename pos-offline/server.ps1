@@ -1,4 +1,4 @@
-param(
+﻿param(
     [int]$Port = 8099,
     [string]$RootDirectory = ""
 )
@@ -130,6 +130,112 @@ function Resolve-PosStaticFile([string]$RawPath) {
     }
     return $fullPath
 }
+
+function Merge-LegacySingleInvoices {
+    try {
+        $desktopPaths = @(
+            [System.Environment]::GetFolderPath("Desktop"),
+            (Join-Path $env:USERPROFILE "OneDrive\Desktop"),
+            (Join-Path $env:USERPROFILE "Desktop")
+        ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
+
+        $utf8WithBom = New-Object System.Text.UTF8Encoding($true)
+        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+        $invalidChars = '[\/\\:*?"<>|]'
+
+        foreach ($desk in $desktopPaths) {
+            $mainFolder = Join-Path $desk "Wazeer-Cashier-Shift-Invoices"
+            if (-not (Test-Path $mainFolder)) { continue }
+
+            $legacyFiles = Get-ChildItem -Path $mainFolder -Filter "invoice_*.csv" -File -ErrorAction SilentlyContinue
+            if (-not $legacyFiles -or $legacyFiles.Count -eq 0) { continue }
+
+            $legacyArchive = Join-Path (Join-Path $mainFolder "Shift_Invoices_Archive") "Legacy_Single_Invoices"
+            if (-not (Test-Path $legacyArchive)) {
+                New-Item -ItemType Directory -Path $legacyArchive -Force | Out-Null
+            }
+
+            foreach ($file in $legacyFiles) {
+                try {
+                    $lines = [System.IO.File]::ReadAllLines($file.FullName, [System.Text.Encoding]::UTF8)
+                    if (-not $lines -or $lines.Count -lt 2) { continue }
+
+                    $headerLine = $lines[0].TrimStart([char]0xFEFF)
+                    $dataLines = @($lines[1..($lines.Count - 1)] | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+                    if ($dataLines.Count -eq 0) { continue }
+
+                    $firstObj = $null
+                    try {
+                        $parsed = @($headerLine, $dataLines[0]) | ConvertFrom-Csv
+                        if ($parsed -and $parsed.Count -gt 0) { $firstObj = $parsed[0] }
+                    } catch {}
+
+                    # Resolve Cashier Name
+                    $cashierRaw = ""
+                    if ($firstObj) {
+                        $cashierProp = $firstObj.PSObject.Properties | Where-Object { $_.Name -like "*الكاشير*" -or $_.Name -like "*Cashier*" } | Select-Object -First 1
+                        if ($cashierProp) { $cashierRaw = [string]$cashierProp.Value }
+                    }
+                    $safeCashier = ($cashierRaw -replace $invalidChars, "").Trim() -replace '\s+', '_'
+                    if ([string]::IsNullOrWhiteSpace($safeCashier)) { $safeCashier = "Cashier" }
+
+                    # Resolve Business Date (09:00 AM -> 05:00 AM next day)
+                    $bizDate = ""
+                    if ($firstObj) {
+                        $dtProp = $firstObj.PSObject.Properties | Where-Object { $_.Name -like "*التاريخ*" -or $_.Name -like "*Date*" } | Select-Object -First 1
+                        if ($dtProp -and -not [string]::IsNullOrWhiteSpace([string]$dtProp.Value)) {
+                            $parsedDt = [datetime]::MinValue
+                            if ([datetime]::TryParse([string]$dtProp.Value, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$parsedDt)) {
+                                if ($parsedDt.Hour -lt 9) { $parsedDt = $parsedDt.AddDays(-1) }
+                                $bizDate = $parsedDt.ToString("yyyy-MM-dd")
+                            }
+                        }
+                    }
+                    if ([string]::IsNullOrWhiteSpace($bizDate)) {
+                        if ($file.Name -match '(\d{4}-\d{2}-\d{2})') {
+                            $bizDate = $Matches[1]
+                        } else {
+                            $dtFallback = $file.LastWriteTime
+                            if ($dtFallback.Hour -lt 9) { $dtFallback = $dtFallback.AddDays(-1) }
+                            $bizDate = $dtFallback.ToString("yyyy-MM-dd")
+                        }
+                    }
+
+                    # Invoice ID for deduplication
+                    $invId = ""
+                    if ($firstObj) {
+                        $invProp = $firstObj.PSObject.Properties | Where-Object { $_.Name -like "*رقم الفاتورة*" -or $_.Name -like "*Invoice*" } | Select-Object -First 1
+                        if ($invProp) { $invId = [string]$invProp.Value }
+                    }
+
+                    $targetFile = Join-Path $mainFolder ("{0}_{1}.csv" -f $bizDate, $safeCashier)
+                    $alreadyExists = $false
+                    if ((Test-Path $targetFile) -and -not [string]::IsNullOrWhiteSpace($invId)) {
+                        $existingText = [System.IO.File]::ReadAllText($targetFile, [System.Text.Encoding]::UTF8)
+                        if ($existingText.Contains('"' + $invId + '"')) {
+                            $alreadyExists = $true
+                        }
+                    }
+
+                    if (-not $alreadyExists) {
+                        $rowsBlock = ($dataLines -join "`r`n") + "`r`n"
+                        if (Test-Path $targetFile) {
+                            [System.IO.File]::AppendAllText($targetFile, $rowsBlock, $utf8NoBom)
+                        } else {
+                            [System.IO.File]::WriteAllText($targetFile, $headerLine + "`r`n" + $rowsBlock, $utf8WithBom)
+                        }
+                    }
+
+                    $archiveDest = Join-Path $legacyArchive $file.Name
+                    Move-Item -Path $file.FullName -Destination $archiveDest -Force -ErrorAction SilentlyContinue
+                } catch {}
+            }
+        }
+    } catch {}
+}
+
+# Merge any legacy single-invoice CSVs into daily per-cashier files on startup
+Merge-LegacySingleInvoices
 
 # Primary: HttpListener (supports both 127.0.0.1 and localhost if allowed)
 $listener = New-Object System.Net.HttpListener
