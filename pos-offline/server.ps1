@@ -73,10 +73,20 @@ function Save-PosInvoicePayload([string]$Body) {
             } elseif ($payload.append) {
                 $contentStr = [string]$payload.content
                 $headerStr = [string]$payload.header
+                $invIdCheck = [string]$payload.invoiceId
                 $utf8WithBom = New-Object System.Text.UTF8Encoding($true)
                 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
                 if (Test-Path $targetFile) {
-                    [System.IO.File]::AppendAllText($targetFile, $contentStr, $utf8NoBom)
+                    $alreadyInFile = $false
+                    if (-not [string]::IsNullOrWhiteSpace($invIdCheck)) {
+                        $existingCsv = [System.IO.File]::ReadAllText($targetFile, [System.Text.Encoding]::UTF8)
+                        if ($existingCsv.Contains('"' + $invIdCheck.Trim() + '"')) {
+                            $alreadyInFile = $true
+                        }
+                    }
+                    if (-not $alreadyInFile) {
+                        [System.IO.File]::AppendAllText($targetFile, $contentStr, $utf8NoBom)
+                    }
                 } else {
                     $fullContent = if (-not [string]::IsNullOrEmpty($headerStr)) { $headerStr + $contentStr } else { $contentStr }
                     [System.IO.File]::WriteAllText($targetFile, $fullContent, $utf8WithBom)

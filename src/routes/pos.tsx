@@ -2527,6 +2527,18 @@ export function PosPage() {
       // Asynchronously persist to Supabase Database (pos_orders, pos_order_items, and pos_shifts)
       (async () => {
         try {
+          // Front-side + server-side duplicate check: never insert if order_number already exists
+          const { data: existingOrder } = await supabase
+            .from("pos_orders")
+            .select("id")
+            .eq("order_number", orderId)
+            .maybeSingle();
+
+          if (existingOrder?.id) {
+            console.warn("Duplicate pos_order prevented (already exists on server):", orderId);
+            return;
+          }
+
           const { data: insertedOrder, error: orderErr } = await supabase
             .from("pos_orders")
             .insert({
@@ -2556,7 +2568,11 @@ export function PosPage() {
             .single();
 
           if (orderErr) {
-            console.error("Failed to insert pos_order to Supabase:", orderErr);
+            if (orderErr.code === "23505") {
+              console.warn("Duplicate pos_order blocked by server constraint:", orderId);
+            } else {
+              console.error("Failed to insert pos_order to Supabase:", orderErr);
+            }
           } else if (insertedOrder) {
             const isValidUuid = (val?: string | null) =>
               Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));

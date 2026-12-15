@@ -6775,6 +6775,34 @@
             ...(includeBizDay && isValidUuid(order.businessDayId) ? { business_day_id: order.businessDayId } : {})
           });
 
+          // 0. Server-side pre-check: if this order_number ALREADY exists in Supabase, NEVER insert a duplicate
+          if (!order.serverOrderId) {
+            try {
+              const preRes = await fetch(
+                `${SUPABASE_CONFIG.url}/rest/v1/pos_orders?order_number=eq.${encodeURIComponent(order.id)}&select=id&limit=1`,
+                { headers, cache: "no-store" }
+              );
+              if (preRes.ok) {
+                const preRows = await preRes.json().catch(() => []);
+                const preExisting = Array.isArray(preRows) ? preRows[0] : null;
+                if (preExisting && preExisting.id) {
+                  const preItemsOk = await ensureItems(preExisting.id, order);
+                  if (preItemsOk) {
+                    order.isSynced = true;
+                    delete order.syncError;
+                    delete order.serverOrderId;
+                    syncedCount++;
+                  } else {
+                    order.serverOrderId = preExisting.id;
+                    order.syncError = `Items: ${order._itemsErr || "failed"}`;
+                  }
+                  saveOrdersToStorage();
+                  continue;
+                }
+              }
+            } catch {}
+          }
+
           // If the order header already reached the server on a previous pass (only its items failed), do not re-POST it
           let res = order.serverOrderId
             ? { ok: true, status: 200, json: async () => [{ id: order.serverOrderId }], text: async () => "" }
@@ -6807,47 +6835,31 @@
                 body: JSON.stringify(buildPayload(false))
               });
             } else {
-              // Verify whether the existing row with this order_number is genuinely THIS order or a number collision
-              let isGenuineDuplicate = false;
-              let dupOrderId = null;
+              // Order already exists on server (23505 / duplicate): NEVER create a duplicate with a new suffix!
+              let existingId = null;
               try {
                 const checkRes = await fetch(
-                  `${SUPABASE_CONFIG.url}/rest/v1/pos_orders?order_number=eq.${encodeURIComponent(order.id)}&select=id,total,cashier_id&limit=1`,
-                  { headers }
+                  `${SUPABASE_CONFIG.url}/rest/v1/pos_orders?order_number=eq.${encodeURIComponent(order.id)}&select=id&limit=1`,
+                  { headers, cache: "no-store" }
                 );
                 if (checkRes.ok) {
-                  const found = await checkRes.json();
-                  const existing = Array.isArray(found) ? found[0] : null;
-                  if (existing && Math.abs(Number(existing.total) - orderTotal) < 0.05 && existing.cashier_id === cashierId) {
-                    isGenuineDuplicate = true;
-                    dupOrderId = existing.id;
-                  }
+                  const found = await checkRes.json().catch(() => []);
+                  if (Array.isArray(found) && found[0]?.id) existingId = found[0].id;
                 }
               } catch {}
 
-              if (isGenuineDuplicate) {
-                // Header already exists on the server: make sure its items exist too before calling it synced
-                const dupItemsOk = dupOrderId ? await ensureItems(dupOrderId, order) : true;
-                if (dupItemsOk) {
-                  order.isSynced = true;
-                  delete order.syncError;
-                  delete order.serverOrderId;
-                  syncedCount++;
-                } else {
-                  order.serverOrderId = dupOrderId;
-                  order.syncError = `Items: ${order._itemsErr || "failed"}`;
-                }
-                saveOrdersToStorage();
-                continue;
+              const dupItemsOk = existingId ? await ensureItems(existingId, order) : true;
+              if (dupItemsOk) {
+                order.isSynced = true;
+                delete order.syncError;
+                delete order.serverOrderId;
+                syncedCount++;
               } else {
-                // Collision with a different order's number: assign unique suffix and retry insert
-                order.id = `${order.id}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-                res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_orders`, {
-                  method: "POST",
-                  headers,
-                  body: JSON.stringify(buildPayload(false))
-                });
+                order.serverOrderId = existingId;
+                order.syncError = `Items: ${order._itemsErr || "failed"}`;
               }
+              saveOrdersToStorage();
+              continue;
             }
           }
 
@@ -8564,9 +8576,11 @@
           isSynced: false
         };
 
-        // Add to beginning of shift orders
+        // Add to beginning of shift orders (deduplicated by order ID)
         if (typeof MY_ORDERS !== "undefined" && Array.isArray(MY_ORDERS)) {
-          MY_ORDERS.unshift(newOrder);
+          if (!MY_ORDERS.some(o => String(o.id || "").trim().toUpperCase() === String(newOrder.id).trim().toUpperCase())) {
+            MY_ORDERS.unshift(newOrder);
+          }
         }
         if (typeof saveOrdersToStorage === "function") saveOrdersToStorage();
         if (typeof saveInvoiceToLocalDisk === "function") saveInvoiceToLocalDisk(newOrder);
@@ -9108,6 +9122,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             filename: filename,
+            invoiceId: order.id,
             header: header,
             content: rowsCsv,
             append: true,
