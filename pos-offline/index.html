@@ -5170,7 +5170,18 @@
 
     const SUPABASE_AUTH_STORAGE_KEY = "wazeer_pos_supabase_auth";
 
+    // Single shared in-flight token request: parallel callers (orders, catalog, customers, profile)
+    // must not race on the single-use refresh token.
+    let _authTokenInFlight = null;
     async function getSupabaseAuthToken(forceRefresh = false) {
+      if (_authTokenInFlight) return _authTokenInFlight;
+      _authTokenInFlight = _getSupabaseAuthTokenImpl(forceRefresh)
+        .catch((err) => { console.warn("Auth token error:", err); return null; })
+        .finally(() => { _authTokenInFlight = null; });
+      return _authTokenInFlight;
+    }
+
+    async function _getSupabaseAuthTokenImpl(forceRefresh = false) {
       let cached = null;
       try {
         const cachedRaw = localStorage.getItem(SUPABASE_AUTH_STORAGE_KEY);
@@ -5243,6 +5254,10 @@
         } catch (err) {
           console.warn("Supabase auth attempt failed:", err);
         }
+      }
+      // Refresh failed (e.g. brief network blip) but the cached token is still valid: keep using it
+      if (cached && cached.accessToken && cached.expiresAt && cached.expiresAt > Date.now() + 5000) {
+        return cached.accessToken;
       }
       return null;
     }
@@ -5954,7 +5969,7 @@
     let isAutoBgSyncRunning = false;
     async function runFullBackgroundSync() {
       if (isAutoBgSyncRunning) return;
-      if (typeof navigator === "undefined" || !navigator.onLine || !isOnline) return;
+      if (typeof navigator === "undefined" || !navigator.onLine) return;
       isAutoBgSyncRunning = true;
       try {
         await Promise.all([
@@ -6555,6 +6570,51 @@
       let headers = makeHeaders(authToken);
       const isValidUuid = (val) => Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
 
+      // Insert line items once per order (idempotent: skips if items already exist, retries without product FK on 409)
+      const ensureItems = async (orderUuid, ord) => {
+        const payload = (ord.items || []).map((it) => ({
+          order_id: orderUuid,
+          product_id: isValidUuid(it.id) ? it.id : null,
+          sku: it.sku || "SKU-001",
+          name_ar: it.nameAr || it.name || "صنف حلوى",
+          name_en: it.nameEn || it.nameAr || "Sweet Item",
+          quantity: Math.max(1, Number(it.quantity) || 1),
+          unit_price: Number(it.unitPrice) || 0,
+          total_price: Math.max(1, Number(it.quantity) || 1) * (Number(it.unitPrice) || 0),
+          notes: it.note || null
+        }));
+        if (payload.length === 0) return true;
+        try {
+          const chk = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_order_items?order_id=eq.${encodeURIComponent(orderUuid)}&select=id&limit=1`, { headers });
+          if (chk.ok) {
+            const rows = await chk.json().catch(() => []);
+            if (Array.isArray(rows) && rows.length > 0) return true;
+          }
+          let r = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_order_items`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify(payload)
+          });
+          if (r.status === 409) {
+            // Product no longer exists (FK): keep the sale line, drop the product link
+            r = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_order_items`, {
+              method: "POST",
+              headers,
+              body: JSON.stringify(payload.map((p) => ({ ...p, product_id: null })))
+            });
+          }
+          if (!r.ok) {
+            const t = await r.text().catch(() => "");
+            ord._itemsErr = `HTTP ${r.status}: ${t.slice(0, 120)}`;
+            return false;
+          }
+          return true;
+        } catch (e) {
+          ord._itemsErr = String((e && e.message) || e);
+          return false;
+        }
+      };
+
       try {
         for (const order of unsynced) {
           const branchId = order.branchId || resolveBranchId();
@@ -6585,11 +6645,14 @@
             ...(includeBizDay && isValidUuid(order.businessDayId) ? { business_day_id: order.businessDayId } : {})
           });
 
-          let res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_orders`, {
-            method: "POST",
-            headers,
-            body: JSON.stringify(buildPayload(true))
-          });
+          // If the order header already reached the server on a previous pass (only its items failed), do not re-POST it
+          let res = order.serverOrderId
+            ? { ok: true, status: 200, json: async () => [{ id: order.serverOrderId }], text: async () => "" }
+            : await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_orders`, {
+                method: "POST",
+                headers,
+                body: JSON.stringify(buildPayload(true))
+              });
 
           if (res.status === 401) {
             const refreshed = await getSupabaseAuthToken(true);
@@ -6616,6 +6679,7 @@
             } else {
               // Verify whether the existing row with this order_number is genuinely THIS order or a number collision
               let isGenuineDuplicate = false;
+              let dupOrderId = null;
               try {
                 const checkRes = await fetch(
                   `${SUPABASE_CONFIG.url}/rest/v1/pos_orders?order_number=eq.${encodeURIComponent(order.id)}&select=id,total,cashier_id&limit=1`,
@@ -6626,14 +6690,23 @@
                   const existing = Array.isArray(found) ? found[0] : null;
                   if (existing && Math.abs(Number(existing.total) - orderTotal) < 0.05 && existing.cashier_id === cashierId) {
                     isGenuineDuplicate = true;
+                    dupOrderId = existing.id;
                   }
                 }
               } catch {}
 
               if (isGenuineDuplicate) {
-                order.isSynced = true;
-                delete order.syncError;
-                syncedCount++;
+                // Header already exists on the server: make sure its items exist too before calling it synced
+                const dupItemsOk = dupOrderId ? await ensureItems(dupOrderId, order) : true;
+                if (dupItemsOk) {
+                  order.isSynced = true;
+                  delete order.syncError;
+                  delete order.serverOrderId;
+                  syncedCount++;
+                } else {
+                  order.serverOrderId = dupOrderId;
+                  order.syncError = `Items: ${order._itemsErr || "failed"}`;
+                }
                 saveOrdersToStorage();
                 continue;
               } else {
@@ -6661,27 +6734,14 @@
 
           if (insertedOrder && insertedOrder.id) {
             // 2. Insert line items into pos_order_items (triggers live stock deduction)
-            const itemsPayload = (order.items || []).map((it) => ({
-              order_id: insertedOrder.id,
-              product_id: isValidUuid(it.id) ? it.id : null,
-              sku: it.sku || "SKU-001",
-              name_ar: it.nameAr || it.name || "صنف حلوى",
-              name_en: it.nameEn || it.nameAr || "Sweet Item",
-              quantity: Math.max(1, Number(it.quantity) || 1),
-              unit_price: Number(it.unitPrice) || 0,
-              total_price: Math.max(1, Number(it.quantity) || 1) * (Number(it.unitPrice) || 0),
-              notes: it.note || null
-            }));
-
-            if (itemsPayload.length > 0) {
-              const itemsRes = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_order_items`, {
-                method: "POST",
-                headers,
-                body: JSON.stringify(itemsPayload)
-              });
-              if (!itemsRes.ok) {
-                console.warn("Failed to insert pos_order_items:", await itemsRes.text().catch(() => ""));
-              }
+            // The order is only marked synced when its items are saved too; otherwise it is retried (header is not re-sent)
+            const itemsOk = await ensureItems(insertedOrder.id, order);
+            if (!itemsOk) {
+              order.serverOrderId = insertedOrder.id;
+              order.syncError = `Items: ${order._itemsErr || "failed"}`;
+              console.warn("Failed to insert pos_order_items:", order._itemsErr);
+              saveOrdersToStorage();
+              continue;
             }
 
             // Increment usage_count for any promotional discount rules applied in this order
@@ -6760,6 +6820,7 @@
 
           order.isSynced = true;
           delete order.syncError;
+          delete order.serverOrderId;
           syncedCount++;
           saveOrdersToStorage();
         }
@@ -6779,7 +6840,13 @@
         inFlightSyncPromise = null;
       }
       return syncedCount;
-      })();
+      })()
+        .catch((err) => { console.warn("Order sync aborted:", err); return 0; })
+        .finally(() => {
+          // ALWAYS release the lock (previously an early return left it stuck until reload)
+          isSyncingOrders = false;
+          inFlightSyncPromise = null;
+        });
       return inFlightSyncPromise;
     }
 
@@ -6811,12 +6878,19 @@
 
       const start = performance.now();
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 2500);
+      const timeout = setTimeout(() => controller.abort(), 4000);
 
       try {
         // Probe genuine external endpoints using no-cors.
         // If internet cable is unplugged or Wi-Fi is disconnected, fetch immediately rejects with TypeError.
         await Promise.any([
+          // Probe our own backend first: if Supabase is reachable we are online even when google/cloudflare are blocked
+          fetch(SUPABASE_CONFIG.url + "/auth/v1/health?_t=" + Date.now(), {
+            method: "GET",
+            mode: "no-cors",
+            cache: "no-store",
+            signal: controller.signal
+          }),
           fetch("https://www.google.com/favicon.ico?_t=" + Date.now(), {
             method: "HEAD",
             mode: "no-cors",
@@ -8340,7 +8414,11 @@
           customerName: (selectedCustomer && selectedCustomer.name) || "عميل نقدي / صالة",
           customerPhone: (selectedCustomer && selectedCustomer.phone) || "",
           itemsSummary: itemsSummary,
-          items: JSON.parse(JSON.stringify(cart)),
+          // Strip inline base64 images so pending orders never exhaust the localStorage quota
+          items: JSON.parse(JSON.stringify(cart)).map((ci) => {
+            if (ci && typeof ci.image === "string" && ci.image.startsWith("data:")) ci.image = "";
+            return ci;
+          }),
           subtotal: subtotal,
           discountAmount: discountVal,
           taxAmount: vatVal,
@@ -8363,7 +8441,7 @@
         if (typeof saveOrdersToStorage === "function") saveOrdersToStorage();
         if (typeof saveInvoiceToLocalDisk === "function") saveInvoiceToLocalDisk(newOrder);
         if (typeof updatePendingSyncBadges === "function") updatePendingSyncBadges();
-        if (isOnline && typeof syncPendingOrdersToDatabase === "function") {
+        if ((isOnline || (typeof navigator !== "undefined" && navigator.onLine)) && typeof syncPendingOrdersToDatabase === "function") {
           syncPendingOrdersToDatabase(true);
         }
 
