@@ -70,6 +70,17 @@ function Save-PosInvoicePayload([string]$Body) {
             if ($payload.isBase64) {
                 $rawBytes = [System.Convert]::FromBase64String([string]$payload.content)
                 [System.IO.File]::WriteAllBytes($targetFile, $rawBytes)
+            } elseif ($payload.append) {
+                $contentStr = [string]$payload.content
+                $headerStr = [string]$payload.header
+                $utf8WithBom = New-Object System.Text.UTF8Encoding($true)
+                $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+                if (Test-Path $targetFile) {
+                    [System.IO.File]::AppendAllText($targetFile, $contentStr, $utf8NoBom)
+                } else {
+                    $fullContent = if (-not [string]::IsNullOrEmpty($headerStr)) { $headerStr + $contentStr } else { $contentStr }
+                    [System.IO.File]::WriteAllText($targetFile, $fullContent, $utf8WithBom)
+                }
             } else {
                 $contentStr = [string]$payload.content
                 $utf8WithBom = New-Object System.Text.UTF8Encoding($true)

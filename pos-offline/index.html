@@ -8901,13 +8901,46 @@
     
     // =========================================================================
     // LOCAL INVOICE & SHIFT STORAGE: Wazeer-Cashier-Shift-Invoices
+    // One Excel/CSV file per business day per cashier: YYYY-MM-DD_CashierName.csv
     // =========================================================================
+    function getOfflineBusinessDateStr(dateInput) {
+      try {
+        const d = dateInput ? new Date(dateInput) : new Date();
+        const ymd = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Africa/Cairo",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit"
+        }).format(d);
+        const hm = new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Africa/Cairo",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false
+        }).format(d);
+        const hour = parseInt(hm.slice(0, 2), 10) % 24;
+        // Unified business day: 09:00 AM -> 05:00 AM next day (00:00..08:59 belongs to previous day)
+        if (hour < 9) {
+          const [y, m, day] = ymd.split("-").map(Number);
+          return new Date(Date.UTC(y, m - 1, day - 1, 12, 0, 0)).toISOString().slice(0, 10);
+        }
+        return ymd;
+      } catch (e) {
+        return new Date().toISOString().slice(0, 10);
+      }
+    }
+
     async function saveInvoiceToLocalDisk(order) {
       try {
-        const todayStr = new Date().toISOString().slice(0, 10);
-        const filename = `invoice_${order.id}_${todayStr}.csv`;
-        const dateTimeStr = new Date().toLocaleString("en-US", { timeZone: "Africa/Cairo", hour12: false });
-        const cashierStr = (order.cashier || (activeCashier && activeCashier.name) || "").replace(/"/g, '""');
+        const bizDateStr = getOfflineBusinessDateStr(order.createdAt);
+        const rawCashierName = (order.cashier || (activeCashier && activeCashier.name) || "كاشير").trim();
+        const safeCashierName = rawCashierName
+          .replace(/[\/\\:*?"<>|]/g, "")
+          .replace(/\s+/g, "_") || "Cashier";
+        const filename = `${bizDateStr}_${safeCashierName}.csv`;
+
+        const dateTimeStr = new Date(order.createdAt || Date.now()).toLocaleString("en-US", { timeZone: "Africa/Cairo", hour12: false });
+        const cashierStr = rawCashierName.replace(/"/g, '""');
         const branchStr = (currentBranchName || order.branchId || "").replace(/"/g, '""');
         const customerStr = (order.customerName || "عميل نقدي / صالة").replace(/"/g, '""');
         const orderTypeStr = order.orderType === "dine_in" ? "صالة" : order.orderType === "delivery" ? "توصيل" : "سفري";
@@ -8919,13 +8952,13 @@
         const vat = Number(order.taxAmount) || 0;
         const total = Number(order.total) || 0;
 
-        let csv = "\uFEFF";
-        csv += "م,رقم الفاتورة,التاريخ والوقت,الفرع,الكاشير,العميل,نوع الطلب,طريقة الدفع,الصنف,الكمية,سعر الوحدة,الضريبة,إجمالي الصنف,المجموع الفرعي,الخصم,ضريبة القيمة المضافة,الصافي الإجمالي,حالة المزامنة\r\n";
+        const header = "م,رقم الفاتورة,التاريخ والوقت,الفرع,الكاشير,العميل,نوع الطلب,طريقة الدفع,الصنف,الكمية,سعر الوحدة,الضريبة,إجمالي الصنف,المجموع الفرعي,الخصم,ضريبة القيمة المضافة,الصافي الإجمالي,حالة المزامنة\r\n";
 
         const items = Array.isArray(order.items) && order.items.length > 0
           ? order.items
           : [{ nameAr: order.itemsSummary || "أصناف متنوعة", quantity: 1, unitPrice: total }];
 
+        let rowsCsv = "";
         items.forEach((it, idx) => {
           const qty = Number(it.quantity) || 1;
           const unitPrice = Number(it.unitPrice) || 0;
@@ -8933,7 +8966,7 @@
           const rowTax = vat > 0 && sub > 0 ? (lineTotal / sub) * vat : 0;
           const itemName = (it.nameAr || it.nameEn || it.name || it.sku || "صنف").replace(/"/g, '""');
 
-          csv += `"${idx + 1}","${order.id}","${dateTimeStr}","${branchStr}","${cashierStr}","${customerStr}","${orderTypeStr}","${payLabel}","${itemName}","${qty}","${unitPrice.toFixed(2)}","${rowTax.toFixed(2)}","${lineTotal.toFixed(2)}","${sub.toFixed(2)}","${disc.toFixed(2)}","${vat.toFixed(2)}","${total.toFixed(2)}","${syncLabel}"\r\n`;
+          rowsCsv += `"${idx + 1}","${order.id}","${dateTimeStr}","${branchStr}","${cashierStr}","${customerStr}","${orderTypeStr}","${payLabel}","${itemName}","${qty}","${unitPrice.toFixed(2)}","${rowTax.toFixed(2)}","${lineTotal.toFixed(2)}","${sub.toFixed(2)}","${disc.toFixed(2)}","${vat.toFixed(2)}","${total.toFixed(2)}","${syncLabel}"\r\n`;
         });
 
         const apiBase = window.location.origin && window.location.origin.startsWith("http")
@@ -8945,12 +8978,14 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             filename: filename,
-            content: csv,
+            header: header,
+            content: rowsCsv,
+            append: true,
             isShiftReport: false
           })
         }).catch(() => {});
       } catch (err) {
-        console.warn("Notice: Per-order local save error:", err);
+        console.warn("Notice: Per-day cashier local save error:", err);
       }
     }
 
@@ -8960,9 +8995,9 @@
         return;
       }
 
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = getOfflineBusinessDateStr();
       const cleanCashier = (activeCashier.name || "كاشير").replace(/[\/\\:*?"<>|\s]/g, "_");
-      const filename = `shift_${cleanCashier}_${todayStr}.csv`;
+      const filename = `${todayStr}_${cleanCashier}_Summary.csv`;
 
       // Build CSV with UTF-8 BOM so Microsoft Excel opens Arabic text in perfect alignment
       let csvContent = "\uFEFF";
