@@ -351,8 +351,15 @@ function Get-LocalInvoicesPayload {
     }
 }
 
-# Merge any legacy single-invoice CSVs into daily per-cashier files on startup
-Merge-LegacySingleInvoices
+# Merge any legacy single-invoice CSVs asynchronously in a background runspace so port 8099 binds immediately
+try {
+    $bgRunspace = [runspacefactory]::CreateRunspace()
+    $bgRunspace.Open()
+    $bgPs = [powershell]::Create()
+    $bgPs.Runspace = $bgRunspace
+    [void]$bgPs.AddScript(${function:Merge-LegacySingleInvoices}.ToString())
+    [void]$bgPs.BeginInvoke()
+} catch {}
 
 # Primary: HttpListener (supports both 127.0.0.1 and localhost if allowed)
 $listener = New-Object System.Net.HttpListener
@@ -386,6 +393,15 @@ if ($httpStarted) {
             }
 
             $rawPath = [System.Uri]::UnescapeDataString($request.Url.LocalPath.TrimStart('/'))
+
+            if ($request.HttpMethod -eq "GET" -and ($rawPath -eq "api/ping" -or $rawPath -eq "ping")) {
+                $response.ContentType = "application/json; charset=utf-8"
+                $pingBytes = [System.Text.Encoding]::UTF8.GetBytes('{"ok":true}')
+                $response.ContentLength64 = $pingBytes.Length
+                $response.OutputStream.Write($pingBytes, 0, $pingBytes.Length)
+                $response.OutputStream.Close()
+                continue
+            }
 
             if ($request.HttpMethod -eq "GET" -and ($rawPath -eq "api/list-local-invoices" -or $rawPath -eq "list-local-invoices")) {
                 $response.ContentType = "application/json; charset=utf-8"
@@ -502,6 +518,15 @@ while ($true) {
         if ($method -eq "OPTIONS") {
             $hdr = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`n${corsHeaders}Content-Length: 0`r`n`r`n")
             $stream.Write($hdr, 0, $hdr.Length)
+            $client.Close()
+            continue
+        }
+
+        if ($method -eq "GET" -and ($rawPath -eq "api/ping" -or $rawPath -eq "ping")) {
+            $pingBytes = [System.Text.Encoding]::UTF8.GetBytes('{"ok":true}')
+            $hdr = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`n${corsHeaders}Content-Type: application/json; charset=utf-8`r`nContent-Length: $($pingBytes.Length)`r`n`r`n")
+            $stream.Write($hdr, 0, $hdr.Length)
+            $stream.Write($pingBytes, 0, $pingBytes.Length)
             $client.Close()
             continue
         }
