@@ -763,25 +763,72 @@ export function ProductsTab({
   // Filter products
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const vipClientObj =
+      selectedVipFilter !== "all" && selectedVipFilter !== "any_vip" && selectedVipFilter !== "ALL_VIP"
+        ? allClientOptions.find((c) => c.id === selectedVipFilter)
+        : undefined;
+
     return products.filter((p) => {
       if (showLowStockOnly && p.qty >= p.minStock) return false;
-      if (selectedProductType === "on_demand" && p.technicalType !== "ON_DEMAND_ASSEMBLY" && (p.isRawMaterial || p.productType === "factory")) return false;
-      if (selectedProductType === "factory" && (!p.isRawMaterial && p.productType !== "factory" && p.technicalType !== "SEMI_FINISHED")) return false;
-      if (selectedProductType === "branch" && (p.isRawMaterial || p.productType === "factory")) return false;
-      if (selectedProductType === "raw" && p.technicalType !== "RAW_MATERIAL" && !p.isRawMaterial) return false;
-      if (selectedProductType === "finished" && p.technicalType !== "FINISHED") return false;
+      if (selectedProductType === "on_demand") {
+        if (p.technicalType !== "ON_DEMAND_ASSEMBLY" && !p.isAssemblyProduct) return false;
+      }
+      if (selectedProductType === "factory") {
+        if (!p.isRawMaterial && p.productType !== "factory" && p.technicalType !== "SEMI_FINISHED") return false;
+      }
+      if (selectedProductType === "branch") {
+        if (p.isRawMaterial || p.productType === "factory") return false;
+      }
+      if (selectedProductType === "raw") {
+        if (p.technicalType !== "RAW_MATERIAL" && !p.isRawMaterial) return false;
+      }
+      if (selectedProductType === "finished") {
+        const isFinished =
+          p.technicalType === "FINISHED" ||
+          (!p.isRawMaterial &&
+            p.technicalType !== "ON_DEMAND_ASSEMBLY" &&
+            !p.isAssemblyProduct &&
+            p.technicalType !== "SEMI_FINISHED" &&
+            p.productType !== "factory");
+        if (!isFinished) return false;
+      }
       if (selectedCategory !== "all" && p.categoryId !== selectedCategory) return false;
-      if (selectedWarehouse !== "all" && p.warehouseId !== selectedWarehouse) return false;
+
+      // Support filtering by BOTH Branches (branch::...) and Warehouses (wh::... or raw id)
+      if (selectedWarehouse !== "all") {
+        if (selectedWarehouse === "branch::global") {
+          const pBr = String(p.branchId || "").trim().toLowerCase();
+          if (pBr && pBr !== "all") return false;
+        } else if (selectedWarehouse.startsWith("branch::")) {
+          const targetBranchId = selectedWarehouse.slice("branch::".length).trim().toLowerCase();
+          const matchedBr = branches.find((b) => String(b.id).trim().toLowerCase() === targetBranchId);
+          const targetCode = matchedBr?.code ? String(matchedBr.code).trim().toLowerCase() : "";
+          const pBr = String(p.branchId || "").trim().toLowerCase();
+          if (!pBr || (pBr !== targetBranchId && (!targetCode || pBr !== targetCode))) return false;
+        } else if (selectedWarehouse.startsWith("wh::")) {
+          const targetWhId = selectedWarehouse.slice("wh::".length);
+          if (p.warehouseId !== targetWhId) return false;
+        } else {
+          if (p.warehouseId !== selectedWarehouse && p.branchId !== selectedWarehouse) return false;
+        }
+      }
+
       if (selectedGroup !== "all" && p.group !== selectedGroup) return false;
       if (selectedVipFilter !== "all") {
         const hasVip = hasAnyVipPricing(p);
         if (!hasVip) return false;
-        const ids = (p.vipClientIds || []).map((c) => parseVipClientEntry(c).clientKey);
-        const isGlobalVip = ids.some((c) => c === "ALL_VIP" || c === "*" || String(c).toLowerCase() === "all");
+        const ids = (p.vipClientIds || []).map((c) => parseVipClientEntry(c).clientKey.toLowerCase());
+        const isGlobalVip = ids.some((c) => c === "all_vip" || c === "*" || c === "all");
         if (selectedVipFilter === "ALL_VIP") {
           if (!isGlobalVip) return false;
         } else if (selectedVipFilter !== "any_vip") {
-          if (!ids.includes(selectedVipFilter) && !isGlobalVip) return false;
+          const targetKeys = [
+            selectedVipFilter.toLowerCase(),
+            ...(vipClientObj?.name ? [vipClientObj.name.toLowerCase()] : []),
+            ...(vipClientObj?.nameEn ? [vipClientObj.nameEn.toLowerCase()] : []),
+          ];
+          const matchesClient = ids.some((idKey) => targetKeys.includes(idKey));
+          if (!matchesClient && !isGlobalVip) return false;
         }
       }
       if (!q) return true;
@@ -792,13 +839,18 @@ export function ProductsTab({
         (p.group && p.group.toLowerCase().includes(q))
       );
     });
-  }, [products, searchQuery, selectedCategory, selectedWarehouse, selectedGroup, selectedProductType, showLowStockOnly, selectedVipFilter]);
+  }, [products, branches, allClientOptions, searchQuery, selectedCategory, selectedWarehouse, selectedGroup, selectedProductType, showLowStockOnly, selectedVipFilter]);
 
   const {
     currentPage: productPage,
     setCurrentPage: setProductPage,
     paginatedItems: paginatedProducts,
   } = usePagination(filteredProducts, 30);
+
+  // Reset pagination to page 1 whenever any filter changes
+  useEffect(() => {
+    setProductPage(1);
+  }, [searchQuery, selectedCategory, selectedWarehouse, selectedGroup, selectedProductType, showLowStockOnly, selectedVipFilter, setProductPage]);
 
   const selectedIdSet = useMemo(() => new Set(selectedProductIds), [selectedProductIds]);
   const allPageSelected =
@@ -1251,7 +1303,7 @@ export function ProductsTab({
               onChange={(e) => setSelectedGroup(e.target.value)}
               className="rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
             >
-              <option value="all">{pick("جميع المجموعات (All Groups)", "All Groups")}</option>
+              <option value="all">{pick("جميع المجموعات", "All Groups")}</option>
               {availableGroups.map((g) => (
                 <option key={g} value={g}>
                   {g}
@@ -1260,18 +1312,32 @@ export function ProductsTab({
             </select>
           )}
 
-          {/* Warehouse Dropdown */}
+          {/* Warehouse & Branch Dropdown */}
           <select
             value={selectedWarehouse}
             onChange={(e) => setSelectedWarehouse(e.target.value)}
             className="rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
           >
-            <option value="all">{pick("جميع المخازن والفروع", "All Warehouses")}</option>
-            {warehouses.map((w) => (
-              <option key={w.id} value={w.id}>
-                {pick(w.name.ar, w.name.en)}
-              </option>
-            ))}
+            <option value="all">{pick("جميع المخازن والفروع", "All Warehouses & Branches")}</option>
+            {branches.length > 0 && (
+              <optgroup label={pick("— الفروع —", "— Branches —")}>
+                <option value="branch::global">{pick("🌐 كل الفروع (عام)", "🌐 All Branches (Global)")}</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={`branch::${b.id}`}>
+                    {`🏪 ${pick(b.name.ar, b.name.en)}`}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {warehouses.length > 0 && (
+              <optgroup label={pick("— المخازن —", "— Warehouses —")}>
+                {warehouses.map((w) => (
+                  <option key={w.id} value={`wh::${w.id}`}>
+                    {`📦 ${pick(w.name.ar, w.name.en)}`}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
 
           {/* VIP Client Price Filter */}
