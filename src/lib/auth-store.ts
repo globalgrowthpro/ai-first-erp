@@ -220,6 +220,7 @@ export const DEFAULT_USER: AppUser = {
   allowedPages: [
     "/",
     "/pos",
+    "/call-center",
     "/pos-shifts",
     "/sales",
     "/sales-analysis",
@@ -643,6 +644,30 @@ export function useAuthStore() {
       return;
     }
 
+    // 2b. Check if Call Center Manager account
+    if (
+      cleanEmail === "callcenter@erp.org" ||
+      cleanEmail === "callcenter"
+    ) {
+      persistSession(
+        {
+          ...DEFAULT_USER,
+          id: userId || "usr-call-center",
+          email: "callcenter@erp.org",
+          name: { ar: "محمد كمال (مدير الكول سنتر)", en: "Mohamed Kamal (Call Center Manager)" },
+          role: "call_center",
+          roleLabel: { ar: "مدير وموظف كول سنتر", en: "Call Center Manager & Agent" },
+          department: { ar: "مركز الاتصال (الكول سنتر)", en: "Call Center" },
+          position: { ar: "مدير الكول سنتر", en: "Call Center Manager" },
+          allowedPages:
+            dynamicPages && dynamicPages.length > 0 ? dynamicPages : ["/call-center", "/customers"],
+          allowedActions: ["invoice.create", "reports.export"],
+        },
+        true,
+      );
+      return;
+    }
+
     // 3. Check if primary Master Admin account by email (wazeerAdmin@erp.org)
     if (
       cleanEmail === "wazeeradmin@erp.org" ||
@@ -944,6 +969,7 @@ export function useAuthStore() {
     );
     if (branchCashier) authEmail = branchCashier.email.toLowerCase();
     else if (email === "wazeeradmin" || email === "admin") authEmail = "wazeeradmin@erp.org";
+    else if (email === "callcenter" || email === "call_center") authEmail = "callcenter@erp.org";
 
     try {
       const { data, error } = await supabase.auth.signInWithPassword({

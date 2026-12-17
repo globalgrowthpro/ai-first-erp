@@ -1628,7 +1628,8 @@ export type AppUserRole =
   | "assistant"
   | "pos_cashier"
   | "production_manager"
-  | "kitchen_supervisor";
+  | "kitchen_supervisor"
+  | "call_center";
 
 export interface RoleItem {
   id: string;
@@ -1793,6 +1794,19 @@ export const defaultRoles: RoleItem[] = [
     description: { ar: "حساب موظف قياسي للوصول إلى لوحة التحكم والبيانات العامة", en: "Standard employee portal access" },
     allowedPages: ["/"],
     allowedActions: [],
+    isSystem: true,
+  },
+  {
+    id: "role-call-center",
+    key: "call_center",
+    name: { ar: "مدير وموظف كول سنتر", en: "Call Center Manager & Agent" },
+    description: {
+      ar: "استقبال طلبات العملاء، إدارة مناطق التوصيل، متابعة وتعديل أوردرات الفروع، والتقفيل اليومي للكول سنتر",
+      en: "Take customer orders, manage delivery zones, track & edit branch orders, and run daily closing reports",
+    },
+    allowedPages: ["/call-center", "/customers"],
+    allowedActions: ["invoice.create", "reports.export"],
+    badgeClass: "bg-indigo-600/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30",
     isSystem: true,
   },
   {

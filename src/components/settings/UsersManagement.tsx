@@ -72,6 +72,7 @@ export const AVAILABLE_ROLES = [
   { value: "auditor", ar: "مراجع داخلي وجودة", en: "Auditor (Internal Compliance)" },
   { value: "assistant", ar: "مساعد إداري وفني", en: "Assistant (Admin/Technical)" },
   { value: "employee", ar: "موظف عام", en: "Employee (Staff)" },
+  { value: "call_center", ar: "مدير وموظف كول سنتر", en: "Call Center Manager & Agent" },
   { value: "pos_cashier", ar: "كاشير نقطة بيع فقط", en: "POS Cashier (POS Terminal Only)" },
 ] as const;
 
