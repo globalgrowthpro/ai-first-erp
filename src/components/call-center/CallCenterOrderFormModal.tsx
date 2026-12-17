@@ -20,7 +20,11 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { Btn } from "@/components/kit";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
-import type { Branch, InventoryProduct } from "@/lib/inventory-store";
+import {
+  getEffectiveProductBranchIds,
+  type Branch,
+  type InventoryProduct,
+} from "@/lib/inventory-store";
 import type { PartnerItem } from "@/lib/partners-store";
 import {
   computeOrderTotals,
@@ -179,8 +183,25 @@ export function CallCenterOrderFormModal({
 
   const sellableProducts = useMemo(() => {
     const q = prodQuery.trim().toLowerCase();
+    const activeBr = branches.find((b) => b.id === branchId);
+    const activeBranchKeys = new Set<string>(
+      [
+        branchId ? String(branchId).trim().toLowerCase() : "",
+        activeBr?.id ? String(activeBr.id).trim().toLowerCase() : "",
+        activeBr?.code ? String(activeBr.code).trim().toLowerCase() : "",
+      ].filter(Boolean)
+    );
     return products
-      .filter((p) => !p.isRawMaterial)
+      .filter((p) => !p.isRawMaterial && p.showOnPos !== false)
+      .filter((p) => {
+        const prodBranches = getEffectiveProductBranchIds(p);
+        // If product is assigned to All Branches (empty), show in all branches;
+        // otherwise only show when the selected branch is in its assigned branches.
+        if (prodBranches.length > 0 && activeBranchKeys.size > 0) {
+          if (!prodBranches.some((br) => activeBranchKeys.has(br))) return false;
+        }
+        return true;
+      })
       .filter((p) => {
         if (!q) return true;
         return (
@@ -190,7 +211,7 @@ export function CallCenterOrderFormModal({
         );
       })
       .slice(0, 12);
-  }, [products, prodQuery]);
+  }, [products, prodQuery, branchId, branches]);
 
   const addProduct = (p: InventoryProduct) => {
     setItems((prev) => {

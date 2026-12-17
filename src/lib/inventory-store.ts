@@ -1445,6 +1445,42 @@ export function useInventoryStore() {
     saveVatRule(prod.sku, finalVat);
     if (savedRow?.id) saveVatRule(savedRow.id, finalVat);
 
+    // Sync multi-branch assignments into company_settings.branding.productBranchAssignments
+    if (prod.branchIds !== undefined || prod.branchId !== undefined) {
+      try {
+        const skuKey = String(prod.sku || "").trim().toUpperCase();
+        if (skuKey) {
+          const cleanIds = Array.isArray(prod.branchIds)
+            ? prod.branchIds
+                .map((b) => String(b || "").trim())
+                .filter((b) => Boolean(b) && b.toLowerCase() !== "all" && isValidUuid(b))
+            : resolvedBranchId
+              ? [resolvedBranchId]
+              : [];
+          const { data: csRow } = (await supabase
+            .from("company_settings")
+            .select("id, branding")
+            .limit(1)
+            .maybeSingle()) as { data: any };
+          if (csRow?.id) {
+            const branding = csRow.branding || {};
+            const map = { ...(branding.productBranchAssignments || {}) };
+            if (cleanIds.length > 0) {
+              map[skuKey] = cleanIds;
+            } else {
+              delete map[skuKey];
+            }
+            await supabase
+              .from("company_settings")
+              .update({ branding: { ...branding, productBranchAssignments: map } } as any)
+              .eq("id", csRow.id);
+          }
+        }
+      } catch (err) {
+        console.warn("upsertProduct multi-branch sync warning:", err);
+      }
+    }
+
     if ((prod.vipPrice && prod.vipPrice > 0) || hasAnyVipPricing(prod)) {
       const rule: VipPriceRule = {
         vipPrice: prod.vipPrice || 0,
