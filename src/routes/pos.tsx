@@ -3311,33 +3311,6 @@ export function PosPage() {
                   <span className="hidden sm:inline">{lang === "ar" ? "توصيل" : "Delivery"}</span>
                 </button>
               </div>
-
-              {/* Platform Selector */}
-              <div className="relative shrink-0">
-                <select
-                  value={orderPlatform}
-                  onChange={(e) => handleSelectPlatform(e.target.value)}
-                  className={`text-[11px] font-bold py-1 px-2 pe-6 rounded-xl border appearance-none focus:outline-none cursor-pointer transition-colors shadow-2xs ${orderPlatform === "talabat"
-                      ? "bg-orange-500/15 border-orange-500/40 text-orange-700 dark:text-orange-300"
-                      : orderPlatform === "waffarha"
-                        ? "bg-red-500/15 border-red-500/40 text-red-700 dark:text-red-300"
-                        : orderPlatform !== "direct"
-                          ? "bg-purple-500/15 border-purple-500/40 text-purple-700 dark:text-purple-300"
-                          : "bg-card border-border/70 text-foreground"
-                    }`}
-                >
-                  <option value="direct">🏪 {lang === "ar" ? "مباشر" : "Direct"}</option>
-                  <option value="talabat">🛵 {lang === "ar" ? "طلبات" : "Talabat"}</option>
-                  <option value="waffarha">🎟️ {lang === "ar" ? "وفرها" : "Waffarha"}</option>
-                  <option value="elmenus">🍔 {lang === "ar" ? "المنيوز" : "Elmenus"}</option>
-                  <option value="jahez">🟡 {lang === "ar" ? "جاهز" : "Jahez"}</option>
-                  <option value="hungerstation">🥘 {lang === "ar" ? "هنقرستيشن" : "HungerStation"}</option>
-                  <option value="noon">🛍️ {lang === "ar" ? "نون فود" : "Noon"}</option>
-                  <option value="mrsool">🟢 {lang === "ar" ? "مرسول" : "Mrsool"}</option>
-                  <option value="other">📱 {lang === "ar" ? "تطبيق آخر" : "Other App"}</option>
-                </select>
-                <ChevronDown className="w-3 h-3 absolute end-1.5 top-1/2 -translate-y-1/2 pointer-events-none opacity-50" />
-              </div>
             </div>
 
             {/* Dynamic Row for Table / Address / Coupon or Platform Ref */}

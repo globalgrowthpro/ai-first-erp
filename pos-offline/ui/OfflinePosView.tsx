@@ -1333,20 +1333,6 @@ export const OfflinePosView: React.FC = () => {
                   <span className="hidden sm:inline">توصيل</span>
                 </button>
               </div>
-
-              <div className="relative shrink-0">
-                <select
-                  value={orderPlatform}
-                  onChange={(e) => setOrderPlatform(e.target.value)}
-                  className="text-[11px] font-bold py-1 px-2 pe-6 rounded-xl border border-border/70 bg-card text-foreground appearance-none focus:outline-none cursor-pointer shadow-2xs"
-                >
-                  <option value="direct">🏪 مباشر</option>
-                  <option value="talabat">🛵 طلبات</option>
-                  <option value="waffarha">🎟️ وفرها</option>
-                  <option value="elmenus">🍔 المنيوز</option>
-                </select>
-                <ChevronDown className="w-3 h-3 absolute end-1.5 top-1/2 -translate-y-1/2 pointer-events-none opacity-50" />
-              </div>
             </div>
           </div>
 
