@@ -114,13 +114,101 @@ export const DEFAULT_SETTINGS: CompanySettings = {
   bankDetailsEn: "CIB Commercial Bank — Acc: 1000-8492-3312 — IBAN: EG3800000100084923312000",
 };
 
-let globalSettings: CompanySettings = DEFAULT_SETTINGS;
+const SETTINGS_CACHE_KEY = "erp_company_settings_cache_v1";
+
+function loadCachedSettings(): CompanySettings {
+  if (typeof window === "undefined") return DEFAULT_SETTINGS;
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        return { ...DEFAULT_SETTINGS, ...parsed };
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_SETTINGS;
+}
+
+function saveCachedSettings(next: CompanySettings) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(SETTINGS_CACHE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function syncFavicon(logoUrl: string) {
+  if (typeof document === "undefined") return;
+  try {
+    const href = logoUrl || "/favicon.png";
+    let link = document.querySelector<HTMLLinkElement>("link[rel='icon']");
+    if (!link) {
+      link = document.createElement("link");
+      link.rel = "icon";
+      document.head.appendChild(link);
+    }
+    if (link.href !== href) {
+      link.href = href;
+    }
+  } catch {
+    // ignore DOM errors
+  }
+}
+
+let globalSettings: CompanySettings = loadCachedSettings();
+let initialFetchPromise: Promise<void> | null = null;
+let storageListenerAttached = false;
 const listeners = new Set<() => void>();
 
 function emit() {
+  saveCachedSettings(globalSettings);
+  syncFavicon(globalSettings.logoUrl);
   for (const l of listeners) {
     l();
   }
+}
+
+async function fetchSettingsFromDb(force = false): Promise<void> {
+  if (initialFetchPromise && !force) return initialFetchPromise;
+  const run = (async () => {
+    try {
+      const { data, error } = (await supabase
+        .from("company_settings")
+        .select("*")
+        .limit(1)
+        .maybeSingle()) as { data: any; error: any };
+      if (error || !data) return;
+      const branding = (data as any).branding || {};
+      const resolvedLogo =
+        data.logo_url !== null && data.logo_url !== undefined
+          ? String(data.logo_url)
+          : DEFAULT_SETTINGS.logoUrl;
+      globalSettings = {
+        ...DEFAULT_SETTINGS,
+        ...branding,
+        nameAr: data.name_ar ?? DEFAULT_SETTINGS.nameAr,
+        nameEn: data.name_en ?? DEFAULT_SETTINGS.nameEn,
+        taxNumber: data.tax_number || "",
+        commercialRegister: data.commercial_register || "",
+        phone: data.phone || "",
+        email: data.email || "",
+        website: (data as any).website || "",
+        addressAr: data.address_ar || "",
+        addressEn: data.address_en || "",
+        currency: data.currency || "EGP",
+        logoUrl: resolvedLogo,
+      };
+      emit();
+    } catch {
+      // keep cached settings when offline
+    }
+  })();
+  initialFetchPromise = run;
+  return run;
 }
 
 export function useCompanySettings() {
@@ -131,31 +219,30 @@ export function useCompanySettings() {
       setSettingsState(globalSettings);
     };
     listeners.add(handleUpdate);
+    syncFavicon(globalSettings.logoUrl);
+
+    if (!storageListenerAttached && typeof window !== "undefined") {
+      storageListenerAttached = true;
+      window.addEventListener("storage", (e) => {
+        if (e.key === SETTINGS_CACHE_KEY && e.newValue) {
+          try {
+            globalSettings = { ...DEFAULT_SETTINGS, ...JSON.parse(e.newValue) };
+            for (const l of listeners) l();
+            syncFavicon(globalSettings.logoUrl);
+          } catch {
+            // ignore
+          }
+        }
+      });
+    }
+
     return () => {
       listeners.delete(handleUpdate);
     };
   }, []);
 
   const fetchSettings = useCallback(async () => {
-    const { data } = (await supabase.from('company_settings').select('*').limit(1).maybeSingle()) as { data: any };
-    if (data) {
-      globalSettings = {
-        ...DEFAULT_SETTINGS,
-        nameAr: data.name_ar,
-        nameEn: data.name_en,
-        taxNumber: data.tax_number || '',
-        commercialRegister: data.commercial_register || '',
-        phone: data.phone || '',
-        email: data.email || '',
-        website: (data as any).website || '',
-        addressAr: data.address_ar || '',
-        addressEn: data.address_en || '',
-        currency: data.currency || 'EGP',
-        logoUrl: data.logo_url || '/wazeer-emblem.png',
-        ...((data as any).branding || {})
-      };
-      emit();
-    }
+    await fetchSettingsFromDb(false);
   }, []);
 
   useEffect(() => {
@@ -167,8 +254,12 @@ export function useCompanySettings() {
     globalSettings = merged;
     emit();
 
-    const { data: existing } = (await supabase.from('company_settings').select('id, branding').limit(1).maybeSingle()) as { data: any };
-    
+    const { data: existing } = (await supabase
+      .from("company_settings")
+      .select("id, branding")
+      .limit(1)
+      .maybeSingle()) as { data: any };
+
     const dbPayload = {
       name_ar: merged.nameAr,
       name_en: merged.nameEn,
@@ -198,16 +289,25 @@ export function useCompanySettings() {
         footerNotesEn: merged.footerNotesEn,
         bankDetailsAr: merged.bankDetailsAr,
         bankDetailsEn: merged.bankDetailsEn,
-      } as any
+      } as any,
     };
 
     if (existing?.id) {
-      await supabase.from('company_settings').update(dbPayload as any).eq('id', existing.id);
+      const { error } = await supabase
+        .from("company_settings")
+        .update(dbPayload as any)
+        .eq("id", existing.id);
+      if (error) {
+        console.error("Failed to update company_settings:", error);
+      }
     } else {
-      await supabase.from('company_settings').insert({
+      const { error } = await supabase.from("company_settings").insert({
         ...dbPayload,
-        fiscal_year_start: new Date().toISOString()
+        fiscal_year_start: new Date().toISOString(),
       } as any);
+      if (error) {
+        console.error("Failed to insert company_settings:", error);
+      }
     }
   };
 

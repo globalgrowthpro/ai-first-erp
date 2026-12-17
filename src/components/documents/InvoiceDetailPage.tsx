@@ -34,6 +34,7 @@ import { useSalesStore, usePurchasesStore, type BizDocument, type InvoiceItem } 
 import { usePartnersStore } from "@/lib/partners-store";
 import { DocumentFormModal, ConfirmDeleteDialog } from "@/components/documents/DocumentFormModal";
 import { RealQrCode } from "@/components/ui/qr-code";
+import { useCompanySettings } from "@/lib/settings-store";
 
 interface InvoiceDetailPageProps {
   docId: string;
@@ -42,6 +43,7 @@ interface InvoiceDetailPageProps {
 
 export function InvoiceDetailPage({ docId, kind }: InvoiceDetailPageProps) {
   const { t, pick, money, dir } = useI18n();
+  const { settings } = useCompanySettings();
   const isRtl = dir === "rtl";
   const navigate = useNavigate();
   const printRef = useRef<HTMLDivElement>(null);
@@ -204,26 +206,44 @@ export function InvoiceDetailPage({ docId, kind }: InvoiceDetailPageProps) {
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6 pb-6 border-b border-border">
           <div className="space-y-2">
             <div className="flex items-center gap-3">
-              <div className="size-12 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center font-black text-primary text-xl">
-                و
-              </div>
+              {settings.logoUrl ? (
+                <div className="h-12 max-w-[140px] rounded-xl bg-white p-1.5 border border-border/60 flex items-center justify-center shrink-0">
+                  <img
+                    src={settings.logoUrl}
+                    alt={pick(settings.nameAr, settings.nameEn)}
+                    className="h-full w-auto max-w-[125px] object-contain"
+                  />
+                </div>
+              ) : (
+                <div className="size-12 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center font-black text-primary text-xl shrink-0">
+                  {pick(settings.nameAr, settings.nameEn).slice(0, 1)}
+                </div>
+              )}
               <div>
                 <h1 className="text-xl sm:text-2xl font-black text-foreground tracking-tight">
-                  {pick("شركة وزير الحلو للصناعات الغذائية", "Al-Wazeer Confectionery & Pastry LLC")}
+                  {pick(settings.nameAr, settings.nameEn)}
                 </h1>
                 <p className="text-xs text-muted-foreground">
                   {kind === "sales"
-                    ? pick("فاتورة مبيعات ضريبية إلكترونية معتمدة", "Electronic Tax Sales Invoice")
-                    : pick("أمر شراء وتوريد معتمد", "Official Purchase Order")}
+                    ? pick(settings.invoiceSubtitleAr, settings.invoiceSubtitleEn)
+                    : pick(settings.billSubtitleAr, settings.billSubtitleEn)}
                 </p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground pt-1">
-              <span>{pick("س.ت: 104829", "CR: 104829")}</span>
-              <span>•</span>
-              <span>{pick("ر.ض: 441-209-338", "Tax ID: 441-209-338")}</span>
-              <span>•</span>
-              <span>{pick("المطبخ المركزي — العاشر من رمضان", "Central Kitchen — 10th of Ramadan")}</span>
+              {settings.commercialRegister && (
+                <span>{pick(`س.ت: ${settings.commercialRegister}`, `CR: ${settings.commercialRegister}`)}</span>
+              )}
+              {settings.commercialRegister && settings.taxNumber && <span>•</span>}
+              {settings.taxNumber && (
+                <span>{pick(`ر.ض: ${settings.taxNumber}`, `Tax ID: ${settings.taxNumber}`)}</span>
+              )}
+              {(settings.addressAr || settings.addressEn) && (
+                <>
+                  <span>•</span>
+                  <span>{pick(settings.addressAr, settings.addressEn)}</span>
+                </>
+              )}
             </div>
           </div>
 

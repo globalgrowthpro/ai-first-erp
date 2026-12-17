@@ -18,6 +18,7 @@ import { OfflinePosBanner } from "./OfflinePosBanner";
 import { OfflineSyncModal } from "./OfflineSyncModal";
 import { OfflineTerminalSetup } from "./OfflineTerminalSetup";
 import { exportCashierShiftToExcel } from "../engine/offline-excel-export";
+import { useCompanySettings } from "../../src/lib/settings-store";
 import {
   Search,
   ShoppingCart,
@@ -165,6 +166,7 @@ function calculateProductDiscount(prod: OfflineProductRecord) {
 }
 
 export const OfflinePosView: React.FC = () => {
+  const { settings } = useCompanySettings();
   // Cashier Authentication State (LOCKED BY DEFAULT FOR SECURITY)
   const [isTerminalLocked, setIsTerminalLocked] = useState<boolean>(true);
   const [loginUsername, setLoginUsername] = useState<string>("cashier");
@@ -715,16 +717,18 @@ export const OfflinePosView: React.FC = () => {
                 <X className="w-4 h-4" />
               </button>
 
-              <div className="size-16 mx-auto bg-white rounded-2xl p-2 shadow-lg mb-2 flex items-center justify-center">
-                <img
-                  src="/pos-offline/wazeer-logo.png"
-                  alt="وزير الحلو"
-                  className="h-9 w-auto object-contain"
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).src = "/wazeer-logo.png";
-                  }}
-                />
-              </div>
+              {settings.logoUrl && (
+                <div className="size-16 mx-auto bg-white rounded-2xl p-2 shadow-lg mb-2 flex items-center justify-center">
+                  <img
+                    src={settings.logoUrl}
+                    alt={settings.nameAr || "شعار الشركة"}
+                    className="h-9 w-auto object-contain"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src = "/wazeer-logo.png";
+                    }}
+                  />
+                </div>
+              )}
               <h2 className="font-black text-lg">سلسلة حلويات وزير الحلو</h2>
               <p className="text-xs opacity-90 font-medium">تسجيل دخول الكاشير وفتح الوردية</p>
             </div>
@@ -808,16 +812,18 @@ export const OfflinePosView: React.FC = () => {
       <header className="h-16 bg-card/90 backdrop-blur-xl border-b border-border/80 px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-4 shadow-xs select-none shrink-0 z-40">
         <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
           <div className="flex items-center gap-2.5">
-            <div className="h-10 px-2.5 py-1 rounded-xl bg-white dark:bg-card border border-border/70 shadow-2xs flex items-center justify-center shrink-0">
-              <img
-                src="/pos-offline/wazeer-logo.png"
-                alt="وزير الحلو"
-                className="h-7 w-auto max-w-[120px] object-contain"
-                onError={(e) => {
-                  (e.currentTarget as HTMLImageElement).src = "/wazeer-logo.png";
-                }}
-              />
-            </div>
+            {settings.logoUrl && (
+              <div className="h-10 px-2.5 py-1 rounded-xl bg-white dark:bg-card border border-border/70 shadow-2xs flex items-center justify-center shrink-0">
+                <img
+                  src={settings.logoUrl}
+                  alt={settings.nameAr || "شعار الشركة"}
+                  className="h-7 w-auto max-w-[120px] object-contain"
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).src = "/wazeer-logo.png";
+                  }}
+                />
+              </div>
+            )}
             <div className="leading-tight hidden sm:block">
               <div className="flex items-center gap-1.5">
                 <span className="font-black text-xs text-foreground tracking-tight">وزير الحلو</span>
@@ -1797,16 +1803,18 @@ export const OfflinePosView: React.FC = () => {
 
             <div className="p-4 bg-white text-slate-900 font-mono text-xs leading-relaxed overflow-y-auto space-y-2 select-text">
               <div className="text-center space-y-1 border-b border-dashed border-slate-300 pb-2">
-                <div className="flex justify-center mb-1">
-                  <img
-                    src="/pos-offline/wazeer-logo.png"
-                    alt="وزير الحلو"
-                    className="h-10 w-auto object-contain"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = "/wazeer-logo.png";
-                    }}
-                  />
-                </div>
+                {settings.logoUrl && (
+                  <div className="flex justify-center mb-1">
+                    <img
+                      src={settings.logoUrl}
+                      alt={settings.nameAr || "شعار الشركة"}
+                      className="h-10 w-auto object-contain"
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).src = "/wazeer-logo.png";
+                      }}
+                    />
+                  </div>
+                )}
                 <h2 className="font-bold text-sm">سلسلة حلويات وزير الحلو</h2>
                 <p className="text-[10px] text-slate-500">شركة وزير الحلو للحلويات والمواد الغذائية ش.م.م</p>
                 <p className="text-[10px] font-bold text-slate-700">

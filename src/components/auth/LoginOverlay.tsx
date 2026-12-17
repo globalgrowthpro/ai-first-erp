@@ -137,7 +137,7 @@ export function LoginOverlay({ onLoginSuccess }: LoginOverlayProps) {
     setActiveSlide((prev) => (prev - 1 + SLIDER_IMAGES.length) % SLIDER_IMAGES.length);
   };
 
-  const companyLogo = settings.logoUrl || "/wazeer-logo.png";
+  const companyLogo = settings.logoUrl;
   const companyName = lang === "ar" ? settings.nameAr : settings.nameEn;
 
   const handleManualLogin = async (e: React.FormEvent) => {
@@ -313,13 +313,19 @@ export function LoginOverlay({ onLoginSuccess }: LoginOverlayProps) {
           <div>
             {/* Form Header - Centered with Logo */}
             <div className="flex flex-col items-center text-center pb-2">
-              <div className="mb-2.5 p-2 px-3.5 rounded-2xl bg-white shadow-xs border border-border/50 inline-flex items-center justify-center">
-                <img
-                  src={companyLogo}
-                  alt={companyName}
-                  className="h-9 sm:h-10 w-auto max-w-[130px] object-contain"
-                />
-              </div>
+              {companyLogo ? (
+                <div className="mb-2.5 p-2 px-3.5 rounded-2xl bg-white shadow-xs border border-border/50 inline-flex items-center justify-center">
+                  <img
+                    src={companyLogo}
+                    alt={companyName}
+                    className="h-9 sm:h-10 w-auto max-w-[130px] object-contain"
+                  />
+                </div>
+              ) : (
+                <div className="mb-2.5 px-3.5 py-2 rounded-2xl bg-primary/10 border border-primary/20 inline-flex items-center justify-center">
+                  <span className="text-sm font-black text-primary">{companyName}</span>
+                </div>
+              )}
               <h1 className="text-xl font-black text-foreground tracking-tight">
                 {pick("تسجيل الدخول للنظام", "Sign In to ERP Workspace")}
               </h1>

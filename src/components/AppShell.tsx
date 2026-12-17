@@ -216,7 +216,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [sidebarVisible, setSidebarVisible] = useSidebarVisible();
   const { settings } = useCompanySettings();
   const companyName = lang === "ar" ? settings.nameAr : settings.nameEn;
-  const companyLogo = settings.logoUrl || "/ai-first-erp-logo.png";
+  const companyLogo = settings.logoUrl;
 
   const {
     currentUser,
@@ -397,12 +397,18 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
         >
           <Link to="/" className="block px-0.5" aria-label={companyName}>
-            <div className="rounded-xl bg-white p-2 shadow-xs transition-transform hover:scale-[1.01]">
-              <img
-                src={companyLogo}
-                alt={companyName}
-                className="h-auto max-h-16 w-full object-contain"
-              />
+            <div className="rounded-xl bg-white p-2 shadow-xs transition-transform hover:scale-[1.01] flex items-center justify-center min-h-[48px]">
+              {companyLogo ? (
+                <img
+                  src={companyLogo}
+                  alt={companyName}
+                  className="h-auto max-h-16 w-full object-contain"
+                />
+              ) : (
+                <span className="text-xs font-black text-primary text-center line-clamp-2 px-1">
+                  {companyName}
+                </span>
+              )}
             </div>
           </Link>
 
@@ -451,11 +457,17 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="w-24 sm:w-32 shrink-0 lg:hidden flex items-center"
             aria-label={companyName}
           >
-            <img
-              src={companyLogo}
-              alt={companyName}
-              className="h-7 sm:h-8 w-auto max-w-full object-contain"
-            />
+            {companyLogo ? (
+              <img
+                src={companyLogo}
+                alt={companyName}
+                className="h-7 sm:h-8 w-auto max-w-full object-contain"
+              />
+            ) : (
+              <span className="text-xs font-black text-foreground truncate">
+                {companyName}
+              </span>
+            )}
           </Link>
 
           {/* Mobile Quick Search Button */}
@@ -1032,7 +1044,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="flex items-center justify-between p-3.5 border-b border-ink-foreground/15">
             <Link to="/" onClick={() => setIsMobileDrawerOpen(false)} className="flex items-center gap-2">
               <div className="rounded-xl bg-white p-1.5 shadow-xs max-w-[140px]">
-                <img src={companyLogo} alt={companyName} className="h-6 w-auto object-contain" />
+                {companyLogo ? (
+                  <img src={companyLogo} alt={companyName} className="h-6 w-auto object-contain" />
+                ) : (
+                  <span className="text-xs font-black text-primary px-1 truncate block">
+                    {companyName}
+                  </span>
+                )}
               </div>
             </Link>
             <button

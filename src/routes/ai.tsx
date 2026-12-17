@@ -693,7 +693,7 @@ function QrCodeGraphic({ value, size = 64 }: { value: string; size?: number }) {
 function AiWorkspacePage() {
   const { t, pick, dir, lang, toggle } = useI18n();
   const { settings } = useCompanySettings();
-  const companyLogo = settings.logoUrl || "/wazeer-logo.png";
+  const companyLogo = settings.logoUrl;
   const companyName = lang === "ar" ? settings.nameAr : settings.nameEn;
 
   const { currentUser, demoAccounts, loginAs, logout } = useAuthStore();
@@ -1721,14 +1721,20 @@ ${docContextLines.join("\n")}
               {/* Sheet Header */}
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-2 border-b sm:border-b-0 border-border/40">
                 <div className="flex items-center gap-2.5 sm:gap-3">
-                  {/* Wazeer Logo */}
-                  <div className="size-10 sm:size-12 rounded-xl bg-white p-1 shadow-sm border border-border/60 flex items-center justify-center shrink-0">
-                    <img
-                      src={companyLogo}
-                      alt={companyName}
-                      className="size-full object-contain"
-                    />
-                  </div>
+                  {/* Dynamic Company Logo */}
+                  {companyLogo ? (
+                    <div className="size-10 sm:size-12 rounded-xl bg-white p-1 shadow-sm border border-border/60 flex items-center justify-center shrink-0">
+                      <img
+                        src={companyLogo}
+                        alt={companyName}
+                        className="size-full object-contain"
+                      />
+                    </div>
+                  ) : (
+                    <div className="size-10 sm:size-12 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center font-black text-primary text-base shrink-0">
+                      {companyName.slice(0, 1)}
+                    </div>
+                  )}
                   <div>
                     <h2 className="font-extrabold text-sm sm:text-base text-foreground leading-tight">
                       {companyName}

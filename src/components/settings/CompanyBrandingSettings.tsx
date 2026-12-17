@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import {
   Building2,
   Palette,
@@ -29,11 +29,15 @@ export function CompanyBrandingSettings() {
   const [saveSuccess, setSaveSuccess] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Sync state if external update
+  // Keep local formState synchronized when settings load/update from Supabase or another tab
+  useEffect(() => {
+    setFormState(settings);
+  }, [settings]);
+
   const handleChange = <K extends keyof CompanySettings>(key: K, value: CompanySettings[K]) => {
     const updated = { ...formState, [key]: value };
     setFormState(updated);
-    updateSettings(updated);
+    updateSettings({ [key]: value });
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 2500);
   };
@@ -48,6 +52,7 @@ export function CompanyBrandingSettings() {
       handleChange("logoUrl", dataUrl);
     };
     reader.readAsDataURL(file);
+    e.target.value = "";
   };
 
   const applyPreset = (preset: typeof THEME_PRESETS[number]) => {

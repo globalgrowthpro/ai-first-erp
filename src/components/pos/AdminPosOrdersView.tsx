@@ -1560,16 +1560,15 @@ function AdminPosOrdersInner() {
             <div id="printable-receipt" className="flex-1 overflow-y-auto p-3.5 font-sans font-bold text-black bg-white select-text space-y-2.5 text-xs leading-relaxed">
               {/* Receipt Header with Official Logo */}
               <div className="text-center space-y-1.5 border-b border-dashed border-zinc-400 pb-3">
-                <div className="flex justify-center mb-1">
-                  <img
-                    src={settings.logoUrl || "/wazeer-logo.png"}
-                    alt="وزير الحلو"
-                    className="h-12 w-auto max-w-[160px] object-contain"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = "/wazeer-emblem.png";
-                    }}
-                  />
-                </div>
+                {settings.logoUrl && (
+                  <div className="flex justify-center mb-1">
+                    <img
+                      src={settings.logoUrl}
+                      alt={lang === "ar" ? settings.nameAr : settings.nameEn}
+                      className="h-12 w-auto max-w-[160px] object-contain"
+                    />
+                  </div>
+                )}
                 <h2 className="text-base font-black tracking-tight font-sans">
                   {settings.nameAr || "شركة وزير الحلو للحلويات والمواد الغذائية"}
                 </h2>

@@ -205,8 +205,8 @@
           </svg>
         </button>
 
-        <div class="size-16 mx-auto bg-white rounded-2xl p-2 shadow-lg mb-2 flex items-center justify-center">
-          <img src="wazeer-logo.png" alt="وزير الحلو" class="h-9 w-auto object-contain" onerror="this.onerror=null; this.src='wazeer-logo.png';" />
+        <div data-company-logo-container class="size-16 mx-auto bg-white rounded-2xl p-2 shadow-lg mb-2 flex items-center justify-center">
+          <img src="wazeer-logo.png" alt="شعار الشركة" class="dynamic-company-logo h-9 w-auto object-contain" onerror="this.onerror=null; this.src='wazeer-logo.png';" />
         </div>
         <h2 class="font-black text-lg">سلسلة حلويات وزير الحلو</h2>
         <p class="text-xs text-white/90 font-medium">تسجيل دخول الكاشير وفتح الوردية</p>
@@ -299,13 +299,13 @@
     <!-- Left / Start: Brand Identity & Branch Context -->
     <div class="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
       <div class="flex items-center gap-2.5">
-        <!-- Official Wazeer El-Helw Logo Container -->
-        <div class="h-10 px-2.5 py-1 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center justify-center shrink-0">
+        <!-- Dynamic Company Logo Container -->
+        <div data-company-logo-container class="h-10 px-2.5 py-1 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center justify-center shrink-0">
           <img
             src="wazeer-logo.png"
-            alt="وزير الحلو"
-            class="h-7 w-auto max-w-[120px] object-contain"
-            onerror="this.onerror=null; this.src='logo.png';"
+            alt="شعار الشركة"
+            class="dynamic-company-logo h-7 w-auto max-w-[120px] object-contain"
+            onerror="this.onerror=null; this.src='wazeer-logo.png';"
           />
         </div>
         <div class="leading-tight hidden sm:block">
@@ -745,8 +745,8 @@
       <!-- Printable 80mm Xprinter Receipt Body -->
       <div id="printable-receipt" class="p-3.5 bg-white text-black font-sans font-bold text-xs leading-relaxed overflow-y-auto space-y-2 select-text">
         <div class="text-center space-y-1 border-b border-dashed border-slate-300 pb-2">
-          <div class="flex justify-center mb-1">
-            <img src="wazeer-logo.png" alt="وزير الحلو" class="h-10 w-auto object-contain" onerror="this.onerror=null; this.src='logo.png';" />
+          <div data-company-logo-container class="flex justify-center mb-1">
+            <img src="wazeer-logo.png" alt="شعار الشركة" class="dynamic-company-logo h-10 w-auto object-contain" onerror="this.onerror=null; this.src='wazeer-logo.png';" />
           </div>
           <h2 id="rcpt-brand-title" class="font-bold text-sm" data-i18n="rcptBrandTitle">سلسلة حلويات وزير الحلو</h2>
           <p id="rcpt-company-sub" class="text-[10px] text-slate-700" data-i18n="rcptCompanySub">شركة وزير الحلو للحلويات والمواد الغذائية ش.م.م</p>
@@ -10046,6 +10046,39 @@
         if (bt) bt.textContent = tr("rcptBrandTitle");
         if (csEl) csEl.textContent = tr("rcptCompanySub");
         if (trEl) trEl.textContent = tr("rcptTaxReg");
+
+        // Apply dynamic company logo everywhere in Offline POS (login modal, toolbar, thermal receipt, favicon)
+        if (cs.logo_url !== null && cs.logo_url !== undefined) {
+          const rawLogo = String(cs.logo_url).trim();
+          const containers = document.querySelectorAll("[data-company-logo-container]");
+          const imgs = document.querySelectorAll("img.dynamic-company-logo");
+          if (!rawLogo) {
+            containers.forEach((el) => { el.style.display = "none"; });
+          } else {
+            containers.forEach((el) => { el.style.display = ""; });
+            const isDataOrHttp = rawLogo.startsWith("data:") || rawLogo.startsWith("http://") || rawLogo.startsWith("https://");
+            const resolvedSrc = isDataOrHttp ? rawLogo : rawLogo.replace(/^\/+/, "");
+            imgs.forEach((img) => {
+              img.onerror = function() {
+                this.onerror = null;
+                this.src = "wazeer-logo.png";
+              };
+              img.src = resolvedSrc;
+              if (cs.name_ar || cs.name_en) {
+                img.alt = currentLanguage === "ar" ? (cs.name_ar || cs.name_en) : (cs.name_en || cs.name_ar);
+              }
+            });
+            try {
+              let iconLink = document.querySelector("link[rel='icon']");
+              if (!iconLink) {
+                iconLink = document.createElement("link");
+                iconLink.rel = "icon";
+                document.head.appendChild(iconLink);
+              }
+              iconLink.href = resolvedSrc;
+            } catch (e) {}
+          }
+        }
       };
 
       try {
@@ -10069,6 +10102,9 @@
     }
 
     // Initialize UI on load
+    window.addEventListener("online", () => {
+      syncCompanySettingsFromCloud();
+    });
     document.addEventListener("DOMContentLoaded", () => {
       initTheme();
       syncCompanySettingsFromCloud();
