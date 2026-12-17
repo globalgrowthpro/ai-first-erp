@@ -441,39 +441,6 @@ export function CompanyBrandingSettings() {
                     <label className="block text-xs font-bold uppercase text-muted-foreground">
                       {t("companyLogo")}
                     </label>
-                    <span className="text-[10px] font-semibold text-muted-foreground bg-secondary px-2 py-0.5 rounded-md border border-border">
-                      {pick("خاص بالشركة والفواتير — لا يؤثر على شعار النظام", "Company & document logo only")}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-3 mb-3">
-                    <button
-                      type="button"
-                      onClick={() => handleChange("logoUrl", "/wazeer-emblem.png")}
-                      className={cn(
-                        "flex items-center gap-2 rounded-xl border p-2 text-xs font-bold transition-all",
-                        formState.logoUrl === "/wazeer-emblem.png"
-                          ? "border-primary bg-primary/5 ring-1 ring-primary"
-                          : "border-border bg-card hover:bg-secondary/60",
-                      )}
-                    >
-                      <img src="/wazeer-emblem.png" alt="Wazeer Emblem" className="h-8 w-auto object-contain" />
-                      <span>{pick("شعار وزير الحلو (مفرغ)", "Wazeer Emblem")}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleChange("logoUrl", "/wazeer-logo.png")}
-                      className={cn(
-                        "flex items-center gap-2 rounded-xl border p-2 text-xs font-bold transition-all",
-                        formState.logoUrl === "/wazeer-logo.png"
-                          ? "border-primary bg-primary/5 ring-1 ring-primary"
-                          : "border-border bg-card hover:bg-secondary/60",
-                      )}
-                    >
-                      <img src="/wazeer-logo.png" alt="Wazeer Full" className="h-8 w-auto object-contain" />
-                      <span>{pick("شعار وزير الحلو مع الباليت", "Wazeer + Palette")}</span>
-                    </button>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-4">
