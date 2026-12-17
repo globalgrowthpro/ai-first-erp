@@ -30,6 +30,7 @@ import {
 } from "@/lib/call-center-store";
 
 interface Props {
+  asPage?: boolean;
   editingOrder?: CallCenterOrder | null;
   zones: DeliveryZone[];
   branches: Branch[];
@@ -57,6 +58,7 @@ const PAYMENT_OPTIONS = [
 ];
 
 export function CallCenterOrderFormModal({
+  asPage = false,
   editingOrder,
   zones,
   branches,
@@ -292,21 +294,27 @@ export function CallCenterOrderFormModal({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-5 overflow-y-auto">
-      <div className="w-full max-w-6xl rounded-2xl border border-border bg-background shadow-2xl overflow-hidden my-auto max-h-[94vh] flex flex-col">
-        {/* Top Modal Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-border bg-card shrink-0">
-          <div>
-            <h2 className="text-base font-black text-foreground">
-              {isEdit
-                ? pick(`تعديل الأوردر #${editingOrder?.orderNumber}`, `Edit Order #${editingOrder?.orderNumber}`)
-                : pick("إنشاء أوردر كول سنتر جديد", "Create New Call Center Order")}
-            </h2>
-            <p className="text-[11px] text-muted-foreground">
-              {pick("تسجيل بيانات العميل والمنطقة وإرسال الطلب مباشرة للفرع المختص", "Enter customer, zone & products to dispatch directly to the assigned branch")}
-            </p>
-          </div>
+  const content = (
+    <div
+      className={
+        asPage
+          ? "w-full rounded-2xl border border-border/80 bg-card/40 shadow-xs overflow-hidden flex flex-col"
+          : "w-full max-w-6xl rounded-2xl border border-border bg-background shadow-2xl overflow-hidden my-auto max-h-[94vh] flex flex-col"
+      }
+    >
+      {/* Top Header */}
+      <div className="flex items-center justify-between px-5 py-3.5 border-b border-border bg-card shrink-0">
+        <div>
+          <h2 className="text-base font-black text-foreground">
+            {isEdit
+              ? pick(`تعديل الأوردر #${editingOrder?.orderNumber}`, `Edit Order #${editingOrder?.orderNumber}`)
+              : pick("إنشاء أوردر جديد", "Create New Call Center Order")}
+          </h2>
+          <p className="text-[11px] text-muted-foreground">
+            {pick("تسجيل طلب جديد وإرساله إلى الفرع المختص", "Enter customer, zone & products to dispatch directly to the assigned branch")}
+          </p>
+        </div>
+        {!asPage && (
           <button
             type="button"
             onClick={onClose}
@@ -314,7 +322,8 @@ export function CallCenterOrderFormModal({
           >
             <X className="w-4 h-4" />
           </button>
-        </div>
+        )}
+      </div>
 
         {/* 2-Column Body (Matching Reference SaaS Order Form) */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -797,8 +806,15 @@ export function CallCenterOrderFormModal({
               )}
             </div>
           </div>
-        </div>
       </div>
+    </div>
+  );
+
+  if (asPage) return content;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-5 overflow-y-auto">
+      {content}
     </div>
   );
 }

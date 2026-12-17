@@ -22,6 +22,7 @@ import type { CallCenterOrder, CallCenterOrderStatus } from "@/lib/call-center-s
 import { getStatusMeta } from "./CallCenterDashboardTab";
 
 interface Props {
+  asPage?: boolean;
   order: CallCenterOrder;
   initialAction?: "cancelled" | "returned" | null;
   onClose: () => void;
@@ -35,9 +36,12 @@ const TIMELINE_STEPS: { id: CallCenterOrderStatus; ar: string; en: string }[] = 
   { id: "preparing", ar: "قيد التجهيز", en: "Preparing" },
   { id: "out_for_delivery", ar: "خرج مع الطيار", en: "Out for Delivery" },
   { id: "delivered", ar: "تم التسليم", en: "Delivered" },
+  { id: "returned", ar: "مرتجع", en: "Returned" },
+  { id: "cancelled", ar: "ملغي", en: "Cancelled" },
 ];
 
 export function CallCenterOrderDetailsModal({
+  asPage = false,
   order,
   initialAction = null,
   onClose,
@@ -73,46 +77,57 @@ export function CallCenterOrderDetailsModal({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-5 overflow-y-auto">
-      <div className="w-full max-w-6xl rounded-2xl border border-border bg-background shadow-2xl overflow-hidden my-auto max-h-[94vh] flex flex-col">
-        {/* Top Metadata Strip (Matching Order Details Mockup) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-border bg-card shrink-0">
-          <div className="flex flex-wrap items-center gap-4">
-            <div>
-              <div className="text-[10px] text-muted-foreground font-bold">{pick("رقم الأوردر", "Order #")}</div>
-              <div className="text-lg font-black font-mono text-primary">#{order.orderNumber}</div>
-            </div>
-            <div className="h-8 w-px bg-border hidden sm:block" />
-            <div>
-              <div className="text-[10px] text-muted-foreground font-bold">{pick("تاريخ الإنشاء", "Created")}</div>
-              <div className="text-xs font-bold font-mono">{new Date(order.createdAt).toLocaleString()}</div>
-            </div>
-            <div className="h-8 w-px bg-border hidden sm:block" />
-            <div>
-              <div className="text-[10px] text-muted-foreground font-bold">{pick("الفرع", "Branch")}</div>
-              <div className="text-xs font-black flex items-center gap-1">
-                <Store className="w-3.5 h-3.5 text-primary" />
-                {pick(order.branchNameAr, order.branchNameEn)}
-              </div>
-            </div>
-            <div className="h-8 w-px bg-border hidden sm:block" />
-            <div>
-              <div className="text-[10px] text-muted-foreground font-bold">{pick("حالة الأوردر", "Status")}</div>
-              <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-black ${stMeta.cls}`}>
-                {pick(stMeta.ar, stMeta.en)}
-              </span>
+  const content = (
+    <div
+      className={
+        asPage
+          ? "w-full rounded-2xl border border-border/80 bg-background shadow-xs overflow-hidden flex flex-col"
+          : "w-full max-w-6xl rounded-2xl border border-border bg-background shadow-2xl overflow-hidden my-auto max-h-[94vh] flex flex-col"
+      }
+    >
+      {/* Top Metadata Strip (Matching Order Details Mockup) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-border bg-card shrink-0">
+        <div className="flex flex-wrap items-center gap-4">
+          <div>
+            <div className="text-[10px] text-muted-foreground font-bold">{pick("رقم الأوردر", "Order #")}</div>
+            <div className="text-lg font-black font-mono text-primary">#{order.orderNumber}</div>
+          </div>
+          <div className="h-8 w-px bg-border hidden sm:block" />
+          <div>
+            <div className="text-[10px] text-muted-foreground font-bold">{pick("تاريخ الإنشاء", "Created")}</div>
+            <div className="text-xs font-bold font-mono">{new Date(order.createdAt).toLocaleString()}</div>
+          </div>
+          <div className="h-8 w-px bg-border hidden sm:block" />
+          <div>
+            <div className="text-[10px] text-muted-foreground font-bold">{pick("الفرع", "Branch")}</div>
+            <div className="text-xs font-black flex items-center gap-1">
+              <Store className="w-3.5 h-3.5 text-primary" />
+              {pick(order.branchNameAr, order.branchNameEn)}
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-xl hover:bg-muted text-muted-foreground cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="h-8 w-px bg-border hidden sm:block" />
+          <div>
+            <div className="text-[10px] text-muted-foreground font-bold">{pick("مصدر الطلب", "Source")}</div>
+            <div className="text-xs font-bold">{pick("كول سنتر", "Call Center")}</div>
+          </div>
+          <div className="h-8 w-px bg-border hidden sm:block" />
+          <div>
+            <div className="text-[10px] text-muted-foreground font-bold">{pick("حالة الأوردر", "Status")}</div>
+            <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-black ${stMeta.cls}`}>
+              {pick(stMeta.ar, stMeta.en)}
+            </span>
+          </div>
         </div>
+
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-3 py-1.5 rounded-xl border border-border hover:bg-muted text-xs font-bold text-foreground cursor-pointer inline-flex items-center gap-1"
+        >
+          <X className="w-3.5 h-3.5" />
+          <span>{asPage ? pick("رجوع للقائمة", "Back to Orders") : pick("إغلاق", "Close")}</span>
+        </button>
+      </div>
 
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           {/* Horizontal Order Status Timeline */}
@@ -120,31 +135,41 @@ export function CallCenterOrderDetailsModal({
             <div className="text-xs font-black mb-3">{pick("مسار حالة الأوردر (الخط الزمني)", "Order Status Timeline")}</div>
             <div className="flex items-center justify-between gap-2 overflow-x-auto pb-1">
               {TIMELINE_STEPS.map((step, idx) => {
-                const isDone = currentStepIdx >= idx && order.status !== "cancelled" && order.status !== "returned";
+                const isExceptionStep = step.id === "returned" || step.id === "cancelled";
+                const isDone =
+                  (!isExceptionStep && currentStepIdx >= idx && order.status !== "cancelled" && order.status !== "returned") ||
+                  (step.id === "returned" && order.status === "returned") ||
+                  (step.id === "cancelled" && order.status === "cancelled");
+                const circleCls =
+                  step.id === "cancelled" && isDone
+                    ? "bg-rose-600 text-white border-rose-600"
+                    : step.id === "returned" && isDone
+                      ? "bg-purple-600 text-white border-purple-600"
+                      : isDone
+                        ? "bg-emerald-500 text-white border-emerald-500 shadow-sm"
+                        : "bg-muted text-muted-foreground border-border";
                 return (
-                  <div key={step.id} className="flex items-center gap-2 flex-1 min-w-[120px]">
+                  <div key={step.id} className="flex items-center gap-2 flex-1 min-w-[105px]">
                     <div className="flex flex-col items-center text-center gap-1 flex-1">
-                      <div
-                        className={`size-9 rounded-full flex items-center justify-center font-black border-2 ${
-                          isDone
-                            ? "bg-emerald-500 text-white border-emerald-500 shadow-sm"
-                            : "bg-muted text-muted-foreground border-border"
-                        }`}
-                      >
-                        {idx === 0 ? (
+                      <div className={`size-9 rounded-full flex items-center justify-center font-black border-2 ${circleCls}`}>
+                        {step.id === "new" ? (
                           <Send className="w-4 h-4" />
-                        ) : idx === 1 ? (
+                        ) : step.id === "preparing" ? (
                           <Package className="w-4 h-4" />
-                        ) : idx === 2 ? (
+                        ) : step.id === "out_for_delivery" ? (
                           <Truck className="w-4 h-4" />
-                        ) : (
+                        ) : step.id === "delivered" ? (
                           <CheckCircle2 className="w-4 h-4" />
+                        ) : step.id === "returned" ? (
+                          <RotateCcw className="w-4 h-4" />
+                        ) : (
+                          <XCircle className="w-4 h-4" />
                         )}
                       </div>
                       <span className="text-[11px] font-bold">{pick(step.ar, step.en)}</span>
                     </div>
                     {idx < TIMELINE_STEPS.length - 1 && (
-                      <div className={`h-1 flex-1 rounded-full ${isDone ? "bg-emerald-500" : "bg-muted"}`} />
+                      <div className={`h-1 flex-1 rounded-full ${isDone && !isExceptionStep ? "bg-emerald-500" : "bg-muted"}`} />
                     )}
                   </div>
                 );
@@ -404,8 +429,15 @@ export function CallCenterOrderDetailsModal({
               </div>
             </div>
           </div>
-        </div>
       </div>
+    </div>
+  );
+
+  if (asPage) return content;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-5 overflow-y-auto">
+      {content}
     </div>
   );
 }

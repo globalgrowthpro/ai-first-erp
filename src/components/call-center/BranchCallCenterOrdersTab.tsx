@@ -37,7 +37,10 @@ export function BranchCallCenterOrdersTab({ branchId, branchName, actorName }: P
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
   const branchOrders = useMemo(
-    () => orders.filter((o) => o.branchId === branchId && o.status !== "draft"),
+    () =>
+      orders.filter(
+        (o) => (branchId === "all" || o.branchId === branchId) && o.status !== "draft"
+      ),
     [orders, branchId]
   );
 
@@ -133,10 +136,16 @@ export function BranchCallCenterOrdersTab({ branchId, branchName, actorName }: P
           ))}
         </div>
 
-        <Btn variant="outline" size="sm" onClick={refresh} className="gap-1.5 text-xs">
-          <RefreshCw className="w-3.5 h-3.5" />
-          {pick("تحديث الآن", "Refresh")}
-        </Btn>
+        <div className="inline-flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+            <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
+            {pick("تحديث تلقائي كل 10 ثواني", "Auto-refresh every 10s")}
+          </span>
+          <Btn variant="outline" size="sm" onClick={refresh} className="gap-1.5 text-xs">
+            <RefreshCw className="w-3.5 h-3.5" />
+            {pick("تحديث الآن", "Refresh")}
+          </Btn>
+        </div>
       </div>
 
       {/* Split Master-Detail View */}
@@ -232,77 +241,115 @@ export function BranchCallCenterOrdersTab({ branchId, branchName, actorName }: P
                 </div>
               </div>
 
-              {/* Customer + Address + Items */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                <div className="rounded-xl border border-border/70 p-3 space-y-1.5">
-                  <div className="font-black text-sm">{selectedOrder.customerName}</div>
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono font-bold">{selectedOrder.phonePrimary}</span>
-                    <div className="flex items-center gap-1">
-                      <a href={`tel:${selectedOrder.phonePrimary}`} className="p-1.5 rounded-lg bg-blue-500/15 text-blue-600">
-                        <Phone className="w-3.5 h-3.5" />
-                      </a>
-                      <a
-                        href={`https://wa.me/2${selectedOrder.phonePrimary.replace(/^0/, "")}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-600"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                      </a>
-                    </div>
-                  </div>
-                  <div className="text-muted-foreground flex items-start gap-1 pt-1">
-                    <MapPin className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
-                    <span>
-                      {selectedOrder.address}
-                      {selectedOrder.building ? ` — عمارة ${selectedOrder.building}` : ""}
-                      {selectedOrder.floor ? ` — دور ${selectedOrder.floor}` : ""}
-                      {selectedOrder.apartment ? ` — شقة ${selectedOrder.apartment}` : ""}
-                    </span>
+              {/* 3-Column Details with Vertical Status Stepper (Matching POS Incoming Mockup) */}
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 text-xs">
+                {/* Vertical Status Stepper (3 cols) */}
+                <div className="xl:col-span-3 rounded-xl border border-border/70 bg-muted/20 p-3 space-y-2">
+                  <div className="font-black text-foreground">{pick("حالة الأوردر", "Order Stage")}</div>
+                  <div className="space-y-2.5 pt-1">
+                    {(
+                      [
+                        { id: "new", ar: "جديد", en: "New" },
+                        { id: "accepted", ar: "مقبول", en: "Accepted" },
+                        { id: "preparing", ar: "قيد التجهيز", en: "Preparing" },
+                        { id: "out_for_delivery", ar: "خرج مع الطيار", en: "Out for Delivery" },
+                        { id: "delivered", ar: "تم التسليم", en: "Delivered" },
+                      ] as const
+                    ).map((st, idx) => {
+                      const orderRank = ["new", "accepted", "preparing", "out_for_delivery", "delivered"].indexOf(
+                        selectedOrder.status
+                      );
+                      const isDone = orderRank >= idx;
+                      const isCurrent = orderRank === idx;
+                      return (
+                        <div key={st.id} className="flex items-center gap-2">
+                          <span
+                            className={`size-3.5 rounded-full border-2 shrink-0 ${
+                              isCurrent
+                                ? "bg-rose-600 border-rose-300 ring-2 ring-rose-500/30"
+                                : isDone
+                                  ? "bg-emerald-500 border-emerald-500"
+                                  : "bg-background border-muted-foreground/40"
+                            }`}
+                          />
+                          <span
+                            className={`text-[11px] ${
+                              isCurrent
+                                ? "font-black text-rose-600"
+                                : isDone
+                                  ? "font-bold text-foreground"
+                                  : "text-muted-foreground"
+                            }`}
+                          >
+                            {pick(st.ar, st.en)}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-border/70 p-3 space-y-1.5">
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">{pick("طريقة الدفع:", "Payment:")}</span>
-                    <span className="font-bold uppercase">{selectedOrder.paymentMethod}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">{pick("التوصيل:", "Delivery:")}</span>
-                    <span className="font-mono font-bold">
-                      {money(Math.max(0, selectedOrder.deliveryFee - selectedOrder.deliveryDiscount))}
-                    </span>
-                  </div>
-                  <div className="flex justify-between pt-1.5 border-t border-border font-black text-sm text-primary">
-                    <span>{pick("الإجمالي النهائي:", "Total:")}</span>
+                {/* Products Table (5 cols) */}
+                <div className="xl:col-span-5 rounded-xl border border-border/70 overflow-hidden flex flex-col justify-between">
+                  <table className="w-full text-xs">
+                    <thead className="bg-muted/40 text-muted-foreground border-b border-border">
+                      <tr>
+                        <th className="p-2 text-start">{pick("الصنف", "Item")}</th>
+                        <th className="p-2 text-center">{pick("الكمية", "Qty")}</th>
+                        <th className="p-2 text-end">{pick("الإجمالي", "Total")}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/50">
+                      {selectedOrder.items.map((it) => (
+                        <tr key={it.productId}>
+                          <td className="p-2 font-bold">{lang === "ar" ? it.nameAr : it.nameEn}</td>
+                          <td className="p-2 text-center font-mono font-bold">{n(it.qty)}</td>
+                          <td className="p-2 text-end font-mono font-black">{money(it.total)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <div className="p-2.5 bg-rose-500/10 border-t border-rose-500/20 flex items-center justify-between font-black text-sm text-primary">
+                    <span>{pick("الإجمالي النهائي", "Grand Total")}</span>
                     <span className="font-mono">{money(selectedOrder.totalAmount)}</span>
                   </div>
                 </div>
-              </div>
 
-              {/* Products Table */}
-              <div className="rounded-xl border border-border/70 overflow-hidden">
-                <table className="w-full text-xs">
-                  <thead className="bg-muted/40 text-muted-foreground border-b border-border">
-                    <tr>
-                      <th className="p-2 text-start">{pick("الصنف", "Item")}</th>
-                      <th className="p-2 text-center">{pick("الكمية", "Qty")}</th>
-                      <th className="p-2 text-center">{pick("السعر", "Price")}</th>
-                      <th className="p-2 text-end">{pick("الإجمالي", "Total")}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/50">
-                    {selectedOrder.items.map((it) => (
-                      <tr key={it.productId}>
-                        <td className="p-2 font-bold">{lang === "ar" ? it.nameAr : it.nameEn}</td>
-                        <td className="p-2 text-center font-mono font-bold">{n(it.qty)}</td>
-                        <td className="p-2 text-center font-mono">{money(it.unitPrice)}</td>
-                        <td className="p-2 text-end font-mono font-black">{money(it.total)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                {/* Customer + Address + Payment (4 cols) */}
+                <div className="xl:col-span-4 space-y-2">
+                  <div className="rounded-xl border border-border/70 p-3 space-y-1.5">
+                    <div className="font-black text-sm">{selectedOrder.customerName}</div>
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono font-bold">{selectedOrder.phonePrimary}</span>
+                      <div className="flex items-center gap-1">
+                        <a href={`tel:${selectedOrder.phonePrimary}`} className="p-1.5 rounded-lg bg-blue-500/15 text-blue-600">
+                          <Phone className="w-3.5 h-3.5" />
+                        </a>
+                        <a
+                          href={`https://wa.me/2${selectedOrder.phonePrimary.replace(/^0/, "")}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-600"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    </div>
+                    <div className="text-muted-foreground flex items-start gap-1 pt-1">
+                      <MapPin className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
+                      <span>
+                        {selectedOrder.address}
+                        {selectedOrder.building ? ` — عمارة ${selectedOrder.building}` : ""}
+                        {selectedOrder.floor ? ` — دور ${selectedOrder.floor}` : ""}
+                        {selectedOrder.apartment ? ` — شقة ${selectedOrder.apartment}` : ""}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 flex items-center justify-between font-bold text-amber-800 dark:text-amber-200">
+                    <span>{pick("طريقة الدفع:", "Payment:")}</span>
+                    <span className="uppercase">{selectedOrder.paymentMethod}</span>
+                  </div>
+                </div>
               </div>
 
               {/* Big Stage Transition Buttons (Matching POS Mockup) */}

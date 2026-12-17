@@ -163,6 +163,33 @@ export function CallCenterDailyClosingTab({ orders, branches }: Props) {
     return Array.from(map.values()).sort((a, b) => b.sales - a.sales);
   }, [dayOrders]);
 
+  // Hourly sales buckets across 09:00 AM -> 05:00 AM (+1 day) business day
+  const hourlyBuckets = useMemo(() => {
+    const slots = [
+      { label: "09:00 ص", hours: [9, 10] },
+      { label: "11:00 ص", hours: [11, 12] },
+      { label: "01:00 م", hours: [13, 14] },
+      { label: "03:00 م", hours: [15, 16] },
+      { label: "05:00 م", hours: [17, 18] },
+      { label: "07:00 م", hours: [19, 20] },
+      { label: "09:00 م", hours: [21, 22] },
+      { label: "11:00 م", hours: [23, 0] },
+      { label: "01:00 ص", hours: [1, 2] },
+      { label: "03:00 ص", hours: [3, 4] },
+      { label: "05:00 ص", hours: [5] },
+    ];
+    const totals = slots.map((s) => ({ ...s, value: 0 }));
+    dayOrders
+      .filter((o) => o.status !== "cancelled" && o.status !== "returned")
+      .forEach((o) => {
+        const h = new Date(o.createdAt).getHours();
+        const found = totals.find((slot) => slot.hours.includes(h));
+        if (found) found.value += o.totalAmount;
+      });
+    const maxVal = Math.max(100, ...totals.map((t) => t.value));
+    return { totals, maxVal };
+  }, [dayOrders]);
+
   const handleExportExcel = () => {
     const wb = XLSX.utils.book_new();
     const brSheet = XLSX.utils.json_to_sheet(
@@ -192,7 +219,42 @@ export function CallCenterDailyClosingTab({ orders, branches }: Props) {
 
   return (
     <div className="space-y-5">
-      {/* Top Filter Bar (Matching Daily Closing Mockup) */}
+      {/* Dark Navy Header Banner (Matching Daily Closing Mockup) */}
+      <div className="rounded-2xl bg-gradient-to-l from-slate-900 via-indigo-950 to-slate-900 text-white p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-md">
+        <div className="flex items-center gap-3">
+          <div className="size-11 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center">
+            <Headphones className="w-6 h-6 text-sky-300" />
+          </div>
+          <div>
+            <h2 className="text-lg font-black tracking-tight">
+              {pick("تقرير التقفيل اليومي - الكول سنتر", "Call Center Daily Closing Report")}
+            </h2>
+            <p className="text-xs text-slate-300">
+              {pick("ملخص شامل للأوردرات والمبيعات والأداء وطرق الدفع", "Comprehensive summary of orders, sales, payments, and agent performance")}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-sm cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            {pick("تصدير Excel", "Export Excel")}
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black shadow-sm cursor-pointer"
+          >
+            <Printer className="w-4 h-4" />
+            {pick("طباعة", "Print")}
+          </button>
+        </div>
+      </div>
+
+      {/* Top Filter Bar */}
       <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-xs flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap items-end gap-3 text-xs">
           <div>
@@ -317,9 +379,9 @@ export function CallCenterDailyClosingTab({ orders, branches }: Props) {
         </div>
       </div>
 
-      {/* Middle Row: Summary + Payment Breakdown */}
+      {/* Middle 3-Column Row: Business Day Summary + Hourly Sales Area Chart + Payment Donut */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-5 rounded-2xl border border-border/80 bg-card p-4 space-y-2.5 text-xs">
+        <div className="lg:col-span-3 rounded-2xl border border-border/80 bg-card p-4 space-y-2.5 text-xs">
           <h3 className="text-sm font-black">{pick("ملخص يوم العمل", "Business Day Summary")}</h3>
           <div className="divide-y divide-border/50">
             <div className="py-2 flex justify-between">
@@ -327,8 +389,12 @@ export function CallCenterDailyClosingTab({ orders, branches }: Props) {
               <span className="font-mono font-bold">09:00 ص – 05:00 ص</span>
             </div>
             <div className="py-2 flex justify-between">
-              <span className="text-muted-foreground">{pick("عدد الفروع النشطة", "Active Branches")}</span>
+              <span className="text-muted-foreground">{pick("عدد الفروع", "Active Branches")}</span>
               <span className="font-mono font-bold">{n(branchRows.length)}</span>
+            </div>
+            <div className="py-2 flex justify-between">
+              <span className="text-muted-foreground">{pick("عدد الموظفين", "Agents")}</span>
+              <span className="font-mono font-bold">{n(agentRows.length)}</span>
             </div>
             <div className="py-2 flex justify-between">
               <span className="text-muted-foreground">{pick("متوسط قيمة الأوردر", "Avg Order Value")}</span>
@@ -345,34 +411,99 @@ export function CallCenterDailyClosingTab({ orders, branches }: Props) {
           </div>
         </div>
 
-        <div className="lg:col-span-7 rounded-2xl border border-border/80 bg-card p-4 space-y-3 text-xs">
+        {/* Hourly Sales Area Chart (09:00 AM -> 05:00 AM) */}
+        <div className="lg:col-span-5 rounded-2xl border border-border/80 bg-card p-4 space-y-3 text-xs">
+          <h3 className="text-sm font-black">{pick("حركة المبيعات خلال يوم العمل", "Sales Activity During Business Day")}</h3>
+          <div className="w-full overflow-x-auto">
+            <svg viewBox="0 0 440 175" className="w-full h-44">
+              <defs>
+                <linearGradient id="ccSalesGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#0ea5e9" stopOpacity="0.35" />
+                  <stop offset="100%" stopColor="#0ea5e9" stopOpacity="0.02" />
+                </linearGradient>
+              </defs>
+              {[30, 70, 110, 145].map((y) => (
+                <line key={y} x1="12" y1={y} x2="428" y2={y} stroke="currentColor" className="text-border" strokeDasharray="3 3" strokeWidth="1" />
+              ))}
+              {(() => {
+                const pts = hourlyBuckets.totals.map((b, i) => {
+                  const x = 20 + (i * 400) / Math.max(1, hourlyBuckets.totals.length - 1);
+                  const y = 145 - (b.value / hourlyBuckets.maxVal) * 115;
+                  return { x, y, ...b };
+                });
+                const linePath = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+                const areaPath = `${linePath} L${pts[pts.length - 1]!.x.toFixed(1)},145 L${pts[0]!.x.toFixed(1)},145 Z`;
+                return (
+                  <>
+                    <path d={areaPath} fill="url(#ccSalesGrad)" />
+                    <path d={linePath} fill="none" stroke="#0ea5e9" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                    {pts.map((p, i) => (
+                      <g key={i}>
+                        <circle cx={p.x} cy={p.y} r="3.5" fill="#0ea5e9" stroke="#fff" strokeWidth="1.5" />
+                        {i % 2 === 0 && (
+                          <text x={p.x} y="165" textAnchor="middle" className="fill-muted-foreground" fontSize="9">
+                            {p.label}
+                          </text>
+                        )}
+                      </g>
+                    ))}
+                  </>
+                );
+              })()}
+            </svg>
+          </div>
+        </div>
+
+        {/* Payment Methods Donut Chart */}
+        <div className="lg:col-span-4 rounded-2xl border border-border/80 bg-card p-4 space-y-3 text-xs">
           <h3 className="text-sm font-black">{pick("توزيع طرق الدفع (حسب القيمة)", "Payment Methods Breakdown")}</h3>
           {paymentBreakdown.length === 0 ? (
             <div className="p-8 text-center text-muted-foreground">
               {pick("لا توجد مبيعات مسجلة في هذا اليوم", "No sales recorded for this date")}
             </div>
           ) : (
-            <div className="space-y-3">
-              {paymentBreakdown.map((pm) => (
-                <div key={pm.key} className="space-y-1">
-                  <div className="flex items-center justify-between font-bold">
-                    <div className="flex items-center gap-2">
-                      <span className="size-3 rounded-full" style={{ backgroundColor: pm.color }} />
+            <div className="flex items-center justify-between gap-3">
+              <div className="relative size-32 shrink-0 flex items-center justify-center">
+                <svg viewBox="0 0 36 36" className="size-32 -rotate-90">
+                  <circle cx="18" cy="18" r="14" fill="none" stroke="currentColor" className="text-muted/40" strokeWidth="4.5" />
+                  {(() => {
+                    let acc = 0;
+                    return paymentBreakdown.map((pm) => {
+                      const dash = `${(pm.pct * 87.96) / 100} 87.96`;
+                      const offset = -((acc * 87.96) / 100);
+                      acc += pm.pct;
+                      return (
+                        <circle
+                          key={pm.key}
+                          cx="18"
+                          cy="18"
+                          r="14"
+                          fill="none"
+                          stroke={pm.color}
+                          strokeWidth="4.5"
+                          strokeDasharray={dash}
+                          strokeDashoffset={offset}
+                        />
+                      );
+                    });
+                  })()}
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-2">
+                  <span className="text-xs font-black font-mono leading-tight">{money(metrics.totalSales)}</span>
+                  <span className="text-[9px] text-muted-foreground">{pick("الإجمالي", "Total")}</span>
+                </div>
+              </div>
+              <div className="flex-1 space-y-2">
+                {paymentBreakdown.map((pm) => (
+                  <div key={pm.key} className="flex items-center justify-between gap-1 text-[11px] font-bold">
+                    <div className="flex items-center gap-1.5">
+                      <span className="size-2.5 rounded-full" style={{ backgroundColor: pm.color }} />
                       <span>{pick(pm.ar, pm.en)}</span>
                     </div>
-                    <div className="font-mono">
-                      <span>{money(pm.amount)}</span>
-                      <span className="text-muted-foreground ms-2">({pm.pct.toFixed(1)}%)</span>
-                    </div>
+                    <span className="font-mono">{pm.pct.toFixed(1)}%</span>
                   </div>
-                  <div className="h-2 rounded-full bg-muted overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all"
-                      style={{ width: `${Math.min(100, pm.pct)}%`, backgroundColor: pm.color }}
-                    />
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           )}
         </div>

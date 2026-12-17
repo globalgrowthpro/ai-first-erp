@@ -7,6 +7,8 @@ import {
   MapPin,
   FileSpreadsheet,
   Store,
+  ClipboardList,
+  ShoppingCart,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useAuthStore } from "@/lib/auth-store";
@@ -23,6 +25,7 @@ import { CallCenterOrderFormModal } from "@/components/call-center/CallCenterOrd
 import { CallCenterOrderDetailsModal } from "@/components/call-center/CallCenterOrderDetailsModal";
 import { DeliveryZonesTab } from "@/components/call-center/DeliveryZonesTab";
 import { CallCenterDailyClosingTab } from "@/components/call-center/CallCenterDailyClosingTab";
+import { BranchCallCenterOrdersTab } from "@/components/call-center/BranchCallCenterOrdersTab";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/call-center")({
@@ -38,6 +41,14 @@ export const Route = createFileRoute("/call-center")({
   }),
   component: CallCenterPage,
 });
+
+type CallCenterScreen =
+  | "dashboard"
+  | "new_order"
+  | "order_details"
+  | "zones"
+  | "branch_queue"
+  | "daily_closing";
 
 function CallCenterPage() {
   const { pick, n } = useI18n();
@@ -57,22 +68,21 @@ function CallCenterPage() {
     markOrderCashed,
   } = useCallCenterStore();
 
-  const [activeTab, setActiveTab] = useState<"dashboard" | "zones" | "daily_closing">("dashboard");
+  const [activeTab, setActiveTab] = useState<CallCenterScreen>("dashboard");
   const [selectedBranchFilter, setSelectedBranchFilter] = useState("all");
 
-  // Modals
-  const [orderFormOpen, setOrderFormOpen] = useState(false);
+  // Active Order for Full-Page Create/Edit & Full-Page Details
   const [editingOrder, setEditingOrder] = useState<CallCenterOrder | null>(null);
   const [viewingOrderId, setViewingOrderId] = useState<string | null>(null);
   const [viewingInitialAction, setViewingInitialAction] = useState<"cancelled" | "returned" | null>(
     null
   );
 
-  // Auto-refresh every 15s for live branch updates
+  // Auto-refresh every 10s for live branch updates
   useEffect(() => {
     const id = setInterval(() => {
       void refresh();
-    }, 15000);
+    }, 10000);
     return () => clearInterval(id);
   }, [refresh]);
 
@@ -83,20 +93,40 @@ function CallCenterPage() {
 
   const actorName = pick(currentUser.name.ar, currentUser.name.en);
 
-  const viewingOrder = useMemo(
-    () => (viewingOrderId ? orders.find((o) => o.id === viewingOrderId) || null : null),
-    [viewingOrderId, orders]
+  const viewingOrder = useMemo(() => {
+    if (viewingOrderId) {
+      return orders.find((o) => o.id === viewingOrderId) || orders[0] || null;
+    }
+    return orders[0] || null;
+  }, [viewingOrderId, orders]);
+
+  const newOrdersCount = useMemo(
+    () => orders.filter((o) => o.status === "new").length,
+    [orders]
   );
+
+  const selectedBranchObj = useMemo(() => {
+    const found = branches.find((b) => b.id === selectedBranchFilter);
+    return found ? found.name : { ar: "جميع الفروع", en: "All Branches" };
+  }, [branches, selectedBranchFilter]);
 
   const handleOpenNewOrder = () => {
     setEditingOrder(null);
-    setOrderFormOpen(true);
+    setActiveTab("new_order");
   };
 
   const handleOpenEditOrder = (order: CallCenterOrder) => {
-    setViewingOrderId(null);
     setEditingOrder(order);
-    setOrderFormOpen(true);
+    setActiveTab("new_order");
+  };
+
+  const handleOpenOrderDetails = (
+    order: CallCenterOrder,
+    initialAction: "cancelled" | "returned" | null = null
+  ) => {
+    setViewingOrderId(order.id);
+    setViewingInitialAction(initialAction);
+    setActiveTab("order_details");
   };
 
   const handleSubmitOrderForm = async (data: {
@@ -116,6 +146,9 @@ function CallCenterPage() {
             `Order #${updated.orderNumber} updated and branch notified`
           )
         );
+        setViewingOrderId(updated.id);
+        setEditingOrder(null);
+        setActiveTab("order_details");
       }
     } else {
       const created = await createOrder(data.payload);
@@ -125,6 +158,8 @@ function CallCenterPage() {
           `Order #${created.orderNumber} sent to ${created.branchNameEn}`
         )
       );
+      setViewingOrderId(created.id);
+      setActiveTab("order_details");
     }
   };
 
@@ -161,7 +196,7 @@ function CallCenterPage() {
       {/* Top Page Header (Matching Reference Call Center Dashboard) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="size-11 rounded-2xl bg-primary/15 border border-primary/25 text-primary flex items-center justify-center shrink-0">
+          <div className="size-11 rounded-2xl bg-indigo-600 text-white shadow-md flex items-center justify-center shrink-0">
             <Headphones className="w-6 h-6" />
           </div>
           <div>
@@ -170,8 +205,8 @@ function CallCenterPage() {
             </h1>
             <p className="text-xs text-muted-foreground">
               {pick(
-                "إدارة واستقبال طلبات العملاء، ربط مناطق التوصيل بالفروع، ومتابعة التنفيذ والتقفيل اليومي",
-                "Manage customer orders, zone-to-branch routing, live tracking, and daily closing reports"
+                "إدارة واستقبال طلبات العملاء، مناطق التوصيل، شاشة متابعة الفروع، والتقفيل اليومي",
+                "Customer order intake, delivery zones, live branch queue, and daily closing reports"
               )}
             </p>
           </div>
@@ -194,33 +229,57 @@ function CallCenterPage() {
             </select>
           </div>
 
-          <Btn variant="solid" onClick={handleOpenNewOrder} className="gap-1.5 text-xs font-black px-4 py-2.5">
+          <Btn
+            variant="solid"
+            onClick={handleOpenNewOrder}
+            className="gap-1.5 text-xs font-black px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white"
+          >
             <Plus className="w-4 h-4" />
             {pick("تسجيل أوردر جديد", "New Order")}
           </Btn>
         </div>
       </div>
 
-      {/* Main Navigation Tabs */}
+      {/* 6 Full-Page UI/UX Navigation Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         {(
           [
             {
               id: "dashboard",
               icon: <LayoutDashboard className="w-4 h-4" />,
-              label: pick("لوحة التحكم والأوردرات المباشرة", "Dashboard & Live Orders"),
+              label: pick("لوحة التحكم", "Dashboard"),
               badge: n(orders.length),
+            },
+            {
+              id: "new_order",
+              icon: <Plus className="w-4 h-4" />,
+              label: editingOrder
+                ? pick(`تعديل #${editingOrder.orderNumber}`, `Edit #${editingOrder.orderNumber}`)
+                : pick("إنشاء أوردر جديد", "New Order"),
+              badge: pick("طلب", "Form"),
+            },
+            {
+              id: "order_details",
+              icon: <ClipboardList className="w-4 h-4" />,
+              label: pick("تفاصيل الأوردر", "Order Details"),
+              badge: viewingOrder ? `#${viewingOrder.orderNumber}` : "—",
+            },
+            {
+              id: "branch_queue",
+              icon: <ShoppingCart className="w-4 h-4" />,
+              label: pick("أوردرات الفروع (POS)", "Branch POS Queue"),
+              badge: newOrdersCount > 0 ? pick(`${n(newOrdersCount)} جديد`, `${n(newOrdersCount)} new`) : n(orders.length),
             },
             {
               id: "zones",
               icon: <MapPin className="w-4 h-4" />,
-              label: pick("إدارة مناطق التوصيل (Zones)", "Delivery Zones"),
+              label: pick("مناطق التوصيل (Zones)", "Delivery Zones"),
               badge: n(zones.length),
             },
             {
               id: "daily_closing",
               icon: <FileSpreadsheet className="w-4 h-4" />,
-              label: pick("تقرير التقفيل اليومي", "Daily Closing Report"),
+              label: pick("تقرير التقفيل اليومي", "Daily Closing"),
               badge: pick("9 ص – 5 ص", "9AM–5AM"),
             },
           ] as const
@@ -230,10 +289,15 @@ function CallCenterPage() {
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                if (tab.id === "new_order" && activeTab !== "new_order") {
+                  setEditingOrder(null);
+                }
+                setActiveTab(tab.id);
+              }}
               className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap border transition cursor-pointer ${
                 active
-                  ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                  ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
                   : "bg-card text-muted-foreground border-border/80 hover:bg-muted hover:text-foreground"
               }`}
             >
@@ -251,27 +315,79 @@ function CallCenterPage() {
         })}
       </div>
 
-      {/* Active Tab Content */}
+      {/* Screen 1: Main Call Center Dashboard */}
       {activeTab === "dashboard" && (
         <CallCenterDashboardTab
           orders={orders}
           branches={branches}
           selectedBranchFilter={selectedBranchFilter}
           onBranchFilterChange={setSelectedBranchFilter}
-          onViewOrder={(ord) => {
-            setViewingInitialAction(null);
-            setViewingOrderId(ord.id);
-          }}
+          onViewOrder={(ord) => handleOpenOrderDetails(ord, null)}
           onEditOrder={handleOpenEditOrder}
           onChangeStatus={(ord, next) => void handleStatusChange(ord, next)}
-          onCancelOrReturn={(ord, mode) => {
-            setViewingInitialAction(mode);
-            setViewingOrderId(ord.id);
-          }}
+          onCancelOrReturn={(ord, mode) => handleOpenOrderDetails(ord, mode)}
           onRefresh={() => void refresh()}
         />
       )}
 
+      {/* Screen 2: Full-Page Create / Edit Order */}
+      {activeTab === "new_order" && (
+        <CallCenterOrderFormModal
+          asPage
+          editingOrder={editingOrder}
+          zones={zones}
+          branches={branches}
+          products={products}
+          customers={customers}
+          existingOrders={orders}
+          agentName={actorName}
+          agentId={currentUser.id}
+          onClose={() => {
+            setEditingOrder(null);
+            setActiveTab("dashboard");
+          }}
+          onSubmit={handleSubmitOrderForm}
+        />
+      )}
+
+      {/* Screen 3: Full-Page Order Details & Timeline */}
+      {activeTab === "order_details" && (
+        viewingOrder ? (
+          <CallCenterOrderDetailsModal
+            asPage
+            order={viewingOrder}
+            initialAction={viewingInitialAction}
+            onClose={() => {
+              setViewingInitialAction(null);
+              setActiveTab("dashboard");
+            }}
+            onEdit={handleOpenEditOrder}
+            onChangeStatus={handleStatusChange}
+            onMarkCashed={handleMarkCashed}
+          />
+        ) : (
+          <div className="rounded-2xl border border-dashed border-border bg-card p-12 text-center space-y-3">
+            <p className="text-sm font-bold text-foreground">
+              {pick("لا يوجد أوردر محدد للعرض حالياً", "No order selected to view yet")}
+            </p>
+            <Btn variant="solid" onClick={handleOpenNewOrder} className="gap-1.5 text-xs">
+              <Plus className="w-4 h-4" />
+              {pick("إنشاء أول أوردر الآن", "Create First Order")}
+            </Btn>
+          </div>
+        )
+      )}
+
+      {/* Screen 4: Full-Page Branch / POS Incoming Orders Queue */}
+      {activeTab === "branch_queue" && (
+        <BranchCallCenterOrdersTab
+          branchId={selectedBranchFilter}
+          branchName={selectedBranchObj}
+          actorName={actorName}
+        />
+      )}
+
+      {/* Screen 5: Full-Page Delivery Zones Management */}
       {activeTab === "zones" && (
         <DeliveryZonesTab
           zones={zones}
@@ -283,42 +399,9 @@ function CallCenterPage() {
         />
       )}
 
+      {/* Screen 6: Full-Page Daily Closing Report with Charts */}
       {activeTab === "daily_closing" && (
         <CallCenterDailyClosingTab orders={orders} branches={branches} />
-      )}
-
-      {/* Create / Edit Order Modal */}
-      {orderFormOpen && (
-        <CallCenterOrderFormModal
-          editingOrder={editingOrder}
-          zones={zones}
-          branches={branches}
-          products={products}
-          customers={customers}
-          existingOrders={orders}
-          agentName={actorName}
-          agentId={currentUser.id}
-          onClose={() => {
-            setOrderFormOpen(false);
-            setEditingOrder(null);
-          }}
-          onSubmit={handleSubmitOrderForm}
-        />
-      )}
-
-      {/* Order Details & Timeline Modal */}
-      {viewingOrder && (
-        <CallCenterOrderDetailsModal
-          order={viewingOrder}
-          initialAction={viewingInitialAction}
-          onClose={() => {
-            setViewingOrderId(null);
-            setViewingInitialAction(null);
-          }}
-          onEdit={handleOpenEditOrder}
-          onChangeStatus={handleStatusChange}
-          onMarkCashed={handleMarkCashed}
-        />
       )}
     </div>
   );
