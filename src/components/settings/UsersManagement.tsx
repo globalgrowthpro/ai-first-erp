@@ -54,25 +54,38 @@ import {
 import { saveProvisionedAccount, getProvisionedAccount } from "@/lib/auth-store";
 
 export const AVAILABLE_ROLES = [
-  { value: "admin", ar: "Admin (مدير نظام / إدارة عليا)", en: "Admin (Administrator)" },
-  { value: "hr", ar: "HR (الموارد البشرية)", en: "HR (Human Resources)" },
-  { value: "accountant", ar: "Accountant (محاسب مالي)", en: "Accountant (Finance)" },
-  { value: "purchase", ar: "Purchase (المشتريات والتوريد)", en: "Purchase (Procurement)" },
-  { value: "helpdesk", ar: "Helpdesk (الدعم الفني وخدمة العملاء)", en: "Helpdesk (Support)" },
-  { value: "cto", ar: "CTO (المدير التقني والتطوير)", en: "CTO (Technology Lead)" },
-  { value: "branch_manager", ar: "Branch Manager (مدير فرع ونقاط بيع)", en: "Branch Manager (Retail)" },
-  { value: "manager", ar: "Manager (مدير إدارة / تشغيل)", en: "Manager (Operations)" },
-  { value: "chef", ar: "Chef (شيف تصنيع وحلويات)", en: "Chef (Kitchen & Pastry)" },
-  { value: "production_manager", ar: "Production Manager (مدير الإنتاج والتصنيع)", en: "Production Manager (Factory Ops)" },
-  { value: "kitchen_supervisor", ar: "Kitchen Supervisor (مشرف صالة تشغيل / شيف قسم)", en: "Kitchen Supervisor" },
-  { value: "sales", ar: "Sales (مبيعات وكاشير)", en: "Sales (Cashier & Rep)" },
-  { value: "warehouse", ar: "Warehouse (مخازن وسلاسل إمداد)", en: "Warehouse (Stock & Supply)" },
-  { value: "driver", ar: "Driver (سائق وتوزيع أسطول)", en: "Driver (Delivery & Fleet)" },
-  { value: "auditor", ar: "Auditor (مراجع داخلي وجودة)", en: "Auditor (Internal Compliance)" },
-  { value: "assistant", ar: "Assistant (مساعد إداري وفني)", en: "Assistant (Admin/Technical)" },
-  { value: "employee", ar: "Employee (موظف عام)", en: "Employee (Staff)" },
-  { value: "pos_cashier", ar: "POS Cashier (كاشير نقطة بيع فقط)", en: "POS Cashier (POS Terminal Only)" },
+  { value: "admin", ar: "مدير نظام / إدارة عليا", en: "Admin (Administrator)" },
+  { value: "hr", ar: "الموارد البشرية", en: "HR (Human Resources)" },
+  { value: "accountant", ar: "محاسب مالي", en: "Accountant (Finance)" },
+  { value: "purchase", ar: "المشتريات والتوريد", en: "Purchase (Procurement)" },
+  { value: "helpdesk", ar: "الدعم الفني وخدمة العملاء", en: "Helpdesk (Support)" },
+  { value: "cto", ar: "المدير التقني والتطوير", en: "CTO (Technology Lead)" },
+  { value: "branch_manager", ar: "مدير فرع ونقاط بيع", en: "Branch Manager (Retail)" },
+  { value: "manager", ar: "مدير إدارة / تشغيل", en: "Manager (Operations)" },
+  { value: "chef", ar: "شيف تصنيع وحلويات", en: "Chef (Kitchen & Pastry)" },
+  { value: "production_manager", ar: "مدير الإنتاج والتصنيع", en: "Production Manager (Factory Ops)" },
+  { value: "kitchen_supervisor", ar: "مشرف صالة تشغيل / شيف قسم", en: "Kitchen Supervisor" },
+  { value: "sales", ar: "مبيعات وكاشير", en: "Sales (Cashier & Rep)" },
+  { value: "warehouse", ar: "مخازن وسلاسل إمداد", en: "Warehouse (Stock & Supply)" },
+  { value: "driver", ar: "سائق وتوزيع أسطول", en: "Driver (Delivery & Fleet)" },
+  { value: "auditor", ar: "مراجع داخلي وجودة", en: "Auditor (Internal Compliance)" },
+  { value: "assistant", ar: "مساعد إداري وفني", en: "Assistant (Admin/Technical)" },
+  { value: "employee", ar: "موظف عام", en: "Employee (Staff)" },
+  { value: "pos_cashier", ar: "كاشير نقطة بيع فقط", en: "POS Cashier (POS Terminal Only)" },
 ] as const;
+
+function formatRoleLabelByLang(name: { ar?: string; en?: string }, lang: "ar" | "en"): string {
+  const arRaw = (name.ar || "").trim();
+  const enRaw = (name.en || "").trim();
+  if (lang === "ar") {
+    const match = arRaw.match(/^[A-Za-z0-9\s/&_-]+\(([^()]+)\)$/);
+    if (match && match[1] && /[\u0600-\u06FF]/.test(match[1])) {
+      return match[1].trim();
+    }
+    return arRaw || enRaw;
+  }
+  return enRaw || arRaw;
+}
 
 export function getRoleBadgeClass(role: string): string {
   switch (role) {
@@ -825,7 +838,7 @@ export function UsersManagement() {
                 <option value="all">{lang === "ar" ? "كل الأدوار" : "All Roles"}</option>
                 {rolesList.map((r) => (
                   <option key={r.key} value={r.key}>
-                    {pick(r.name.ar, r.name.en)}
+                    {formatRoleLabelByLang(r.name, lang)}
                   </option>
                 ))}
               </select>
@@ -3094,13 +3107,15 @@ function UserFormModal({
                         {(rolesList && rolesList.length > 0
                           ? rolesList.map((r) => ({
                               value: r.key,
-                              ar: `${r.name.en} (${r.name.ar})`,
-                              en: `${r.name.en} (${r.name.ar})`,
+                              label: formatRoleLabelByLang(r.name, lang),
                             }))
-                          : AVAILABLE_ROLES
+                          : AVAILABLE_ROLES.map((r) => ({
+                              value: r.value,
+                              label: lang === "ar" ? r.ar : r.en,
+                            }))
                         ).map((r) => (
                           <option key={r.value} value={r.value}>
-                            {lang === "ar" ? r.ar : r.en}
+                            {r.label}
                           </option>
                         ))}
                         {rolesList &&

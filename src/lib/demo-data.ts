@@ -1645,7 +1645,7 @@ export const defaultRoles: RoleItem[] = [
   {
     id: "role-admin",
     key: "admin",
-    name: { ar: "Admin (مدير نظام / إدارة عليا)", en: "Admin (System Administrator)" },
+    name: { ar: "مدير نظام / إدارة عليا", en: "Admin (System Administrator)" },
     description: { ar: "كامل صلاحيات التحكم بجميع الموديلات والإعدادات والحسابات", en: "Full administrative privileges over all ERP modules and records" },
     allowedPages: ["*"],
     allowedActions: ["*"],
@@ -1654,7 +1654,7 @@ export const defaultRoles: RoleItem[] = [
   {
     id: "role-hr",
     key: "hr",
-    name: { ar: "HR (الموارد البشرية)", en: "HR (Human Resources)" },
+    name: { ar: "الموارد البشرية", en: "HR (Human Resources)" },
     description: { ar: "إدارة شؤون الموظفين، الحضور والانصراف، الهيكل الإداري والرواتب", en: "Manage staff directory, payroll, attendance, and organizational chart" },
     allowedPages: ["/", "/hr", "/reports", "/audit", "/settings"],
     allowedActions: ["reports.export", "users.manage"],
@@ -1663,7 +1663,7 @@ export const defaultRoles: RoleItem[] = [
   {
     id: "role-accountant",
     key: "accountant",
-    name: { ar: "Accountant (محاسب مالي)", en: "Accountant (Finance)" },
+    name: { ar: "محاسب مالي", en: "Accountant (Finance)" },
     description: { ar: "إدارة قيود اليومية، شجرة الحسابات، الضرائب، والتقارير المالية", en: "Journal entries, chart of accounts, financial statements, and ledger auditing" },
     allowedPages: ["/", "/accounting", "/sales", "/purchases", "/reports", "/audit"],
     allowedActions: ["payment.approve", "accounting.edit", "reports.export", "invoice.create"],
@@ -1672,7 +1672,7 @@ export const defaultRoles: RoleItem[] = [
   {
     id: "role-purchase",
     key: "purchase",
-    name: { ar: "Purchase (المشتريات والتوريد)", en: "Purchase (Procurement)" },
+    name: { ar: "المشتريات والتوريد", en: "Purchase (Procurement)" },
     description: { ar: "إصدار أوامر التوريد ومتابعة عروض أسعار الموردين وخامات الإنتاج", en: "Purchase orders, vendor relationship, quote evaluation, and procurement" },
     allowedPages: ["/", "/purchases", "/inventory", "/partners", "/reports"],
     allowedActions: ["purchase.create", "reports.export"],
@@ -1681,7 +1681,7 @@ export const defaultRoles: RoleItem[] = [
   {
     id: "role-helpdesk",
     key: "helpdesk",
-    name: { ar: "Helpdesk (الدعم الفني وخدمة العملاء)", en: "Helpdesk (Support)" },
+    name: { ar: "الدعم الفني وخدمة العملاء", en: "Helpdesk (Support)" },
     description: { ar: "استقبال وتوجيه تذاكر الدعم الفني ومتابعة طلبات العملاء والفروع", en: "Support ticketing, issue resolution, customer assistance, and branch help" },
     allowedPages: ["/", "/helpdesk", "/partners"],
     allowedActions: [],
@@ -1690,7 +1690,7 @@ export const defaultRoles: RoleItem[] = [
   {
     id: "role-cto",
     key: "cto",
-    name: { ar: "CTO (المدير التقني والتطوير)", en: "CTO (Technology Lead)" },
+    name: { ar: "المدير التقني والتطوير", en: "CTO (Technology Lead)" },
     description: { ar: "الإشراف على البنية التقنية، تكاملات الـ API، أمن البيانات ونماذج الذكاء", en: "Technical infrastructure, API keys, AI module routing, and cyber compliance" },
     allowedPages: ["/", "/settings", "/ai", "/ai-modules", "/audit", "/reports"],
     allowedActions: ["ai.configure", "users.manage", "reports.export"],
@@ -1699,7 +1699,7 @@ export const defaultRoles: RoleItem[] = [
   {
     id: "role-branch-manager",
     key: "branch_manager",
-    name: { ar: "Branch Manager (مدير فرع ونقاط بيع)", en: "Branch Manager (Retail)" },
+    name: { ar: "مدير فرع ونقاط بيع", en: "Branch Manager (Retail)" },
     description: { ar: "متابعة كاشير الفرع، المبيعات اليومية، وتحويلات المخازن الداخلية", en: "Store sales, register shifts, cash settlement, and branch replenishment" },
     allowedPages: ["/", "/pos", "/pos-shifts", "/sales", "/branch-sales", "/branch-manager", "/discounts", "/inventory", "/partners", "/reports"],
     allowedActions: ["invoice.create", "pos.shift_open", "pos.shift_close", "branch_manager.view", "stock.transfer", "stocktake.post", "reports.export"],
@@ -1708,7 +1708,7 @@ export const defaultRoles: RoleItem[] = [
   {
     id: "role-manager",
     key: "manager",
-    name: { ar: "Manager (مدير إدارة / تشغيل)", en: "Manager (Operations)" },
+    name: { ar: "مدير إدارة / تشغيل", en: "Manager (Operations)" },
     description: { ar: "إدارة العمليات التشغيلية واعتماد الخطط ومراقبة مؤشرات الأداء", en: "Department management, operations oversight, and approval workflows" },
     allowedPages: ["/", "/sales", "/discounts", "/purchases", "/inventory", "/reports", "/audit"],
     allowedActions: ["reports.export", "payment.approve"],
@@ -1717,7 +1717,7 @@ export const defaultRoles: RoleItem[] = [
   {
     id: "role-chef",
     key: "chef",
-    name: { ar: "Chef (شيف تصنيع وحلويات)", en: "Chef (Kitchen & Pastry)" },
+    name: { ar: "شيف تصنيع وحلويات", en: "Chef (Kitchen & Pastry)" },
     description: { ar: "إدارة خطوط إنتاج الحلويات، وصفات التشغيل، واستهلاك خامات المطبخ", en: "Confectionery production runs, recipe adherence, and ingredient tracking" },
     allowedPages: ["/", "/manufacturing", "/inventory", "/purchases"],
     allowedActions: ["stock.adjust", "stock.transfer"],
@@ -1726,7 +1726,7 @@ export const defaultRoles: RoleItem[] = [
   {
     id: "role-production-manager",
     key: "production_manager",
-    name: { ar: "Production Manager (مدير الإنتاج والتصنيع)", en: "Production Manager" },
+    name: { ar: "مدير الإنتاج والتصنيع", en: "Production Manager" },
     description: { ar: "إدارة خطوط مصنع الحلويات، دورة أوامر التشغيل، سحب الخامات، وتقارير الهدر والتكاليف", en: "Factory operations, work order lifecycle, raw material consumption, and yield analysis" },
     allowedPages: ["/", "/manufacturing", "/inventory", "/dispatch", "/reports", "/todo"],
     allowedActions: ["stock.adjust", "stock.transfer", "reports.export"],
@@ -1735,7 +1735,7 @@ export const defaultRoles: RoleItem[] = [
   {
     id: "role-kitchen-supervisor",
     key: "kitchen_supervisor",
-    name: { ar: "Kitchen Supervisor (مشرف صالة تشغيل / شيف قسم)", en: "Kitchen & Production Supervisor" },
+    name: { ar: "مشرف صالة تشغيل / شيف قسم", en: "Kitchen & Production Supervisor" },
     description: { ar: "استلام وإذن صرف خامات التشغيل، تنفيذ أوامر التشغيل اليومية، وتسجيل المنتج التام", en: "Floor operations, recipe execution, early raw material draw, and work order completion" },
     allowedPages: ["/", "/manufacturing", "/inventory", "/todo"],
     allowedActions: ["stock.adjust"],
@@ -1744,7 +1744,7 @@ export const defaultRoles: RoleItem[] = [
   {
     id: "role-sales",
     key: "sales",
-    name: { ar: "Sales (مبيعات وكاشير)", en: "Sales (Cashier & Rep)" },
+    name: { ar: "مبيعات وكاشير", en: "Sales (Cashier & Rep)" },
     description: { ar: "إصدار فواتير البيع للعملاء وإدارة الكاشير وتحصيل المدفوعات", en: "Point of sale invoicing, cash collection, and customer relationship" },
     allowedPages: ["/", "/pos", "/sales", "/partners"],
     allowedActions: ["invoice.create"],
@@ -1753,7 +1753,7 @@ export const defaultRoles: RoleItem[] = [
   {
     id: "role-warehouse",
     key: "warehouse",
-    name: { ar: "Warehouse (مخازن وسلاسل إمداد)", en: "Warehouse (Stock & Supply)" },
+    name: { ar: "مخازن وسلاسل إمداد", en: "Warehouse (Stock & Supply)" },
     description: { ar: "استلام الشحنات، الجرد الدوري، تحويل الأصناف وتتبع الأرصدة", en: "Goods receipt, warehouse transfers, cycle count, and storage management" },
     allowedPages: ["/", "/inventory", "/purchases"],
     allowedActions: ["stock.adjust", "stock.transfer", "purchase.create"],
@@ -1762,7 +1762,7 @@ export const defaultRoles: RoleItem[] = [
   {
     id: "role-driver",
     key: "driver",
-    name: { ar: "Driver (سائق وتوزيع أسطول)", en: "Driver (Delivery & Fleet)" },
+    name: { ar: "سائق وتوزيع أسطول", en: "Driver (Delivery & Fleet)" },
     description: { ar: "استلام أوامر التوزيع، توصيل الشحنات، وتأكيد الاستلام من الفروع", en: "Order delivery dispatch, route navigation, and delivery proof verification" },
     allowedPages: ["/", "/dispatch"],
     allowedActions: [],
@@ -1771,7 +1771,7 @@ export const defaultRoles: RoleItem[] = [
   {
     id: "role-auditor",
     key: "auditor",
-    name: { ar: "Auditor (مراجع داخلي وجودة)", en: "Auditor (Internal Compliance)" },
+    name: { ar: "مراجع داخلي وجودة", en: "Auditor (Internal Compliance)" },
     description: { ar: "فحص سجلات التدقيق، التحقق من الحركات الشاذة، والامتثال الرقابي", en: "Review audit trails, suspicious transactions, and corporate compliance" },
     allowedPages: ["/", "/audit", "/reports", "/accounting", "/sales", "/purchases"],
     allowedActions: ["reports.export"],
@@ -1780,7 +1780,7 @@ export const defaultRoles: RoleItem[] = [
   {
     id: "role-assistant",
     key: "assistant",
-    name: { ar: "Assistant (مساعد إداري وفني)", en: "Assistant (Admin/Technical)" },
+    name: { ar: "مساعد إداري وفني", en: "Assistant (Admin/Technical)" },
     description: { ar: "الدعم المكتبي، تنظيم السجلات، وإدخال البيانات الأساسية", en: "Administrative assistance, record organization, and data entry" },
     allowedPages: ["/", "/partners", "/sales"],
     allowedActions: [],
@@ -1789,7 +1789,7 @@ export const defaultRoles: RoleItem[] = [
   {
     id: "role-employee",
     key: "employee",
-    name: { ar: "Employee (موظف عام)", en: "Employee (Staff)" },
+    name: { ar: "موظف عام", en: "Employee (Staff)" },
     description: { ar: "حساب موظف قياسي للوصول إلى لوحة التحكم والبيانات العامة", en: "Standard employee portal access" },
     allowedPages: ["/"],
     allowedActions: [],
@@ -1798,7 +1798,7 @@ export const defaultRoles: RoleItem[] = [
   {
     id: "role-pos-cashier",
     key: "pos_cashier",
-    name: { ar: "POS Cashier (كاشير نقطة بيع فقط)", en: "POS Cashier (POS Terminal Only)" },
+    name: { ar: "كاشير نقطة بيع فقط", en: "POS Cashier (POS Terminal Only)" },
     description: {
       ar: "صلاحية وصول حصرية ومقيدة لشاشة نقطة البيع (POS) فقط مع حظر كافة أقسام وموديلات النظام الأخرى",
       en: "Exclusive access strictly limited to the POS screen only, blocking all other ERP modules",
