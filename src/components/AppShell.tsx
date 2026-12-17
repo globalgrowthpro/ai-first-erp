@@ -683,23 +683,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="hidden sm:inline font-medium">{t("lang")}</span>
           </button>
 
-          {/* Ask AI Button (Refined with glowing accent and AI badge) */}
-          {(isAdmin || currentUser.allowedPages.includes("*") || currentUser.allowedPages.includes("/ai")) && (
-            <Link
-              to="/ai"
-              className={cn(
-                "hidden sm:inline-flex items-center gap-2 h-9 px-3.5 rounded-xl text-xs font-bold text-white transition-all duration-200 active:scale-95 shadow-sm shadow-primary/20 shrink-0",
-                "bg-gradient-to-r from-primary via-primary/95 to-crimson hover:from-primary/90 hover:to-crimson hover:shadow-md hover:shadow-primary/30 border border-white/20 ring-1 ring-primary/20 cursor-pointer"
-              )}
-            >
-              <Sparkles className="size-3.5 text-amber-300 animate-pulse shrink-0" />
-              <span className="tracking-wide">{t("askAi")}</span>
-              <span className="inline-flex items-center px-1.5 py-0.2 rounded-md bg-white/20 text-[9px] font-mono font-black tracking-tight text-white">
-                AI
-              </span>
-            </Link>
-          )}
-
           {/* Demo User Switcher & Profile Dropdown */}
           <div className="relative" ref={userMenuRef}>
             <button
