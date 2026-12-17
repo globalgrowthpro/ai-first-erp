@@ -1958,7 +1958,7 @@ export function ProductsTab({
                           title={pick("اضغط لتغيير الفرع في الصف", "Click to change branch inline")}
                           className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap cursor-pointer hover:border-primary/60"
                         >
-                          🌐 {pick("كل الفروع (تعميم على الجميع)", "All Branches")}
+                          🌐 {pick("كل الفروع", "All Branches")}
                         </span>
                       ) : (
                         <span
