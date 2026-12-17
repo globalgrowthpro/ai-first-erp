@@ -49,6 +49,7 @@ import {
   parseVipClientEntry,
   formatVipClientEntry,
   hasAnyVipPricing,
+  getEffectiveProductBranchIds,
 } from "@/lib/inventory-store";
 import { usePartnersStore } from "@/lib/partners-store";
 
@@ -794,22 +795,24 @@ export function ProductsTab({
       }
       if (selectedCategory !== "all" && p.categoryId !== selectedCategory) return false;
 
-      // Support filtering by BOTH Branches (branch::...) and Warehouses (wh::... or raw id)
+      // Support filtering by BOTH Branches (branch::... including multi-branch) and Warehouses (wh::... or raw id)
       if (selectedWarehouse !== "all") {
+        const prodBranches = getEffectiveProductBranchIds(p);
         if (selectedWarehouse === "branch::global") {
-          const pBr = String(p.branchId || "").trim().toLowerCase();
-          if (pBr && pBr !== "all") return false;
+          if (prodBranches.length > 0) return false;
         } else if (selectedWarehouse.startsWith("branch::")) {
           const targetBranchId = selectedWarehouse.slice("branch::".length).trim().toLowerCase();
           const matchedBr = branches.find((b) => String(b.id).trim().toLowerCase() === targetBranchId);
           const targetCode = matchedBr?.code ? String(matchedBr.code).trim().toLowerCase() : "";
-          const pBr = String(p.branchId || "").trim().toLowerCase();
-          if (!pBr || (pBr !== targetBranchId && (!targetCode || pBr !== targetCode))) return false;
+          const matchesBranch =
+            prodBranches.includes(targetBranchId) ||
+            (Boolean(targetCode) && prodBranches.includes(targetCode));
+          if (!matchesBranch) return false;
         } else if (selectedWarehouse.startsWith("wh::")) {
           const targetWhId = selectedWarehouse.slice("wh::".length);
           if (p.warehouseId !== targetWhId) return false;
         } else {
-          if (p.warehouseId !== selectedWarehouse && p.branchId !== selectedWarehouse) return false;
+          if (p.warehouseId !== selectedWarehouse && !prodBranches.includes(selectedWarehouse.toLowerCase())) return false;
         }
       }
 

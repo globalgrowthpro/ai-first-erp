@@ -121,11 +121,29 @@ export interface InventoryProduct {
   rawType?: string;
   group?: string | undefined;
   branchId?: string | undefined;
+  branchIds?: string[] | undefined;
   showOnPos?: boolean; // defaults to true when not present (non-raw products are shown on POS by default)
   vipPrice?: number | undefined;
   vipClientIds?: string[] | undefined;
   vipValidUntil?: string | undefined;
   vat?: number | undefined;
+}
+
+export function getEffectiveProductBranchIds(
+  p: Pick<InventoryProduct, "branchId" | "branchIds">
+): string[] {
+  const out = new Set<string>();
+  if (Array.isArray(p.branchIds)) {
+    for (const b of p.branchIds) {
+      const s = String(b || "").trim().toLowerCase();
+      if (s && s !== "all") out.add(s);
+    }
+  }
+  if (out.size === 0 && p.branchId) {
+    const s = String(p.branchId).trim().toLowerCase();
+    if (s && s !== "all") out.add(s);
+  }
+  return Array.from(out);
 }
 
 // ==========================================
@@ -886,7 +904,7 @@ function notify() {
 // Fetch all live records directly from Supabase Database
 export async function fetchDatabaseState() {
   try {
-    const [catRes, whRes, unRes, prodRes, stockRes, bomRes, branchRes, movesRes] = await Promise.all([
+    const [catRes, whRes, unRes, prodRes, stockRes, bomRes, branchRes, movesRes, csRes] = await Promise.all([
       supabase.from("categories").select("*").order("name_ar"),
       supabase.from("warehouses").select("*").order("name_ar"),
       supabase.from("units").select("*").order("name_ar"),
@@ -895,7 +913,10 @@ export async function fetchDatabaseState() {
       supabase.from("boms").select("*, bom_lines(*)"),
       supabase.from("branches").select("*").order("name_ar"),
       supabase.from("stock_moves").select("*", { count: "exact" }).order("moved_at", { ascending: false }).limit(1000),
+      supabase.from("company_settings").select("branding").limit(1).maybeSingle(),
     ]);
+    const multiBranchMap: Record<string, string[]> =
+      ((csRes?.data as any)?.branding?.productBranchAssignments as Record<string, string[]>) || {};
 
     if (branchRes.data) {
       dbBranches = branchRes.data.map((b: any) => ({
@@ -999,6 +1020,14 @@ export async function fetchDatabaseState() {
           department: "",
           group: p.product_group || undefined,
           branchId: p.branch_id || undefined,
+          branchIds: (() => {
+            if (Array.isArray(p.branch_ids) && p.branch_ids.length > 0) return p.branch_ids;
+            const skuKey = String(p.sku || "").trim().toUpperCase();
+            if (skuKey && Array.isArray(multiBranchMap[skuKey]) && multiBranchMap[skuKey].length > 0) {
+              return multiBranchMap[skuKey];
+            }
+            return p.branch_id ? [p.branch_id] : undefined;
+          })(),
           showOnPos: p.show_on_pos !== undefined ? Boolean(p.show_on_pos) : (isRaw ? false : true),
           vipPrice: p.vip_price !== undefined && p.vip_price !== null && Number(p.vip_price) > 0
             ? Number(p.vip_price)

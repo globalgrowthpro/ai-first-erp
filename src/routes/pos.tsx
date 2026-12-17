@@ -75,6 +75,7 @@ import {
   useInventoryStore,
   calculateBuildableQuantity,
   getEffectiveProductPrice,
+  getEffectiveProductBranchIds,
   PRODUCT_IMAGE_MAP,
   resolveProductImage,
 } from "@/lib/inventory-store";
@@ -1503,15 +1504,15 @@ export function PosPage() {
     }
 
     // POS items: only show_on_pos enabled, non-raw-material products
-    // Strict Branch filter: if a product is linked to a specific branch (not empty and not "all"),
-    // NEVER show it in any other branch's POS!
+    // Strict Branch filter: if a product is linked to one or more specific branches,
+    // ONLY show it in those branches' POS and NEVER in any other branch!
     const sellable = inventoryProducts.filter((p) => {
       if (p.isRawMaterial) return false;
       // showOnPos defaults to true when undefined (backward compat with older seed data)
       if (p.showOnPos === false) return false;
-      const pBr = String(p.branchId || "").trim().toLowerCase();
-      if (pBr && pBr !== "all") {
-        if (!activeBranchKeys.has(pBr)) return false;
+      const prodBranches = getEffectiveProductBranchIds(p);
+      if (prodBranches.length > 0) {
+        if (!prodBranches.some((br) => activeBranchKeys.has(br))) return false;
       }
       return true;
     });

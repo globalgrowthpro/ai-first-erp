@@ -5819,12 +5819,27 @@
 
             const branchIdLow = String(branchId || "").trim().toLowerCase();
             const branchUuidLow = branchUuid ? String(branchUuid).trim().toLowerCase() : "";
+            let multiBranchAssign = {};
+            try {
+              const cachedCs = JSON.parse(localStorage.getItem("wazeer_pos_company_settings") || "null");
+              if (cachedCs && cachedCs.branding && cachedCs.branding.productBranchAssignments) {
+                multiBranchAssign = cachedCs.branding.productBranchAssignments;
+              }
+            } catch (e) {}
             const mapped = cloudProducts
               .filter(p => {
                 if (p.is_active === false || p.is_raw_material || p.show_on_pos === false) return false;
-                const pBr = String(p.branch_id || "").trim().toLowerCase();
-                if (!pBr || pBr === "all") return true;
-                return pBr === branchIdLow || (branchUuidLow && pBr === branchUuidLow);
+                const skuKey = String(p.sku || "").trim().toUpperCase();
+                const assignedList =
+                  (Array.isArray(p.branch_ids) && p.branch_ids.length > 0
+                    ? p.branch_ids
+                    : (Array.isArray(multiBranchAssign[skuKey]) && multiBranchAssign[skuKey].length > 0
+                        ? multiBranchAssign[skuKey]
+                        : (p.branch_id ? [p.branch_id] : [])))
+                    .map(x => String(x || "").trim().toLowerCase())
+                    .filter(x => x && x !== "all");
+                if (assignedList.length === 0) return true;
+                return assignedList.some(b => b === branchIdLow || (branchUuidLow && b === branchUuidLow));
               })
               .map(p => {
                 const catObj = catDict[p.category_id];
