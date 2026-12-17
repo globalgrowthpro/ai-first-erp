@@ -52,6 +52,7 @@ import {
   Headphones,
 } from "lucide-react";
 import { saveProvisionedAccount, getProvisionedAccount } from "@/lib/auth-store";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 
 export const AVAILABLE_ROLES = [
   { value: "admin", ar: "مدير نظام / إدارة عليا", en: "Admin (Administrator)" },
@@ -3096,35 +3097,35 @@ function UserFormModal({
                       <span>{lang === "ar" ? "الدور الوظيفي في النظام" : "System Role"}</span>
                     </label>
                     <div className="flex gap-2">
-                      <select
+                      <SearchableSelect
+                        className="flex-1 min-w-0"
                         value={formData.role}
-                        onChange={(e) => {
-                          const newRole = e.target.value as UserItem["role"];
+                        onChange={(val) => {
+                          const newRole = val as UserItem["role"];
                           setFormData({ ...formData, role: newRole });
                         }}
-                        className="flex-1 text-xs rounded-xl border border-border/80 bg-background px-3.5 py-2.5 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all shadow-sm"
-                      >
-                        {(rolesList && rolesList.length > 0
-                          ? rolesList.map((r) => ({
-                              value: r.key,
-                              label: formatRoleLabelByLang(r.name, lang),
-                            }))
-                          : AVAILABLE_ROLES.map((r) => ({
-                              value: r.value,
-                              label: lang === "ar" ? r.ar : r.en,
-                            }))
-                        ).map((r) => (
-                          <option key={r.value} value={r.value}>
-                            {r.label}
-                          </option>
-                        ))}
-                        {rolesList &&
+                        searchPlaceholder={lang === "ar" ? "ابحث عن الدور..." : "Search role..."}
+                        emptyText={lang === "ar" ? "لا توجد نتائج" : "No matching roles"}
+                        options={[
+                          ...(rolesList && rolesList.length > 0
+                            ? rolesList.map((r) => ({
+                                value: r.key,
+                                label: formatRoleLabelByLang(r.name, lang),
+                                searchText: `${r.name.ar} ${r.name.en} ${r.key}`,
+                              }))
+                            : AVAILABLE_ROLES.map((r) => ({
+                                value: r.value,
+                                label: lang === "ar" ? r.ar : r.en,
+                                searchText: `${r.ar} ${r.en} ${r.value}`,
+                              }))),
+                          ...(rolesList &&
                           rolesList.length > 0 &&
                           formData.role &&
-                          !rolesList.some((r) => r.key === formData.role) && (
-                            <option value={formData.role}>{formData.role}</option>
-                          )}
-                      </select>
+                          !rolesList.some((r) => r.key === formData.role)
+                            ? [{ value: formData.role, label: formData.role }]
+                            : []),
+                        ]}
+                      />
                       <button
                         type="button"
                         onClick={() => applyRoleDefaults(formData.role)}
@@ -3142,37 +3143,37 @@ function UserFormModal({
                   <div>
                     <label className="block text-xs font-bold text-foreground mb-1.5 flex items-center gap-1.5">
                       <Building2 className="w-3.5 h-3.5 text-primary" />
-                      <span>{t("department")}</span>
+                      <span>{lang === "ar" ? "الإدارة / القسم" : "Department"}</span>
                     </label>
-                    <select
+                    <SearchableSelect
                       value={formData.departmentId}
-                      onChange={(e) => setFormData({ ...formData, departmentId: e.target.value })}
-                      className="w-full text-xs rounded-xl border border-border/80 bg-background px-3.5 py-2.5 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all shadow-sm"
-                    >
-                      {deptList.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {pick(d.name.ar, d.name.en)}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) => setFormData({ ...formData, departmentId: val })}
+                      searchPlaceholder={lang === "ar" ? "ابحث عن الإدارة..." : "Search department..."}
+                      emptyText={lang === "ar" ? "لا توجد نتائج" : "No matching departments"}
+                      options={deptList.map((d) => ({
+                        value: d.id,
+                        label: pick(d.name.ar, d.name.en),
+                        searchText: `${d.name.ar} ${d.name.en} ${d.code}`,
+                      }))}
+                    />
                   </div>
 
                   <div>
                     <label className="block text-xs font-bold text-foreground mb-1.5 flex items-center gap-1.5">
                       <Briefcase className="w-3.5 h-3.5 text-primary" />
-                      <span>{t("position")}</span>
+                      <span>{lang === "ar" ? "المسمى الوظيفي" : "Position"}</span>
                     </label>
-                    <select
+                    <SearchableSelect
                       value={formData.positionId}
-                      onChange={(e) => setFormData({ ...formData, positionId: e.target.value })}
-                      className="w-full text-xs rounded-xl border border-border/80 bg-background px-3.5 py-2.5 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all shadow-sm"
-                    >
-                      {posList.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {pick(p.title.ar, p.title.en)}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) => setFormData({ ...formData, positionId: val })}
+                      searchPlaceholder={lang === "ar" ? "ابحث عن المسمى الوظيفي..." : "Search position..."}
+                      emptyText={lang === "ar" ? "لا توجد نتائج" : "No matching positions"}
+                      options={posList.map((p) => ({
+                        value: p.id,
+                        label: pick(p.title.ar, p.title.en),
+                        searchText: `${p.title.ar} ${p.title.en}`,
+                      }))}
+                    />
                   </div>
 
                   {/* Branch Selection */}
@@ -3188,27 +3189,32 @@ function UserFormModal({
                           : "(Optional — Primary work location & operational scope)"}
                       </span>
                     </label>
-                    <select
+                    <SearchableSelect
                       value={formData.branch}
-                      onChange={(e) => {
-                        const val = e.target.value;
+                      onChange={(val) => {
                         setFormData((prev) => ({
                           ...prev,
                           branch: val,
                           helpdeskBranch: !prev.helpdeskBranch || prev.helpdeskBranch === prev.branch ? val : prev.helpdeskBranch,
                         }));
                       }}
-                      className="w-full text-xs rounded-xl border border-border/80 bg-background px-3.5 py-2.5 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all shadow-sm"
-                    >
-                      <option value="">
-                        {lang === "ar" ? "-- عام / كافة الفروع / الإدارة المركزية --" : "-- General / All Branches / Headquarters --"}
-                      </option>
-                      {branchesList.map((b) => (
-                        <option key={b.id} value={b.nameAr}>
-                          {pick(b.nameAr, b.nameEn)}
-                        </option>
-                      ))}
-                    </select>
+                      searchPlaceholder={lang === "ar" ? "ابحث عن الفرع..." : "Search branch..."}
+                      emptyText={lang === "ar" ? "لا توجد فروع مطابقة" : "No matching branches"}
+                      options={[
+                        {
+                          value: "",
+                          label:
+                            lang === "ar"
+                              ? "-- عام / كافة الفروع / الإدارة المركزية --"
+                              : "-- General / All Branches / Headquarters --",
+                        },
+                        ...branchesList.map((b) => ({
+                          value: b.nameAr,
+                          label: pick(b.nameAr, b.nameEn),
+                          searchText: `${b.nameAr} ${b.nameEn} ${b.code || ""}`,
+                        })),
+                      ]}
+                    />
                   </div>
                 </div>
 
@@ -3592,19 +3598,23 @@ function UserFormModal({
                               {lang === "ar" ? "تحديد الفرع المصرّح به (إلزامي لنطاق الفرع) *" : "Authorized Branch (Mandatory for Branch Scope) *"}
                             </span>
                           </label>
-                          <select
+                          <SearchableSelect
                             value={formData.helpdeskBranch}
-                            onChange={(e) => setFormData((prev) => ({ ...prev, helpdeskBranch: e.target.value }))}
-                            className="w-full text-xs rounded-lg border border-amber-500/40 bg-background px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-amber-500/40"
-                            required
-                          >
-                            <option value="">{lang === "ar" ? "-- اختر الفرع المصرّح به --" : "-- Select Authorized Branch --"}</option>
-                            {branchesList.map((b) => (
-                              <option key={b.id} value={b.nameAr}>
-                                {pick(b.nameAr, b.nameEn)}
-                              </option>
-                            ))}
-                          </select>
+                            onChange={(val) => setFormData((prev) => ({ ...prev, helpdeskBranch: val }))}
+                            searchPlaceholder={lang === "ar" ? "ابحث عن الفرع..." : "Search branch..."}
+                            emptyText={lang === "ar" ? "لا توجد فروع مطابقة" : "No matching branches"}
+                            options={[
+                              {
+                                value: "",
+                                label: lang === "ar" ? "-- اختر الفرع المصرّح به --" : "-- Select Authorized Branch --",
+                              },
+                              ...branchesList.map((b) => ({
+                                value: b.nameAr,
+                                label: pick(b.nameAr, b.nameEn),
+                                searchText: `${b.nameAr} ${b.nameEn} ${b.code || ""}`,
+                              })),
+                            ]}
+                          />
                           <p className="text-[10px] text-amber-800 dark:text-amber-300">
                             {lang === "ar"
                               ? "⚠️ لن يتمكن هذا المستخدم سوى من استعراض وإدارة التذاكر التابعة لهذا الفرع فقط."
