@@ -2045,22 +2045,30 @@ export function ProductsTab({
                           if (matchedWh) return pick(matchedWh.name.ar, matchedWh.name.en);
                           return wh ? pick(wh.name.ar, wh.name.en) : bid;
                         });
+                        const shortTwoWords = (full: string) =>
+                          full
+                            .split(/[—–-]/)[0]!
+                            .trim()
+                            .split(/\s+/)
+                            .slice(0, 2)
+                            .join(" ");
                         return (
                           <div
                             onClick={() => startInlineEdit(p)}
-                            title={pick("اضغط لتغيير الفرع في الصف", "Click to change branch inline")}
+                            title={resolvedNames.join(" • ")}
                             className="flex flex-col gap-1 cursor-pointer hover:text-primary"
                           >
                             {resolvedNames.map((bName, i) => (
                               <span
                                 key={`${p.id}-br-${i}`}
+                                title={bName}
                                 className={
                                   resolvedNames.length > 1
-                                    ? "inline-flex items-center gap-1 rounded-md bg-primary/10 text-primary border border-primary/20 px-1.5 py-0.5 text-[10px] font-bold w-fit"
-                                    : "font-semibold"
+                                    ? "inline-flex items-center gap-1 rounded-md bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 text-[10px] font-bold w-fit whitespace-nowrap"
+                                    : "font-semibold whitespace-nowrap"
                                 }
                               >
-                                {bName}
+                                {shortTwoWords(bName)}
                               </span>
                             ))}
                           </div>
