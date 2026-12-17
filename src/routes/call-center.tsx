@@ -356,6 +356,11 @@ function CallCenterPage() {
           <CallCenterOrderDetailsModal
             asPage
             order={viewingOrder}
+            allOrders={orders}
+            onSelectOrder={(ord) => {
+              setViewingOrderId(ord.id);
+              setViewingInitialAction(null);
+            }}
             initialAction={viewingInitialAction}
             onClose={() => {
               setViewingInitialAction(null);
