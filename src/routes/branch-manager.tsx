@@ -46,6 +46,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Btn, DataTable, Td } from "@/components/kit";
 import { exportBranchReportToExcel } from "@/lib/branch-report-export";
+import { useInventoryStore } from "@/lib/inventory-store";
+import { useBranchInventoryStore } from "@/lib/branch-inventory-store";
+import { BranchInventoryPanel } from "@/components/branch/BranchInventoryPanel";
 
 const BM_CAIRO_YMD_FMT = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Africa/Cairo",
@@ -267,7 +270,15 @@ function BranchManagerPage() {
       }
     }
   };
-  const [activeTab, setActiveTab] = useState<"report" | "day_closing_report" | "cashier_monthly" | "orders" | "shifts" | "daily_closing">("report");
+  const [activeTab, setActiveTab] = useState<"report" | "day_closing_report" | "cashier_monthly" | "orders" | "shifts" | "daily_closing" | "branch_inventory">("report");
+  const {
+    products: invProducts,
+    categories: invCategories,
+    warehouses: invWarehouses,
+    recordStockMove,
+    refreshStockMoves,
+  } = useInventoryStore();
+  const { requests: allBranchInvRequests } = useBranchInventoryStore();
   const [viewingOrder, setViewingOrder] = useState<AdminPosOrder | null>(null);
 
   // Open Shift Modal
@@ -1333,6 +1344,19 @@ function BranchManagerPage() {
               label: pick("تقفيل اليومية", "Daily Closing"),
               badge: pick("يوم العمل", "Business Day"),
             },
+            {
+              id: "branch_inventory",
+              icon: <Package className="w-4 h-4" />,
+              label: pick("مخزون الفرع والموافقات", "Branch Inventory"),
+              badge: (() => {
+                const pending = allBranchInvRequests.filter(
+                  (r) => r.branchId === selectedBranchId && r.status === "pending_approval"
+                ).length;
+                return pending > 0
+                  ? pick(`${n(pending)} بانتظار موافقة`, `${n(pending)} pending`)
+                  : pick("مخزون ومرتجع", "Stock & Returns");
+              })(),
+            },
           ] as const
         ).map((tab) => {
           const isActive = activeTab === tab.id;
@@ -1472,6 +1496,19 @@ function BranchManagerPage() {
               openShiftsCount={openShifts.length}
               isAdminMode={isAdmin}
               branchShifts={enrichedShifts}
+            />
+          )}
+
+          {activeTab === "branch_inventory" && (
+            <BranchInventoryPanel
+              mode="branch"
+              branchId={selectedBranchId}
+              branchName={selectedBranchInfo}
+              products={invProducts}
+              categories={invCategories}
+              warehouses={invWarehouses}
+              onRecordMove={recordStockMove}
+              onRefreshInventory={refreshStockMoves}
             />
           )}
 

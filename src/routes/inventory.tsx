@@ -31,6 +31,8 @@ import { StockMovementsTab } from "@/components/inventory/StockMovementsTab";
 import { StocktakingTab } from "@/components/inventory/StocktakingTab";
 import { BranchReplenishmentTab } from "@/components/inventory/BranchReplenishmentTab";
 import { WastageTab } from "@/components/inventory/WastageTab";
+import { BranchInventoryPanel } from "@/components/branch/BranchInventoryPanel";
+import { useBranchInventoryStore } from "@/lib/branch-inventory-store";
 import {
   InventoryImportModal,
   type InventoryImportTarget,
@@ -59,10 +61,14 @@ export const Route = createFileRoute("/inventory")({
   component: InventoryPage,
 });
 
-type InventorySubTab = "products" | "categories" | "warehouses" | "branches" | "units" | "bom" | "stock_movements" | "stocktaking" | "replenishment" | "wastage";
+type InventorySubTab = "products" | "categories" | "warehouses" | "branches" | "units" | "bom" | "stock_movements" | "stocktaking" | "replenishment" | "branch_approvals" | "wastage";
 
 function InventoryPage() {
   const { t, pick, money, n, dir } = useI18n();
+  const { requests: branchApprovalRequests } = useBranchInventoryStore();
+  const pendingBranchApprovals = branchApprovalRequests.filter(
+    (r) => r.status === "pending_approval"
+  ).length;
   const [activeTab, setActiveTab] = useState<InventorySubTab>(() => {
     if (typeof window !== "undefined") {
       const p = new URLSearchParams(window.location.search).get("tab");
@@ -71,6 +77,7 @@ function InventoryPage() {
         p === "movements" ||
         p === "stocktaking" ||
         p === "replenishment" ||
+        p === "branch_approvals" ||
         p === "wastage" ||
         p === "products" ||
         p === "categories" ||
@@ -178,6 +185,12 @@ function InventoryPage() {
       icon: ClipboardCheck,
     },
     {
+      id: "branch_approvals",
+      label: { ar: "موافقات مخزون الفروع", en: "Branch Stock Approvals" },
+      icon: ClipboardCheck,
+      ...(pendingBranchApprovals > 0 ? { badge: pendingBranchApprovals } : {}),
+    },
+    {
       id: "replenishment",
       label: { ar: "طلبات الفروع والتحويلات", en: "Branch Replenishment" },
       icon: ArrowLeftRight,
@@ -251,7 +264,7 @@ function InventoryPage() {
             <span>{pick({ ar: "حركات المخزون", en: "Stock Movements" })}</span>
           </Btn>
 
-          {activeTab !== "branches" && activeTab !== "stock_movements" && activeTab !== "stocktaking" && (
+          {activeTab !== "branches" && activeTab !== "stock_movements" && activeTab !== "stocktaking" && activeTab !== "branch_approvals" && (
             <Btn
               variant="outline"
               size="sm"
@@ -539,6 +552,17 @@ function InventoryPage() {
             warehouses={warehouses}
             onRecordMove={recordStockMove}
             onRefresh={refreshStockMoves}
+          />
+        )}
+
+        {activeTab === "branch_approvals" && (
+          <BranchInventoryPanel
+            mode="central"
+            products={products}
+            categories={categories}
+            warehouses={warehouses}
+            onRecordMove={recordStockMove}
+            onRefreshInventory={refreshStockMoves}
           />
         )}
 
