@@ -115,6 +115,9 @@ export function ProductsTab({
   // ── Inline Row Edit State ──────────────────────────────────────────
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
   const [savingRowId, setSavingRowId] = useState<string | null>(null);
+  const [inlineBranchMenuOpen, setInlineBranchMenuOpen] = useState(false);
+  const [inlineBranchSearch, setInlineBranchSearch] = useState("");
+  const inlineBranchDropdownRef = useRef<HTMLDivElement | null>(null);
   const [rowDraft, setRowDraft] = useState<{
     sku: string;
     nameAr: string;
@@ -122,6 +125,7 @@ export function ProductsTab({
     categoryId: string;
     group: string;
     branchId: string;
+    branchIds: string[];
     qty: string;
     costPrice: string;
     sellingPrice: string;
@@ -133,6 +137,7 @@ export function ProductsTab({
     categoryId: "",
     group: "",
     branchId: "ALL",
+    branchIds: [],
     qty: "0",
     costPrice: "0",
     sellingPrice: "0",
@@ -150,6 +155,12 @@ export function ProductsTab({
     const handleOutsideClick = (e: MouseEvent) => {
       if (importDropdownRef.current && !importDropdownRef.current.contains(e.target as Node)) {
         setIsImportDropdownOpen(false);
+      }
+      if (
+        inlineBranchDropdownRef.current &&
+        !inlineBranchDropdownRef.current.contains(e.target as Node)
+      ) {
+        setInlineBranchMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", handleOutsideClick);
@@ -1033,14 +1044,26 @@ export function ProductsTab({
   };
 
   const startInlineEdit = (p: InventoryProduct) => {
+    const effIds = getEffectiveProductBranchIds(p).map((bid) => {
+      const matched = branches.find(
+        (b) =>
+          String(b.id).trim().toLowerCase() === bid ||
+          (b.code && String(b.code).trim().toLowerCase() === bid)
+      );
+      return matched ? matched.id : bid;
+    });
+    const uniqueIds = Array.from(new Set(effIds));
     setEditingRowId(p.id);
+    setInlineBranchMenuOpen(false);
+    setInlineBranchSearch("");
     setRowDraft({
       sku: p.sku || "",
       nameAr: p.name?.ar || "",
       nameEn: p.name?.en || "",
       categoryId: p.categoryId || "",
       group: p.group || "",
-      branchId: p.branchId || "ALL",
+      branchId: uniqueIds.length > 0 ? uniqueIds[0] : "ALL",
+      branchIds: uniqueIds,
       qty: String(p.qty ?? 0),
       costPrice: String(p.costPrice ?? 0),
       sellingPrice: String(p.sellingPrice ?? 0),
@@ -1050,6 +1073,8 @@ export function ProductsTab({
 
   const cancelInlineEdit = () => {
     setEditingRowId(null);
+    setInlineBranchMenuOpen(false);
+    setInlineBranchSearch("");
   };
 
   const saveInlineRow = async (p: InventoryProduct) => {
@@ -1071,7 +1096,8 @@ export function ProductsTab({
       name: { ar: nextNameAr, en: nextNameEn },
       categoryId: rowDraft.categoryId || undefined,
       group: rowDraft.group.trim(),
-      branchId: rowDraft.branchId === "ALL" ? "ALL" : rowDraft.branchId,
+      branchId: rowDraft.branchIds.length > 0 ? rowDraft.branchIds[0] : "ALL",
+      branchIds: rowDraft.branchIds,
       costPrice: !isNaN(nextCost) && nextCost >= 0 ? Math.round(nextCost * 100) / 100 : p.costPrice,
       sellingPrice: !isNaN(nextSelling) && nextSelling >= 0 ? Math.round(nextSelling * 100) / 100 : p.sellingPrice,
       showOnPos: rowDraft.showOnPos,
@@ -1089,6 +1115,8 @@ export function ProductsTab({
       await onUpdateProduct(p.id, updates);
       toast.success(pick("تم حفظ التعديل في قاعدة البيانات", "Row saved to database"));
       setEditingRowId(null);
+      setInlineBranchMenuOpen(false);
+      setInlineBranchSearch("");
     } catch (err) {
       console.error("Inline row save failed:", err);
       toast.error(pick("تعذر حفظ التعديل في قاعدة البيانات", "Failed to save row to database"));
@@ -2008,19 +2036,136 @@ export function ProductsTab({
                     {/* Warehouse / Branch Scope */}
                     <Td className="text-xs text-muted-foreground">
                       {isRowEditing ? (
-                        <select
-                          value={rowDraft.branchId}
-                          onChange={(e) => setRowDraft((d) => ({ ...d, branchId: e.target.value }))}
-                          onKeyDown={(e) => handleRowKeyDown(e, p)}
-                          className="w-full min-w-[140px] rounded-md border border-primary/50 bg-background px-2 py-1 text-[11px] font-semibold text-foreground"
-                        >
-                          <option value="ALL">{pick("🌐 كل الفروع", "🌐 All Branches")}</option>
-                          {branches.map((b) => (
-                            <option key={b.id} value={b.id}>
-                              📍 {pick(b.name.ar, b.name.en)}
-                            </option>
-                          ))}
-                        </select>
+                        <div ref={inlineBranchDropdownRef} className="relative min-w-[155px]">
+                          <button
+                            type="button"
+                            onClick={() => setInlineBranchMenuOpen((o) => !o)}
+                            className="w-full flex items-center justify-between gap-1.5 rounded-md border border-primary/50 bg-background px-2 py-1 text-[11px] font-semibold text-foreground hover:border-primary transition-colors"
+                          >
+                            <span className="truncate">
+                              {rowDraft.branchIds.length === 0
+                                ? pick("🌐 كل الفروع", "🌐 All Branches")
+                                : (() => {
+                                    const firstBranch = branches.find(
+                                      (b) => b.id === rowDraft.branchIds[0]
+                                    );
+                                    const firstLabel = firstBranch
+                                      ? pick(firstBranch.name.ar, firstBranch.name.en)
+                                          .split(/[—–-]/)[0]!
+                                          .trim()
+                                          .split(/\s+/)
+                                          .slice(0, 2)
+                                          .join(" ")
+                                      : rowDraft.branchIds[0];
+                                    return rowDraft.branchIds.length === 1
+                                      ? firstLabel
+                                      : `${firstLabel} (+${rowDraft.branchIds.length - 1})`;
+                                  })()}
+                            </span>
+                            <ChevronDown className="size-3.5 shrink-0 opacity-70" />
+                          </button>
+
+                          {inlineBranchMenuOpen && (
+                            <div className="absolute z-50 mt-1 start-0 w-64 rounded-lg border border-border bg-popover text-popover-foreground shadow-xl p-2 space-y-1.5">
+                              {/* Search branches */}
+                              <div className="relative">
+                                <Search className="size-3.5 text-muted-foreground absolute start-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                <input
+                                  type="text"
+                                  value={inlineBranchSearch}
+                                  onChange={(e) => setInlineBranchSearch(e.target.value)}
+                                  placeholder={pick("بحث في الفروع...", "Search branches...")}
+                                  className="w-full rounded-md border border-input bg-background ps-7 pe-2 py-1 text-[11px] outline-none focus:ring-1 focus:ring-primary"
+                                />
+                              </div>
+
+                              {/* All Branches option */}
+                              <label className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[11px] font-bold cursor-pointer hover:bg-muted/70 border-b border-border/60">
+                                <input
+                                  type="checkbox"
+                                  checked={rowDraft.branchIds.length === 0}
+                                  onChange={() =>
+                                    setRowDraft((d) => ({
+                                      ...d,
+                                      branchId: "ALL",
+                                      branchIds: [],
+                                    }))
+                                  }
+                                  className="rounded border-input accent-primary"
+                                />
+                                <span>{pick("🌐 كل الفروع", "🌐 All Branches")}</span>
+                              </label>
+
+                              {/* Individual branches multi-select */}
+                              <div className="max-h-52 overflow-y-auto space-y-0.5 pe-0.5">
+                                {branches
+                                  .filter((b) => {
+                                    const q = inlineBranchSearch.trim().toLowerCase();
+                                    if (!q) return true;
+                                    return (
+                                      b.name.ar.toLowerCase().includes(q) ||
+                                      b.name.en.toLowerCase().includes(q) ||
+                                      (b.code || "").toLowerCase().includes(q)
+                                    );
+                                  })
+                                  .map((b) => {
+                                    const checked = rowDraft.branchIds.includes(b.id);
+                                    return (
+                                      <label
+                                        key={b.id}
+                                        className={cn(
+                                          "flex items-center gap-2 rounded-md px-2 py-1.5 text-[11px] cursor-pointer transition-colors",
+                                          checked
+                                            ? "bg-primary/10 text-primary font-semibold"
+                                            : "hover:bg-muted/60 text-foreground"
+                                        )}
+                                      >
+                                        <input
+                                          type="checkbox"
+                                          checked={checked}
+                                          onChange={() => {
+                                            setRowDraft((d) => {
+                                              const nextIds = checked
+                                                ? d.branchIds.filter((id) => id !== b.id)
+                                                : [...d.branchIds, b.id];
+                                              return {
+                                                ...d,
+                                                branchIds: nextIds,
+                                                branchId: nextIds.length > 0 ? nextIds[0] : "ALL",
+                                              };
+                                            });
+                                          }}
+                                          className="rounded border-input accent-primary shrink-0"
+                                        />
+                                        <span className="truncate">
+                                          📍 {pick(b.name.ar, b.name.en)}
+                                        </span>
+                                      </label>
+                                    );
+                                  })}
+                              </div>
+
+                              {/* Footer */}
+                              <div className="flex items-center justify-between pt-1.5 border-t border-border/60">
+                                <span className="text-[10px] text-muted-foreground font-medium">
+                                  {rowDraft.branchIds.length === 0
+                                    ? pick("كل الفروع", "All branches")
+                                    : pick(
+                                        `المحدد: ${rowDraft.branchIds.length}`,
+                                        `Selected: ${rowDraft.branchIds.length}`
+                                      )}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setInlineBranchMenuOpen(false)}
+                                  className="rounded-md bg-primary text-primary-foreground px-2.5 py-0.5 text-[11px] font-bold hover:opacity-90"
+                                >
+                                  {pick("تم", "Done")}
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       ) : (() => {
                         const effBranchIds = getEffectiveProductBranchIds(p);
                         if (effBranchIds.length === 0) {

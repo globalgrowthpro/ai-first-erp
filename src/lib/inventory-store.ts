@@ -1484,7 +1484,10 @@ export function useInventoryStore() {
     if (updates.isRawMaterial !== undefined) dbUpdate.is_raw_material = updates.isRawMaterial;
     if (updates.image !== undefined) dbUpdate.image_url = updates.image || null;
     if (updates.group !== undefined) dbUpdate.product_group = updates.group || null;
-    if (updates.branchId !== undefined) {
+    if (updates.branchIds !== undefined) {
+      const cleanIds = updates.branchIds.filter((b) => isValidUuid(b));
+      dbUpdate.branch_id = cleanIds.length > 0 ? cleanIds[0] : null;
+    } else if (updates.branchId !== undefined) {
       dbUpdate.branch_id = isValidUuid(updates.branchId) ? updates.branchId : null;
     }
     if (updates.showOnPos !== undefined) dbUpdate.show_on_pos = updates.showOnPos;
@@ -1493,14 +1496,62 @@ export function useInventoryStore() {
     if (updates.vipValidUntil !== undefined) dbUpdate.vip_valid_until = updates.vipValidUntil || null;
 
     // Optimistically update in-memory state so user edits take effect immediately
-    const normalizedUpdates = {
+    const cleanBranchIds =
+      updates.branchIds !== undefined
+        ? updates.branchIds.filter((b) => isValidUuid(b))
+        : undefined;
+    const normalizedUpdates: Partial<InventoryProduct> = {
       ...updates,
-      ...(updates.branchId !== undefined
-        ? { branchId: isValidUuid(updates.branchId) ? updates.branchId : undefined }
-        : {}),
+      ...(cleanBranchIds !== undefined
+        ? {
+            branchIds: cleanBranchIds.length > 0 ? cleanBranchIds : undefined,
+            branchId: cleanBranchIds.length > 0 ? cleanBranchIds[0] : undefined,
+          }
+        : updates.branchId !== undefined
+          ? {
+              branchId: isValidUuid(updates.branchId) ? updates.branchId : undefined,
+              branchIds: isValidUuid(updates.branchId) ? [updates.branchId] : undefined,
+            }
+          : {}),
     };
+    const prevProd = dbProducts.find((p) => p.id === id);
     dbProducts = dbProducts.map((p) => (p.id === id ? { ...p, ...normalizedUpdates } : p));
     notify();
+
+    // Persist multi-branch assignments into company_settings.branding.productBranchAssignments
+    if (updates.branchIds !== undefined || updates.branchId !== undefined) {
+      try {
+        const skuKey = String(updates.sku || prevProd?.sku || "").trim().toUpperCase();
+        if (skuKey) {
+          const { data: csRow } = (await supabase
+            .from("company_settings")
+            .select("id, branding")
+            .limit(1)
+            .maybeSingle()) as { data: any };
+          if (csRow?.id) {
+            const branding = csRow.branding || {};
+            const map = { ...(branding.productBranchAssignments || {}) };
+            const finalList =
+              cleanBranchIds !== undefined
+                ? cleanBranchIds
+                : updates.branchId && isValidUuid(updates.branchId)
+                  ? [updates.branchId]
+                  : [];
+            if (finalList.length > 0) {
+              map[skuKey] = finalList;
+            } else {
+              delete map[skuKey];
+            }
+            await supabase
+              .from("company_settings")
+              .update({ branding: { ...branding, productBranchAssignments: map } } as any)
+              .eq("id", csRow.id);
+          }
+        }
+      } catch (err) {
+        console.warn("Multi-branch assignment sync warning:", err);
+      }
+    }
 
     if (Object.keys(dbUpdate).length > 0) {
       try {
