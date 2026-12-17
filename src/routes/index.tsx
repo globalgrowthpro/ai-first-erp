@@ -612,17 +612,9 @@ function Dashboard() {
               </Btn>
             )}
             {!isBranchScoped && (
-              <>
-                <Link to="/reports">
-                  <Btn variant="outline">{t("ceoReport")}</Btn>
-                </Link>
-                <Link to="/ai">
-                  <Btn>
-                    <Sparkles className="size-4" />
-                    {t("askAi")}
-                  </Btn>
-                </Link>
-              </>
+              <Link to="/reports">
+                <Btn variant="outline">{t("ceoReport")}</Btn>
+              </Link>
             )}
           </div>
         }
