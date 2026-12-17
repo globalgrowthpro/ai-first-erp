@@ -3151,7 +3151,7 @@ function UserFormModal({
                     >
                       {deptList.map((d) => (
                         <option key={d.id} value={d.id}>
-                          {pick(d.name.ar, d.name.en)} ({d.code})
+                          {pick(d.name.ar, d.name.en)}
                         </option>
                       ))}
                     </select>
@@ -3180,7 +3180,7 @@ function UserFormModal({
                     <label className="block text-xs font-bold text-foreground mb-1.5 flex items-center justify-between">
                       <span className="flex items-center gap-1.5">
                         <MapPin className="w-3.5 h-3.5 text-primary" />
-                        <span>{lang === "ar" ? "الفرع التابع له (Branch)" : "Assigned Branch"}</span>
+                        <span>{lang === "ar" ? "الفرع التابع له" : "Assigned Branch"}</span>
                       </span>
                       <span className="text-[11px] text-muted-foreground font-normal">
                         {lang === "ar"
@@ -3205,7 +3205,7 @@ function UserFormModal({
                       </option>
                       {branchesList.map((b) => (
                         <option key={b.id} value={b.nameAr}>
-                          {pick(b.nameAr, b.nameEn)} {b.code ? `(${b.code})` : ""}
+                          {pick(b.nameAr, b.nameEn)}
                         </option>
                       ))}
                     </select>
@@ -3601,7 +3601,7 @@ function UserFormModal({
                             <option value="">{lang === "ar" ? "-- اختر الفرع المصرّح به --" : "-- Select Authorized Branch --"}</option>
                             {branchesList.map((b) => (
                               <option key={b.id} value={b.nameAr}>
-                                {pick(b.nameAr, b.nameEn)} {b.code ? `(${b.code})` : ""}
+                                {pick(b.nameAr, b.nameEn)}
                               </option>
                             ))}
                           </select>
