@@ -5916,9 +5916,10 @@
               try {
                 const vipCache = {};
                 for (const item of mapped) {
-                  if (item.vipPrice && item.vipPrice > 0) {
+                  const hasPerClientVip = Array.isArray(item.vipClientIds) && item.vipClientIds.some(e => String(e || "").includes("::"));
+                  if ((item.vipPrice && item.vipPrice > 0) || hasPerClientVip) {
                     vipCache[String(item.sku || item.id).toUpperCase()] = {
-                      vipPrice: item.vipPrice,
+                      vipPrice: item.vipPrice || 0,
                       vipClientIds: item.vipClientIds || [],
                       vipValidUntil: item.vipValidUntil || null,
                     };
@@ -7714,38 +7715,74 @@
       }
     }
 
+    function parseOfflineVipClientEntry(entry) {
+      const raw = String(entry || "").trim();
+      const idx = raw.lastIndexOf("::");
+      if (idx > 0) {
+        const keyPart = raw.slice(0, idx).trim();
+        const pricePart = Number(raw.slice(idx + 2).trim());
+        if (keyPart && !isNaN(pricePart) && pricePart > 0) {
+          return { clientKey: keyPart, customPrice: pricePart };
+        }
+      }
+      return { clientKey: raw, customPrice: null };
+    }
+
     function getOfflineVipPrice(prod, customer) {
       const standardPrice = Number(prod && prod.price) || 0;
       if (!prod) {
         return { isVipApplied: false, effectivePrice: standardPrice, discountAmount: 0 };
       }
-      const cachedRule = (!prod.vipPrice || !(Array.isArray(prod.vipClientIds) && prod.vipClientIds.length > 0))
+      const hasInlineIds = Array.isArray(prod.vipClientIds) && prod.vipClientIds.length > 0;
+      const cachedRule = (!prod.vipPrice && !hasInlineIds)
         ? (getCachedOfflineVipRule(prod.sku) || getCachedOfflineVipRule(prod.id))
         : null;
-      const vipPriceNum = Number(prod.vipPrice || (cachedRule && cachedRule.vipPrice) || 0);
-      const ids = (Array.isArray(prod.vipClientIds) && prod.vipClientIds.length > 0)
+      const defaultVipPrice = Number(prod.vipPrice || (cachedRule && cachedRule.vipPrice) || 0);
+      const ids = hasInlineIds
         ? prod.vipClientIds
         : (cachedRule && Array.isArray(cachedRule.vipClientIds) ? cachedRule.vipClientIds : []);
       const validUntil = prod.vipValidUntil || (cachedRule && cachedRule.vipValidUntil) || null;
 
-      if (!vipPriceNum || vipPriceNum <= 0) {
-        return { isVipApplied: false, effectivePrice: standardPrice, discountAmount: 0 };
-      }
       if (!customer || !customer.id || customer.id === "walkin") {
         return { isVipApplied: false, effectivePrice: standardPrice, discountAmount: 0 };
       }
+
       const targetId = String(customer.id || "").trim().toLowerCase();
       const targetName = String(customer.name || "").trim().toLowerCase();
-      const isGlobal = ids.some(c => {
-        const s = String(c || "").trim().toLowerCase();
-        return s === "all_vip" || s === "all" || s === "*";
-      });
-      const matchesClient = isGlobal || ids.some(c => {
-        const s = String(c || "").trim().toLowerCase();
-        if (!s) return false;
-        return s === targetId || (targetName && (s === targetName || targetName.includes(s) || s.includes(targetName)));
-      });
-      if (!matchesClient) {
+      const parsed = ids.map(parseOfflineVipClientEntry).filter(e => Boolean(e.clientKey));
+
+      let matchedCustomPrice = null;
+      let matchedClientPlain = false;
+      let isGlobal = false;
+      let globalCustomPrice = null;
+
+      for (const entry of parsed) {
+        const s = entry.clientKey.toLowerCase();
+        if (s === "all_vip" || s === "all" || s === "*") {
+          isGlobal = true;
+          if (entry.customPrice && entry.customPrice > 0) globalCustomPrice = entry.customPrice;
+          continue;
+        }
+        const isMatch = s === targetId || (targetName && (s === targetName || targetName.includes(s) || s.includes(targetName)));
+        if (isMatch) {
+          if (entry.customPrice && entry.customPrice > 0) {
+            matchedCustomPrice = entry.customPrice;
+            break;
+          }
+          matchedClientPlain = true;
+        }
+      }
+
+      let resolvedVip = 0;
+      if (matchedCustomPrice && matchedCustomPrice > 0) {
+        resolvedVip = matchedCustomPrice;
+      } else if (matchedClientPlain && defaultVipPrice > 0) {
+        resolvedVip = defaultVipPrice;
+      } else if (isGlobal) {
+        resolvedVip = globalCustomPrice || defaultVipPrice;
+      }
+
+      if (!resolvedVip || resolvedVip <= 0) {
         return { isVipApplied: false, effectivePrice: standardPrice, discountAmount: 0 };
       }
       if (validUntil) {
@@ -7756,8 +7793,8 @@
       }
       return {
         isVipApplied: true,
-        effectivePrice: vipPriceNum,
-        discountAmount: Math.max(0, Math.round((standardPrice - vipPriceNum) * 100) / 100)
+        effectivePrice: resolvedVip,
+        discountAmount: Math.max(0, Math.round((standardPrice - resolvedVip) * 100) / 100)
       };
     }
 

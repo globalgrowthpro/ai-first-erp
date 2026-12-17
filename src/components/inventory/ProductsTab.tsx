@@ -46,6 +46,9 @@ import {
   type BomComponentItem,
   calculateBuildableQuantity,
   getCategoryStyle,
+  parseVipClientEntry,
+  formatVipClientEntry,
+  hasAnyVipPricing,
 } from "@/lib/inventory-store";
 import { usePartnersStore } from "@/lib/partners-store";
 
@@ -771,9 +774,9 @@ export function ProductsTab({
       if (selectedWarehouse !== "all" && p.warehouseId !== selectedWarehouse) return false;
       if (selectedGroup !== "all" && p.group !== selectedGroup) return false;
       if (selectedVipFilter !== "all") {
-        const hasVip = Boolean(p.vipPrice && Number(p.vipPrice) > 0);
+        const hasVip = hasAnyVipPricing(p);
         if (!hasVip) return false;
-        const ids = p.vipClientIds || [];
+        const ids = (p.vipClientIds || []).map((c) => parseVipClientEntry(c).clientKey);
         const isGlobalVip = ids.some((c) => c === "ALL_VIP" || c === "*" || String(c).toLowerCase() === "all");
         if (selectedVipFilter === "ALL_VIP") {
           if (!isGlobalVip) return false;
@@ -926,13 +929,31 @@ export function ProductsTab({
           updates.vipPrice = undefined;
           updates.vipClientIds = [];
           updates.vipValidUntil = undefined;
-        } else if (bulkVipMode === "set" && bulkVipValue.trim() !== "" && !isNaN(vipNum) && vipNum > 0) {
-          updates.vipPrice = Math.round(vipNum * 100) / 100;
-          updates.vipClientIds = [bulkVipClient];
-          if (bulkVipValidUntil) updates.vipValidUntil = bulkVipValidUntil;
-        } else if (bulkVipMode === "discount_pct" && bulkVipValue.trim() !== "" && !isNaN(vipNum) && vipNum > 0) {
-          updates.vipPrice = Math.max(0, Math.round(nextSellingPrice * (1 - vipNum / 100) * 100) / 100);
-          updates.vipClientIds = [bulkVipClient];
+        } else if (
+          (bulkVipMode === "set" || bulkVipMode === "discount_pct") &&
+          bulkVipValue.trim() !== "" &&
+          !isNaN(vipNum) &&
+          vipNum > 0
+        ) {
+          const computedVip =
+            bulkVipMode === "set"
+              ? Math.round(vipNum * 100) / 100
+              : Math.max(0, Math.round(nextSellingPrice * (1 - vipNum / 100) * 100) / 100);
+          if (bulkVipClient === "ALL_VIP") {
+            updates.vipPrice = computedVip;
+            updates.vipClientIds = ["ALL_VIP"];
+          } else {
+            const clientObj = allClientOptions.find((c) => c.id === bulkVipClient || c.name === bulkVipClient);
+            const targetKey = clientObj?.name || bulkVipClient;
+            const existingEntries = (prod.vipClientIds || []).filter((e) => {
+              const k = parseVipClientEntry(e).clientKey;
+              return k !== "ALL_VIP" && k !== targetKey && k !== bulkVipClient;
+            });
+            updates.vipClientIds = [...existingEntries, formatVipClientEntry(targetKey, computedVip)];
+            if (!prod.vipPrice || prod.vipPrice <= 0) {
+              updates.vipPrice = computedVip;
+            }
+          }
           if (bulkVipValidUntil) updates.vipValidUntil = bulkVipValidUntil;
         }
 
@@ -2100,17 +2121,37 @@ export function ProductsTab({
                             +{money(p.vat)} {pick("ضريبة", "VAT")}
                           </div>
                         )}
-                        {p.vipPrice && p.vipPrice > 0 && (
-                          <div
-                            className="flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-400 font-extrabold mt-0.5 whitespace-nowrap cursor-help"
-                            title={pick(
-                              `سعر VIP خاص (${money(p.vipPrice)}) مخصص لـ: ${p.vipClientIds?.includes("ALL_VIP") ? "جميع عملاء VIP" : (p.vipClientIds && p.vipClientIds.length > 0 ? p.vipClientIds.join("، ") : "عملاء محددين")} ${p.vipValidUntil ? `— صالح حتى: ${p.vipValidUntil}` : ""}`,
-                              `VIP Price (${money(p.vipPrice)}) for ${p.vipClientIds?.includes("ALL_VIP") ? "All VIP Clients" : (p.vipClientIds?.join(", ") || "Selected Clients")} ${p.vipValidUntil ? `— Valid until: ${p.vipValidUntil}` : ""}`
-                            )}
-                          >
-                            <span>⭐ VIP: {money(p.vipPrice)}</span>
-                          </div>
-                        )}
+                        {hasAnyVipPricing(p) && (() => {
+                          const parsedVipEntries = (p.vipClientIds || [])
+                            .map((raw) => parseVipClientEntry(raw))
+                            .filter((e) => Boolean(e.clientKey));
+                          const customPrices = parsedVipEntries
+                            .map((e) => e.customPrice)
+                            .filter((pr): pr is number => Boolean(pr && pr > 0));
+                          const tooltipEntries = parsedVipEntries.map((e) => {
+                            if (e.clientKey === "ALL_VIP") return pick("جميع عملاء VIP", "All VIP Clients");
+                            return e.customPrice ? `${e.clientKey}: ${money(e.customPrice)}` : e.clientKey;
+                          });
+                          const minCustom = customPrices.length > 0 ? Math.min(...customPrices) : 0;
+                          const maxCustom = customPrices.length > 0 ? Math.max(...customPrices) : 0;
+                          const badgeLabel =
+                            customPrices.length > 1 && minCustom !== maxCustom
+                              ? `⭐ VIP (${customPrices.length}): ${money(minCustom)}–${money(maxCustom)}`
+                              : customPrices.length >= 1
+                              ? `⭐ VIP (${customPrices.length}): ${money(customPrices[0]!)}`
+                              : `⭐ VIP: ${money(p.vipPrice || 0)}`;
+                          return (
+                            <div
+                              className="flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-400 font-extrabold mt-0.5 whitespace-nowrap cursor-help"
+                              title={pick(
+                                `أسعار VIP: ${tooltipEntries.join("، ") || (p.vipPrice ? money(p.vipPrice) : "")}${p.vipValidUntil ? ` — صالح حتى: ${p.vipValidUntil}` : ""}`,
+                                `VIP Prices: ${tooltipEntries.join(", ") || (p.vipPrice ? money(p.vipPrice) : "")}${p.vipValidUntil ? ` — Valid until: ${p.vipValidUntil}` : ""}`
+                              )}
+                            >
+                              <span>{badgeLabel}</span>
+                            </div>
+                          );
+                        })()}
                       </div>
                       )}
                     </Td>
@@ -2935,11 +2976,11 @@ export function ProductsTab({
                         </div>
                       </div>
 
-                      {/* Selected Chips */}
+                      {/* Selected Chips with Per-Client Custom VIP Price */}
                       {selectedVipClientIds.length > 0 && (
-                        <div className="flex flex-wrap gap-1 p-2 rounded-lg bg-amber-500/10 border border-amber-500/25 max-h-24 overflow-y-auto">
-                          {selectedVipClientIds.includes("ALL_VIP") ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-bold shadow-xs">
+                        <div className="flex flex-col gap-1.5 p-2 rounded-lg bg-amber-500/10 border border-amber-500/25 max-h-44 overflow-y-auto">
+                          {selectedVipClientIds.some((e) => parseVipClientEntry(e).clientKey === "ALL_VIP") ? (
+                            <span className="inline-flex items-center justify-between gap-1.5 px-2.5 py-1 rounded-md bg-amber-500 text-white text-[10px] font-bold shadow-xs">
                               <span>⭐ {pick("جميع عملاء VIP المسجلين في النظام", "All VIP Clients System-wide")}</span>
                               <button
                                 type="button"
@@ -2951,32 +2992,69 @@ export function ProductsTab({
                               </button>
                             </span>
                           ) : (
-                            selectedVipClientIds.map((clientId) => {
-                              const clientObj = allClientOptions.find((c) => c.name === clientId || c.id === clientId);
-                              const displayName = clientObj?.name || clientId;
-                              return (
-                                <span
-                                  key={clientId}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-background border border-amber-500/35 text-foreground text-[10px] font-extrabold shadow-2xs"
-                                >
-                                  <span>🏢 {displayName}</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => setSelectedVipClientIds((prev) => prev.filter((id) => id !== clientId))}
-                                    className="text-muted-foreground hover:text-destructive rounded p-0.5 cursor-pointer"
-                                    title={pick("إزالة", "Remove")}
+                            <>
+                              <div className="text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                                {pick(
+                                  "💡 يمكنك تعيين سعر مخصص مختلف لكل عميل (أو تركه فارغاً لاستخدام السعر الافتراضي أعلاه):",
+                                  "💡 Set a custom price per client (or leave blank to use the default VIP price above):"
+                                )}
+                              </div>
+                              {selectedVipClientIds.map((rawEntry) => {
+                                const parsed = parseVipClientEntry(rawEntry);
+                                const clientKey = parsed.clientKey;
+                                const clientObj = allClientOptions.find((c) => c.name === clientKey || c.id === clientKey);
+                                const displayName = clientObj?.name || clientKey;
+                                return (
+                                  <div
+                                    key={clientKey}
+                                    className="flex items-center justify-between gap-2 px-2 py-1 rounded-md bg-background border border-amber-500/35 text-foreground text-[11px] font-extrabold shadow-2xs"
                                   >
-                                    <X className="size-2.5" />
-                                  </button>
-                                </span>
-                              );
-                            })
+                                    <span className="truncate flex-1">🏢 {displayName}</span>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        step="any"
+                                        value={parsed.customPrice !== undefined ? parsed.customPrice : ""}
+                                        onChange={(e) => {
+                                          const rawVal = e.target.value;
+                                          const numVal = rawVal !== "" ? Number(rawVal) : undefined;
+                                          const nextEntry = formatVipClientEntry(clientKey, numVal);
+                                          setSelectedVipClientIds((prev) =>
+                                            prev.map((item) =>
+                                              parseVipClientEntry(item).clientKey === clientKey ? nextEntry : item
+                                            )
+                                          );
+                                        }}
+                                        placeholder={vipPrice !== undefined ? String(vipPrice) : String(sellingPrice || 0)}
+                                        className="w-20 rounded border border-amber-500/50 bg-secondary/30 px-2 py-0.5 text-xs font-mono font-bold text-center focus:outline-none focus:ring-1 focus:ring-amber-500"
+                                      />
+                                      <span className="text-[10px] text-muted-foreground font-bold">
+                                        {pick("ج.م", "EGP")}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setSelectedVipClientIds((prev) =>
+                                            prev.filter((item) => parseVipClientEntry(item).clientKey !== clientKey)
+                                          )
+                                        }
+                                        className="text-muted-foreground hover:text-destructive rounded p-0.5 cursor-pointer"
+                                        title={pick("إزالة", "Remove")}
+                                      >
+                                        <X className="size-3" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </>
                           )}
                         </div>
                       )}
 
                       {/* Client List with Search */}
-                      {!selectedVipClientIds.includes("ALL_VIP") && (
+                      {!selectedVipClientIds.some((e) => parseVipClientEntry(e).clientKey === "ALL_VIP") && (
                         <div className="rounded-lg border border-border bg-background p-2 space-y-2">
                           <div className="relative">
                             <Search className="absolute start-2.5 top-1/2 -translate-y-1/2 size-3 text-muted-foreground" />
@@ -2995,7 +3073,10 @@ export function ProductsTab({
                               </div>
                             ) : (
                               filteredClientOptions.map((c) => {
-                                const isSelected = selectedVipClientIds.includes(c.name) || (c.id && selectedVipClientIds.includes(c.id));
+                                const isSelected = selectedVipClientIds.some((item) => {
+                                  const k = parseVipClientEntry(item).clientKey;
+                                  return k === c.name || (Boolean(c.id) && k === c.id);
+                                });
                                 return (
                                   <label
                                     key={c.id || c.name}
@@ -3012,9 +3093,17 @@ export function ProductsTab({
                                       onChange={(e) => {
                                         const val = c.name;
                                         if (e.target.checked) {
-                                          setSelectedVipClientIds((prev) => [...prev.filter((id) => id !== "ALL_VIP"), val]);
+                                          setSelectedVipClientIds((prev) => [
+                                            ...prev.filter((item) => parseVipClientEntry(item).clientKey !== "ALL_VIP"),
+                                            formatVipClientEntry(val, vipPrice),
+                                          ]);
                                         } else {
-                                          setSelectedVipClientIds((prev) => prev.filter((id) => id !== val && id !== c.id));
+                                          setSelectedVipClientIds((prev) =>
+                                            prev.filter((item) => {
+                                              const k = parseVipClientEntry(item).clientKey;
+                                              return k !== val && k !== c.id;
+                                            })
+                                          );
                                         }
                                       }}
                                       className="rounded border-border text-amber-600 focus:ring-amber-500 size-3.5 cursor-pointer shrink-0"
