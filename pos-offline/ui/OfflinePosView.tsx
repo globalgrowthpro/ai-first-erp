@@ -669,22 +669,37 @@ export const OfflinePosView: React.FC = () => {
 
   const termCfg = offlinePosEngine.getTerminalConfig();
 
-  const defaultCategories = [
-    { id: "all", ar: "الكل", icon: "✨" },
-    { id: "عشاق الرز", ar: "عشاق الرز", icon: "🍲" },
-    { id: "الفتة", ar: "الفتة الملكية", icon: "🍨" },
-    { id: "دنيا الدلع", ar: "دنيا الدلع والمدلعة", icon: "🍯" },
-    { id: "الطواجن", ar: "طواجن ساخنة", icon: "🍲" },
-  ];
+  // Dynamic categories computed from loaded products (7 in header: All + top 6)
+  const dynamicAllCategories = React.useMemo(() => {
+    const iconMap: Record<string, string> = {
+      "عشاق الرز": "🍲",
+      "الفتة": "🍨",
+      "الفتة الملكية": "🍨",
+      "دنيا الدلع": "🍯",
+      "الطواجن": "🍲",
+      "طواجن ساخنة": "🍲",
+      "كيك وتشييز": "🍰",
+      "كشري الحلو": "🍧",
+      "القشطوطة": "🍮",
+      "علب الهدايا": "🎁",
+      "شاورما الوزير": "🌯",
+      "مشروبات وإضافات": "🥤",
+      "آيس كريم": "🍨",
+      "أضافات": "🍯",
+    };
+    const counts = new Map<string, number>();
+    for (const p of products) {
+      const cat = (p.category || "").trim();
+      if (cat) counts.set(cat, (counts.get(cat) || 0) + 1);
+    }
+    const sorted = Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([cat]) => ({ id: cat, ar: cat, icon: iconMap[cat] || "🏷️" }));
+    return [{ id: "all", ar: "الكل", icon: "✨" }, ...sorted];
+  }, [products]);
 
-  const dropdownCategories = [
-    { id: "كيك وتشييز", ar: "كيك وتشيز كيك", icon: "🍰" },
-    { id: "كشري الحلو", ar: "كشري الحلو الملكي", icon: "🍧" },
-    { id: "القشطوطة", ar: "القشطوطة الأصلية", icon: "🍮" },
-    { id: "علب الهدايا", ar: "علب هدايا وبوكسات", icon: "🎁" },
-    { id: "شاورما الوزير", ar: "شاورما الحلو", icon: "🌯" },
-    { id: "مشروبات وإضافات", ar: "مشروبات وإضافات", icon: "🥤" },
-  ];
+  const defaultCategories = dynamicAllCategories.slice(0, 7);
+  const dropdownCategories = dynamicAllCategories.slice(7);
 
   const isDropdownCategoryActive = dropdownCategories.some((c) => c.id === selectedCategory);
   const activeDropdownCategory = dropdownCategories.find((c) => c.id === selectedCategory);
@@ -1088,7 +1103,8 @@ export const OfflinePosView: React.FC = () => {
               })}
             </div>
 
-            <div className="relative shrink-0">
+            {dropdownCategories.length > 0 && (
+              <div className="relative shrink-0">
               <button
                 type="button"
                 onClick={() => setIsMoreCatOpen(!isMoreCatOpen)}
@@ -1148,7 +1164,8 @@ export const OfflinePosView: React.FC = () => {
                   </div>
                 </div>
               )}
-            </div>
+              </div>
+            )}
           </div>
 
           {/* Products Grid */}

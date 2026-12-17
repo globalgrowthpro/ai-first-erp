@@ -1548,34 +1548,41 @@ export function PosPage() {
     });
   }, [inventoryProducts, inventoryCategories, inventoryBoms, activeBranch, lang]);
 
-  // Dynamic Categories synced with inventory products
+  // Dynamic Categories synced 100% with live inventory products & categories (sorted by product count)
   const allPosCategories = useMemo(() => {
-    const items = [{ id: "all", ar: "الكل", en: "All Items", icon: "✨" }];
-    const seen = new Set<string>(["all"]);
+    const counts = new Map<string, number>();
+    const enMap = new Map<string, string>();
 
-    // Categories that currently exist in inventory sellable products
+    for (const c of inventoryCategories) {
+      const nameAr = c.name?.ar?.trim();
+      if (nameAr) {
+        if (!counts.has(nameAr)) counts.set(nameAr, 0);
+        if (c.name?.en) enMap.set(nameAr, c.name.en);
+      }
+    }
+
     for (const prod of catalogProducts) {
-      if (prod.category && !seen.has(prod.category)) {
-        seen.add(prod.category);
-        const match = POS_CATEGORIES.find((c) => c.id === prod.category || c.ar === prod.category);
-        items.push({
-          id: prod.category,
-          ar: match ? match.ar : prod.category,
-          en: match ? match.en : prod.category,
-          icon: match?.icon || "🏷️",
-        });
+      const cat = prod.category?.trim();
+      if (cat) {
+        counts.set(cat, (counts.get(cat) || 0) + 1);
       }
     }
 
-    // Retain standard POS category tabs if not yet added
-    for (const c of POS_CATEGORIES) {
-      if (!seen.has(c.id) && !seen.has(c.ar)) {
-        seen.add(c.id);
-        items.push(c);
-      }
-    }
-    return items;
-  }, [catalogProducts]);
+    const dynamicCats = Array.from(counts.entries())
+      .filter(([, count]) => count > 0)
+      .sort((a, b) => b[1] - a[1])
+      .map(([catName]) => {
+        const match = POS_CATEGORIES.find((c) => c.id === catName || c.ar === catName);
+        return {
+          id: catName,
+          ar: catName,
+          en: enMap.get(catName) || match?.en || catName,
+          icon: match?.icon || "🏷️",
+        };
+      });
+
+    return [{ id: "all", ar: "الكل", en: "All Items", icon: "✨" }, ...dynamicCats];
+  }, [catalogProducts, inventoryCategories]);
 
   // Catalog State
   const [activeCategory, setActiveCategory] = useState("all");
@@ -1584,9 +1591,9 @@ export function PosPage() {
   const [isMoreCatOpen, setIsMoreCatOpen] = useState(false);
   const moreCatRef = useRef<HTMLDivElement>(null);
 
-  // 5 Categories by default & remaining categories in dropdown list
-  const defaultCategories = useMemo(() => allPosCategories.slice(0, 5), [allPosCategories]);
-  const dropdownCategories = useMemo(() => allPosCategories.slice(5), [allPosCategories]);
+  // 7 Categories in header (All + top 6 dynamic) & remaining categories in dropdown list
+  const defaultCategories = useMemo(() => allPosCategories.slice(0, 7), [allPosCategories]);
+  const dropdownCategories = useMemo(() => allPosCategories.slice(7), [allPosCategories]);
   const activeDropdownCat = useMemo(
     () => dropdownCategories.find((c) => c.id === activeCategory),
     [dropdownCategories, activeCategory]
@@ -2995,7 +3002,8 @@ export function PosPage() {
             </div>
 
             {/* Dropdown Menu for Other Categories */}
-            <div className="relative shrink-0" ref={moreCatRef}>
+            {dropdownCategories.length > 0 && (
+              <div className="relative shrink-0" ref={moreCatRef}>
               <button
                 type="button"
                 onClick={() => setIsMoreCatOpen(!isMoreCatOpen)}
@@ -3055,7 +3063,8 @@ export function PosPage() {
                   </div>
                 </div>
               )}
-            </div>
+              </div>
+            )}
           </div>
 
           {/* Products Grid */}

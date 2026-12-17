@@ -519,17 +519,17 @@
         </div>
 
         <!-- Dropdown for Remaining Categories -->
-        <div class="relative shrink-0">
+        <div id="cat-dropdown-wrapper" class="relative shrink-0">
           <button type="button" onclick="toggleCategoryDropdown()" id="cat-dropdown-btn" class="px-3.5 py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 bg-white border border-slate-200 text-slate-800 hover:bg-slate-50 cursor-pointer">
             <svg class="w-3.5 h-3.5 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            <span id="cat-dropdown-label">أقسام أخرى (6)</span>
+            <span id="cat-dropdown-label">أقسام أخرى</span>
             <span class="text-xs">📁</span>
           </button>
 
           <div id="cat-dropdown-menu" class="hidden absolute z-50 top-full mt-2 end-0 min-w-56 p-1.5 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200 shadow-2xl space-y-1">
             <div class="px-2.5 py-1.5 text-[10px] font-bold text-slate-500 uppercase border-b border-slate-100 flex items-center justify-between">
               <span>بقية الأقسام</span>
-              <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 font-mono font-bold">6</span>
+              <span id="cat-dropdown-count" class="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 font-mono font-bold">0</span>
             </div>
             <div class="max-h-64 overflow-y-auto space-y-0.5 p-0.5">
               <button onclick="filterCategory('كيك وتشييز', 'كيك وتشييز (17)')" class="w-full px-3 py-2 rounded-xl text-xs font-bold text-start flex items-center gap-2 hover:bg-slate-100 transition">
@@ -6156,9 +6156,13 @@
         if (!catEnMap[cat] && p.categoryNameEn) catEnMap[cat] = p.categoryNameEn;
       });
 
-      const uniqueCats = Object.keys(catCounts);
-      const top5Cats = uniqueCats.slice(0, 4);
-      const dropdownCats = uniqueCats.slice(4);
+      // Sort dynamic categories by product count descending; show 7 in header (All + top 6)
+      const uniqueCats = Object.keys(catCounts)
+        .filter(c => (catCounts[c] || 0) > 0)
+        .sort((a, b) => (catCounts[b] || 0) - (catCounts[a] || 0));
+      const topHeaderCats = uniqueCats.slice(0, 6);
+      const dropdownCats = uniqueCats.slice(6);
+      window.__posDropdownCatsCount = dropdownCats.length;
 
       const tabsContainer = document.getElementById("category-tabs-container");
       if (tabsContainer) {
@@ -6189,7 +6193,7 @@
           </button>
         `;
 
-        top5Cats.forEach(catName => {
+        topHeaderCats.forEach(catName => {
           const isActive = currentCategory === catName;
           const icon = catIcons[catName] || '🏷️';
           const count = catCounts[catName] || 0;
@@ -6205,7 +6209,15 @@
         tabsContainer.innerHTML = tabsHtml;
       }
 
-      // Update dropdown items & label
+      // Update dropdown items, visibility & label
+      const dropdownWrapper = document.getElementById("cat-dropdown-wrapper");
+      if (dropdownWrapper) {
+        dropdownWrapper.style.display = dropdownCats.length > 0 ? "" : "none";
+      }
+      const dropdownCountBadge = document.getElementById("cat-dropdown-count");
+      if (dropdownCountBadge) {
+        dropdownCountBadge.textContent = String(dropdownCats.length);
+      }
       const dropdownLabel = document.getElementById("cat-dropdown-label");
       if (dropdownLabel && !dropdownCats.includes(currentCategory)) {
         dropdownLabel.textContent = currentLanguage === 'ar' ? `أقسام أخرى (${dropdownCats.length})` : `More (${dropdownCats.length})`;
@@ -7970,7 +7982,10 @@
         if (dropdownBtn) {
           dropdownBtn.classList.remove("bg-[#D10056]", "text-white");
           dropdownBtn.classList.add("bg-white", "text-slate-800");
-          if (dropdownLabel) dropdownLabel.textContent = "أقسام أخرى (6)";
+          if (dropdownLabel) {
+            const cnt = typeof window.__posDropdownCatsCount === "number" ? window.__posDropdownCatsCount : 0;
+            dropdownLabel.textContent = currentLanguage === "ar" ? `أقسام أخرى (${cnt})` : `More (${cnt})`;
+          }
         }
       } else if (dropdownBtn && dropdownLabel) {
         dropdownBtn.classList.add("bg-[#D10056]", "text-white");
