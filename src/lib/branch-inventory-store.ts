@@ -299,19 +299,24 @@ export function useBranchInventoryStore() {
   }, []);
 
   /**
-   * Returns effective stock qty & minStock for a given branch + product.
-   * Falls back to product.qty / product.minStock until branch-specific stock is recorded.
+   * Returns strictly isolated per-branch stock qty & minStock for a given branch + product.
+   * Each branch starts at 0 until stock is allocated or received via approved replenishment/adjustment.
    */
   const getBranchStock = useCallback(
     (branchId: string, product: Pick<InventoryProduct, "id" | "sku" | "qty" | "minStock">) => {
       const rec = stockMap.get(makeStockKey(branchId, product.id));
       if (rec) {
-        return { qty: rec.qty, minStock: rec.minStock, hasOverride: true, updatedAt: rec.updatedAt };
+        return {
+          qty: rec.qty,
+          minStock: rec.minStock,
+          hasBranchRecord: true,
+          updatedAt: rec.updatedAt,
+        };
       }
       return {
-        qty: Number(product.qty ?? 0),
+        qty: 0,
         minStock: Number(product.minStock ?? 5),
-        hasOverride: false,
+        hasBranchRecord: false,
         updatedAt: undefined,
       };
     },
@@ -332,12 +337,68 @@ export function useBranchInventoryStore() {
         branchId,
         productId: product.id,
         sku: product.sku,
-        qty: existing ? existing.qty : Number(product.qty ?? 0),
+        qty: existing ? existing.qty : 0,
         minStock: Math.max(0, Number(newMinStock) || 0),
         updatedBy,
         updatedAt: new Date().toISOString(),
       };
       await upsertBranchStockRecord(rec);
+    },
+    []
+  );
+
+  /**
+   * Admin opening stock allocation for a specific branch (does not affect other branches).
+   */
+  const setBranchOpeningStock = useCallback(
+    async (
+      branchId: string,
+      product: Pick<InventoryProduct, "id" | "sku" | "minStock">,
+      newQty: number,
+      updatedBy: string
+    ) => {
+      const key = makeStockKey(branchId, product.id);
+      const existing = stockMap.get(key);
+      const rec: BranchStockRecord = {
+        id: key,
+        branchId,
+        productId: product.id,
+        sku: product.sku,
+        qty: Math.max(0, Math.round((Number(newQty) || 0) * 1000) / 1000),
+        minStock: existing ? existing.minStock : Number(product.minStock ?? 5),
+        updatedBy,
+        updatedAt: new Date().toISOString(),
+      };
+      await upsertBranchStockRecord(rec);
+    },
+    []
+  );
+
+  /**
+   * Deducts sold quantity strictly from the selling branch's own stock balance (called on POS checkout).
+   */
+  const deductBranchStock = useCallback(
+    async (
+      branchId: string,
+      product: Pick<InventoryProduct, "id" | "sku" | "minStock">,
+      qtySold: number,
+      updatedBy?: string
+    ) => {
+      if (!branchId || qtySold <= 0) return;
+      const key = makeStockKey(branchId, product.id);
+      const existing = stockMap.get(key);
+      const currentQty = existing ? existing.qty : 0;
+      const nextQty = Math.max(0, Math.round((currentQty - qtySold) * 1000) / 1000);
+      await upsertBranchStockRecord({
+        id: key,
+        branchId,
+        productId: product.id,
+        sku: product.sku,
+        qty: nextQty,
+        minStock: existing ? existing.minStock : Number(product.minStock ?? 5),
+        updatedBy: updatedBy || "POS Checkout",
+        updatedAt: new Date().toISOString(),
+      });
     },
     []
   );
@@ -639,7 +700,7 @@ export function useBranchInventoryStore() {
         if (it.receivedQty <= 0) continue;
         const key = makeStockKey(existing.branchId, it.productId);
         const cur = stockMap.get(key);
-        const baseQty = cur ? cur.qty : it.currentQty;
+        const baseQty = cur ? cur.qty : 0;
         const nextQty =
           existing.requestType === "replenishment"
             ? baseQty + it.receivedQty
@@ -716,6 +777,8 @@ export function useBranchInventoryStore() {
     requests: requestsList,
     getBranchStock,
     setBranchMinStock,
+    setBranchOpeningStock,
+    deductBranchStock,
     createRequest,
     approveRequest,
     rejectRequest,

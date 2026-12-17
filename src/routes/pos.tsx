@@ -88,6 +88,7 @@ import { RealQrCode } from "@/components/ui/qr-code";
 import { formatOrderDateTimeEnglish } from "@/lib/pos-orders-store";
 import { useDiscountsStore } from "@/lib/discounts-store";
 import { usePosBusinessDayStore } from "@/lib/pos-business-day-store";
+import { useBranchInventoryStore } from "@/lib/branch-inventory-store";
 
 export const Route = createFileRoute("/pos")({
   head: () => ({
@@ -642,8 +643,8 @@ function CartItemQtyControl({
         }}
         onFocus={(e) => e.target.select()}
         className={`w-8 sm:w-10 text-center text-xs font-mono font-black rounded-md py-0.5 transition-all cursor-text selection:bg-primary/25 ${isAtMax
-            ? "text-amber-700 dark:text-amber-300 bg-amber-500/15 font-black border border-amber-500/30"
-            : "text-foreground bg-transparent hover:bg-background/80 focus:bg-background focus:ring-1.5 focus:ring-primary focus:outline-none"
+          ? "text-amber-700 dark:text-amber-300 bg-amber-500/15 font-black border border-amber-500/30"
+          : "text-foreground bg-transparent hover:bg-background/80 focus:bg-background focus:ring-1.5 focus:ring-primary focus:outline-none"
           }`}
         title={
           lang === "ar"
@@ -660,8 +661,8 @@ function CartItemQtyControl({
           if (!isAtMax) onUpdateQty(1);
         }}
         className={`w-5 h-5 rounded-lg flex items-center justify-center font-black transition-colors shadow-2xs shrink-0 select-none ${isAtMax
-            ? "bg-muted text-muted-foreground/30 cursor-not-allowed opacity-40"
-            : "bg-card text-foreground hover:bg-muted cursor-pointer"
+          ? "bg-muted text-muted-foreground/30 cursor-not-allowed opacity-40"
+          : "bg-card text-foreground hover:bg-muted cursor-pointer"
           }`}
         title={
           isAtMax
@@ -679,6 +680,11 @@ export function PosPage() {
   const { t, pick, money, lang, dir, toggle } = useI18n();
   const { calculateProductDiscount, incrementDiscountUsage } = useDiscountsStore();
   const { settings } = useCompanySettings();
+  const {
+    stockRecords: branchStockRecords,
+    getBranchStock,
+    deductBranchStock,
+  } = useBranchInventoryStore();
   const currencySymbol = lang === "ar" ? "ج.م" : "EGP";
   const { currentUser, logout } = useAuthStore();
   const navigate = useNavigate();
@@ -1031,7 +1037,7 @@ export function PosPage() {
 
     const syncCatalogNow = () => {
       if (typeof navigator === "undefined" || navigator.onLine) {
-        refreshInventory().catch(() => {});
+        refreshInventory().catch(() => { });
       }
     };
     const intervalId = setInterval(syncCatalogNow, 15000);
@@ -1146,16 +1152,16 @@ export function PosPage() {
 
       const adminNotifDesc = {
         ar: `أغلق الكاشير ${activeCashierDisplayName} (كود ${activeCashier.code}) ورديته بفرع ${branchDisplayName}. النقدية المتوقعة: ${money(expectedCash)} | المحصية فعلياً: ${money(actualCash)} | الفارق: ${status === "shortage"
-            ? `عجز قدره ${money(Math.abs(variance))}`
-            : status === "surplus"
-              ? `زيادة قدرها ${money(variance)}`
-              : "مطابق تماماً بدون أي فارق"
+          ? `عجز قدره ${money(Math.abs(variance))}`
+          : status === "surplus"
+            ? `زيادة قدرها ${money(variance)}`
+            : "مطابق تماماً بدون أي فارق"
           }.${countedCashNotes ? ` ملاحظات الكاشير: ${countedCashNotes}` : ""}`,
         en: `Cashier ${activeCashierDisplayName} (Code ${activeCashier.code}) closed shift at ${branchDisplayName}. Expected: ${money(expectedCash)} | Actual Counted: ${money(actualCash)} | Variance: ${status === "shortage"
-            ? `Deficit ${money(Math.abs(variance))}`
-            : status === "surplus"
-              ? `Surplus ${money(variance)}`
-              : "Balanced (0 EGP)"
+          ? `Deficit ${money(Math.abs(variance))}`
+          : status === "surplus"
+            ? `Surplus ${money(variance)}`
+            : "Balanced (0 EGP)"
           }.${countedCashNotes ? ` Notes: ${countedCashNotes}` : ""}`,
       };
 
@@ -1371,11 +1377,11 @@ export function PosPage() {
       toast.success(
         needsManagerAccept
           ? (lang === "ar"
-              ? `تم تسجيل الرصيد الافتتاحي (${money(val)}) — بانتظار قبول مدير الفرع`
-              : `Opening cash (${money(val)}) saved — awaiting branch manager acceptance`)
+            ? `تم تسجيل الرصيد الافتتاحي (${money(val)}) — بانتظار قبول مدير الفرع`
+            : `Opening cash (${money(val)}) saved — awaiting branch manager acceptance`)
           : (lang === "ar"
-              ? `تم حفظ الرصيد الافتتاحي للدرج (${money(val)}) بنجاح`
-              : `Opening cash float (${money(val)}) saved`)
+            ? `تم حفظ الرصيد الافتتاحي للدرج (${money(val)}) بنجاح`
+            : `Opening cash float (${money(val)}) saved`)
       );
     } catch (err) {
       console.error("Failed to save opening cash:", err);
@@ -1496,7 +1502,11 @@ export function PosPage() {
         Boolean(p.isAssemblyProduct) ||
         (buildableInfo.hasBom && p.technicalType !== "FINISHED");
 
-      const effectiveStock = isAssembly ? buildableInfo.maxBuildable : p.qty;
+      const branchStockInfo = activeBranch?.id
+        ? getBranchStock(activeBranch.id, p)
+        : { qty: p.qty, minStock: p.minStock, hasBranchRecord: false };
+      const effectiveStock = isAssembly ? buildableInfo.maxBuildable : branchStockInfo.qty;
+      const effectiveMinStock = branchStockInfo.minStock;
 
       let badge: string | undefined = undefined;
       if (isAssembly) {
@@ -1520,7 +1530,7 @@ export function PosPage() {
       } else {
         if (effectiveStock <= 0) {
           badge = lang === "ar" ? "نفد من المخزن" : "Out of Stock";
-        } else if (effectiveStock <= p.minStock) {
+        } else if (effectiveStock <= effectiveMinStock) {
           badge = lang === "ar" ? "كمية محدودة" : "Low Stock";
         }
       }
@@ -1546,7 +1556,7 @@ export function PosPage() {
         colorTheme: getCategoryColorTheme(catName),
       };
     });
-  }, [inventoryProducts, inventoryCategories, inventoryBoms, activeBranch, lang]);
+  }, [inventoryProducts, inventoryCategories, inventoryBoms, activeBranch, lang, branchStockRecords, getBranchStock]);
 
   // Dynamic Categories synced 100% with live inventory products & categories (sorted by product count)
   const allPosCategories = useMemo(() => {
@@ -1968,18 +1978,18 @@ export function PosPage() {
       const updated = paymentMethods.map((m) =>
         m.id === editingPaymentId
           ? {
-              ...m,
-              name: {
-                ar: newPaymentForm.nameAr.trim(),
-                en: newPaymentForm.nameEn.trim() || newPaymentForm.nameAr.trim(),
-              },
-              icon: newPaymentForm.icon || m.icon,
-              category: newPaymentForm.category || m.category,
-              description: {
-                ar: newPaymentForm.descriptionAr.trim() || m.description?.ar || "",
-                en: m.description?.en || newPaymentForm.nameEn.trim() || newPaymentForm.nameAr.trim(),
-              },
-            }
+            ...m,
+            name: {
+              ar: newPaymentForm.nameAr.trim(),
+              en: newPaymentForm.nameEn.trim() || newPaymentForm.nameAr.trim(),
+            },
+            icon: newPaymentForm.icon || m.icon,
+            category: newPaymentForm.category || m.category,
+            description: {
+              ar: newPaymentForm.descriptionAr.trim() || m.description?.ar || "",
+              en: m.description?.en || newPaymentForm.nameEn.trim() || newPaymentForm.nameAr.trim(),
+            },
+          }
           : m
       );
       persistPaymentMethods(updated);
@@ -2443,9 +2453,22 @@ export function PosPage() {
 
       addDocument(newInvoice);
 
-      // Deduct sold items from live inventory store (supports on-demand assembly component deduction)
+      // Deduct sold items from live inventory store & active branch's own stock balance
       for (const ci of cartSnapshot) {
         await consumeAssemblyStock(ci.product.sku, ci.quantity, activeBranch?.id, orderId);
+        if (activeBranch?.id) {
+          const invProd = inventoryProducts.find(
+            (p) => p.id === ci.product.id || p.sku === ci.product.sku
+          );
+          if (invProd) {
+            await deductBranchStock(
+              activeBranch.id,
+              invProd,
+              ci.quantity,
+              pick(activeCashier.name.ar, activeCashier.name.en)
+            );
+          }
+        }
       }
 
       // Update Shift sales according to payment settlement
@@ -2811,8 +2834,8 @@ export function PosPage() {
             type="button"
             onClick={() => setShowHeldModal(true)}
             className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border h-10 ${visibleHeldOrders.length > 0
-                ? "bg-amber-500/15 border-amber-500/50 text-amber-900 dark:text-amber-200 animate-pulse shadow-xs"
-                : "bg-card hover:bg-muted/80 border-border/60 text-muted-foreground hover:text-foreground shadow-2xs"
+              ? "bg-amber-500/15 border-amber-500/50 text-amber-900 dark:text-amber-200 animate-pulse shadow-xs"
+              : "bg-card hover:bg-muted/80 border-border/60 text-muted-foreground hover:text-foreground shadow-2xs"
               }`}
             title={lang === "ar" ? "الفواتير المعلقة" : "Parked Tickets"}
           >
@@ -2820,8 +2843,8 @@ export function PosPage() {
             <span className="text-xs hidden sm:inline">{lang === "ar" ? "المعلقات" : "Parked"}</span>
             <span
               className={`min-w-5 h-5 px-1.5 rounded-full font-mono text-[10px] font-black flex items-center justify-center ${visibleHeldOrders.length > 0
-                  ? "bg-amber-500 text-slate-950 shadow-xs"
-                  : "bg-muted text-muted-foreground"
+                ? "bg-amber-500 text-slate-950 shadow-xs"
+                : "bg-muted text-muted-foreground"
                 }`}
             >
               {visibleHeldOrders.length}
@@ -2990,8 +3013,8 @@ export function PosPage() {
                     key={cat.id}
                     onClick={() => setActiveCategory(cat.id)}
                     className={`px-3 py-2 rounded-xl text-xs font-black uppercase whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${isActive
-                        ? "bg-primary text-primary-foreground shadow-md scale-102"
-                        : "bg-card border border-border/70 text-foreground hover:bg-muted"
+                      ? "bg-primary text-primary-foreground shadow-md scale-102"
+                      : "bg-card border border-border/70 text-foreground hover:bg-muted"
                       }`}
                   >
                     <span className="text-sm">{cat.icon}</span>
@@ -3004,65 +3027,65 @@ export function PosPage() {
             {/* Dropdown Menu for Other Categories */}
             {dropdownCategories.length > 0 && (
               <div className="relative shrink-0" ref={moreCatRef}>
-              <button
-                type="button"
-                onClick={() => setIsMoreCatOpen(!isMoreCatOpen)}
-                className={`px-3 py-2 rounded-xl text-xs font-black uppercase whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${activeDropdownCat
+                <button
+                  type="button"
+                  onClick={() => setIsMoreCatOpen(!isMoreCatOpen)}
+                  className={`px-3 py-2 rounded-xl text-xs font-black uppercase whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${activeDropdownCat
                     ? "bg-primary text-primary-foreground shadow-md scale-102 ring-2 ring-primary/30"
                     : "bg-card border border-border/70 text-foreground hover:bg-muted"
-                  }`}
-              >
-                <span className="text-sm">
-                  {activeDropdownCat ? activeDropdownCat.icon : "📂"}
-                </span>
-                <span>
-                  {activeDropdownCat
-                    ? pick(activeDropdownCat.ar, activeDropdownCat.en)
-                    : pick(`أقسام أخرى (${dropdownCategories.length})`, `More (${dropdownCategories.length})`)}
-                </span>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 transition-transform duration-200 ${isMoreCatOpen ? "rotate-180" : ""
                     }`}
-                />
-              </button>
+                >
+                  <span className="text-sm">
+                    {activeDropdownCat ? activeDropdownCat.icon : "📂"}
+                  </span>
+                  <span>
+                    {activeDropdownCat
+                      ? pick(activeDropdownCat.ar, activeDropdownCat.en)
+                      : pick(`أقسام أخرى (${dropdownCategories.length})`, `More (${dropdownCategories.length})`)}
+                  </span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-200 ${isMoreCatOpen ? "rotate-180" : ""
+                      }`}
+                  />
+                </button>
 
-              {/* Dropdown Popup */}
-              {isMoreCatOpen && (
-                <div className="absolute z-50 top-full mt-2 end-0 min-w-56 p-1.5 bg-card/95 backdrop-blur-md rounded-2xl border border-border/80 shadow-2xl space-y-1 animate-in fade-in zoom-in-95 duration-150">
-                  <div className="px-2.5 py-1.5 text-[10px] font-bold text-muted-foreground uppercase border-b border-border/50 flex items-center justify-between">
-                    <span>{lang === "ar" ? "بقية الأقسام" : "Other Categories"}</span>
-                    <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-muted font-mono font-bold">
-                      {dropdownCategories.length}
-                    </span>
-                  </div>
+                {/* Dropdown Popup */}
+                {isMoreCatOpen && (
+                  <div className="absolute z-50 top-full mt-2 end-0 min-w-56 p-1.5 bg-card/95 backdrop-blur-md rounded-2xl border border-border/80 shadow-2xl space-y-1 animate-in fade-in zoom-in-95 duration-150">
+                    <div className="px-2.5 py-1.5 text-[10px] font-bold text-muted-foreground uppercase border-b border-border/50 flex items-center justify-between">
+                      <span>{lang === "ar" ? "بقية الأقسام" : "Other Categories"}</span>
+                      <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-muted font-mono font-bold">
+                        {dropdownCategories.length}
+                      </span>
+                    </div>
 
-                  <div className="max-h-64 overflow-y-auto space-y-0.5 p-0.5">
-                    {dropdownCategories.map((cat) => {
-                      const isSelected = activeCategory === cat.id;
-                      return (
-                        <button
-                          type="button"
-                          key={cat.id}
-                          onClick={() => {
-                            setActiveCategory(cat.id);
-                            setIsMoreCatOpen(false);
-                          }}
-                          className={`w-full px-3 py-2 rounded-xl text-xs font-bold text-start flex items-center justify-between gap-2 transition-all ${isSelected
+                    <div className="max-h-64 overflow-y-auto space-y-0.5 p-0.5">
+                      {dropdownCategories.map((cat) => {
+                        const isSelected = activeCategory === cat.id;
+                        return (
+                          <button
+                            type="button"
+                            key={cat.id}
+                            onClick={() => {
+                              setActiveCategory(cat.id);
+                              setIsMoreCatOpen(false);
+                            }}
+                            className={`w-full px-3 py-2 rounded-xl text-xs font-bold text-start flex items-center justify-between gap-2 transition-all ${isSelected
                               ? "bg-primary text-primary-foreground font-black shadow-xs"
                               : "hover:bg-muted text-foreground"
-                            }`}
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-base shrink-0">{cat.icon}</span>
-                            <span className="truncate">{pick(cat.ar, cat.en)}</span>
-                          </div>
-                          {isSelected && <Check className="w-3.5 h-3.5 shrink-0 stroke-[2.5]" />}
-                        </button>
-                      );
-                    })}
+                              }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-base shrink-0">{cat.icon}</span>
+                              <span className="truncate">{pick(cat.ar, cat.en)}</span>
+                            </div>
+                            {isSelected && <Check className="w-3.5 h-3.5 shrink-0 stroke-[2.5]" />}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
               </div>
             )}
           </div>
@@ -3098,14 +3121,14 @@ export function PosPage() {
                 const promoInfo = cardVipCheck.isVipApplied
                   ? { discountedPrice: cardVipCheck.effectivePrice, discountAmount: 0, appliedRule: null }
                   : calculateProductDiscount({
-                      productId: prod.id || prod.sku,
-                      productSku: prod.sku,
-                      categoryId: prod.category,
-                      categoryCode: prod.category,
-                      unitPrice: prod.price,
-                      branchId: matchedDbBranch?.id || selectedBranch.id,
-                      branchCode: matchedDbBranch?.code || selectedBranch.id,
-                    });
+                    productId: prod.id || prod.sku,
+                    productSku: prod.sku,
+                    categoryId: prod.category,
+                    categoryCode: prod.category,
+                    unitPrice: prod.price,
+                    branchId: matchedDbBranch?.id || selectedBranch.id,
+                    branchCode: matchedDbBranch?.code || selectedBranch.id,
+                  });
 
                 return (
                   <div
@@ -3278,8 +3301,8 @@ export function PosPage() {
                   type="button"
                   onClick={() => setOrderType("takeaway")}
                   className={`px-2 py-1 text-[11px] font-bold rounded-lg flex items-center gap-1 transition-all ${orderType === "takeaway"
-                      ? "bg-[#0f2744] text-white shadow-xs font-black dark:bg-blue-800 dark:text-white"
-                      : "text-muted-foreground hover:text-foreground"
+                    ? "bg-[#0f2744] text-white shadow-xs font-black dark:bg-blue-800 dark:text-white"
+                    : "text-muted-foreground hover:text-foreground"
                     }`}
                   title={lang === "ar" ? "طلب سفري" : "Takeaway"}
                 >
@@ -3290,8 +3313,8 @@ export function PosPage() {
                   type="button"
                   onClick={() => setOrderType("dine_in")}
                   className={`px-2 py-1 text-[11px] font-bold rounded-lg flex items-center gap-1 transition-all ${orderType === "dine_in"
-                      ? "bg-[#0f2744] text-white shadow-xs font-black dark:bg-blue-800 dark:text-white"
-                      : "text-muted-foreground hover:text-foreground"
+                    ? "bg-[#0f2744] text-white shadow-xs font-black dark:bg-blue-800 dark:text-white"
+                    : "text-muted-foreground hover:text-foreground"
                     }`}
                   title={lang === "ar" ? "طلب صالة" : "Dine-in"}
                 >
@@ -3302,8 +3325,8 @@ export function PosPage() {
                   type="button"
                   onClick={() => setOrderType("delivery")}
                   className={`px-2 py-1 text-[11px] font-bold rounded-lg flex items-center gap-1 transition-all ${orderType === "delivery"
-                      ? "bg-[#0f2744] text-white shadow-xs font-black dark:bg-blue-800 dark:text-white"
-                      : "text-muted-foreground hover:text-foreground"
+                    ? "bg-[#0f2744] text-white shadow-xs font-black dark:bg-blue-800 dark:text-white"
+                    : "text-muted-foreground hover:text-foreground"
                     }`}
                   title={lang === "ar" ? "طلب توصيل" : "Delivery"}
                 >
@@ -3593,8 +3616,8 @@ export function PosPage() {
                     toast.success(lang === "ar" ? `تم تطبيق قسيمة بقيمة ${found.remainingAmount} ج.م` : `Applied voucher (${found.remainingAmount} EGP)`);
                   }}
                   className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-colors ${appliedVoucher
-                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-600"
-                      : "bg-muted/50 border-border/70 text-muted-foreground hover:text-foreground"
+                    ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-600"
+                    : "bg-muted/50 border-border/70 text-muted-foreground hover:text-foreground"
                     }`}
                 >
                   {appliedVoucher ? (lang === "ar" ? "إلغاء القسيمة" : "Clear Gift") : (lang === "ar" ? "تطبيق" : "Gift")}
@@ -3603,8 +3626,8 @@ export function PosPage() {
                   type="button"
                   onClick={() => setDiscountPercent((prev) => (prev === 0 ? 10 : prev === 10 ? 20 : 0))}
                   className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-colors ${discountPercent > 0
-                      ? "bg-rose-500/15 border-rose-500/40 text-rose-600"
-                      : "bg-muted/50 border-border/70 text-muted-foreground hover:text-foreground"
+                    ? "bg-rose-500/15 border-rose-500/40 text-rose-600"
+                    : "bg-muted/50 border-border/70 text-muted-foreground hover:text-foreground"
                     }`}
                   title={lang === "ar" ? "تطبيق نسبة خصم سريعة" : "Quick discount"}
                 >
@@ -3617,8 +3640,8 @@ export function PosPage() {
                     setApplyVat((prev: boolean) => !prev);
                   }}
                   className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${applyVat
-                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 shadow-2xs"
-                      : "bg-muted/40 border-border/70 text-muted-foreground opacity-75 hover:opacity-100"
+                    ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 shadow-2xs"
+                    : "bg-muted/40 border-border/70 text-muted-foreground opacity-75 hover:opacity-100"
                     }`}
                   title={
                     lang === "ar"
@@ -3679,8 +3702,8 @@ export function PosPage() {
                       }
                     }}
                     className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${isSelected
-                        ? `${pm.badgeClass} font-black shadow-xs ring-1 ring-current/25`
-                        : "border-border/70 bg-card hover:bg-muted text-muted-foreground"
+                      ? `${pm.badgeClass} font-black shadow-xs ring-1 ring-current/25`
+                      : "border-border/70 bg-card hover:bg-muted text-muted-foreground"
                       }`}
                     title={lang === "ar" ? pm.name.ar : pm.name.en}
                   >
@@ -3695,8 +3718,8 @@ export function PosPage() {
                 type="button"
                 onClick={() => setShowPaymentModal(true)}
                 className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${!paymentMethods.slice(0, 5).some((m) => m.id === paymentMethod)
-                    ? "border-primary bg-primary/10 text-primary font-black ring-1 ring-primary/30"
-                    : "border-dashed border-border/80 bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground"
+                  ? "border-primary bg-primary/10 text-primary font-black ring-1 ring-primary/30"
+                  : "border-dashed border-border/80 bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground"
                   }`}
                 title={lang === "ar" ? "عرض جميع طرق الدفع والحاسبة" : "More methods / Calculator"}
               >
@@ -3980,8 +4003,8 @@ export function PosPage() {
                             }
                           }}
                           className={`w-full h-full p-3 rounded-2xl border text-center transition-all flex flex-col items-center justify-center gap-1.5 cursor-pointer ${isSelected
-                              ? `${pm.badgeClass} ring-2 ring-primary/40 font-black shadow-sm scale-102`
-                              : "bg-card border-border/70 text-muted-foreground hover:bg-muted"
+                            ? `${pm.badgeClass} ring-2 ring-primary/40 font-black shadow-sm scale-102`
+                            : "bg-card border-border/70 text-muted-foreground hover:bg-muted"
                             }`}
                         >
                           <span className="text-xl">{pm.icon}</span>
@@ -4119,8 +4142,8 @@ export function PosPage() {
                     <span>{lang === "ar" ? "المجموع الموزع:" : "Distributed Total:"}</span>
                     <span
                       className={`font-mono text-sm ${splitCashAmount + splitCardAmount === finalTotal
-                          ? "text-emerald-600 dark:text-emerald-400"
-                          : "text-amber-600"
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-amber-600"
                         }`}
                     >
                       {money(splitCashAmount + splitCardAmount)} / {money(finalTotal)}
@@ -4235,8 +4258,8 @@ export function PosPage() {
                       type="button"
                       onClick={() => setNewPaymentForm({ ...newPaymentForm, icon: emoji })}
                       className={`w-9 h-9 text-lg rounded-xl border flex items-center justify-center transition-all cursor-pointer ${newPaymentForm.icon === emoji
-                          ? "bg-primary/20 border-primary ring-2 ring-primary/40 scale-110"
-                          : "bg-muted/40 border-border hover:bg-muted"
+                        ? "bg-primary/20 border-primary ring-2 ring-primary/40 scale-110"
+                        : "bg-muted/40 border-border hover:bg-muted"
                         }`}
                     >
                       {emoji}
@@ -4671,8 +4694,8 @@ export function PosPage() {
                   type="button"
                   onClick={() => setShiftModalTab("my_shift")}
                   className={`flex-1 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${shiftModalTab === "my_shift"
-                      ? "bg-primary text-primary-foreground font-black shadow-xs"
-                      : "bg-card border border-border/70 text-muted-foreground hover:bg-muted"
+                    ? "bg-primary text-primary-foreground font-black shadow-xs"
+                    : "bg-card border border-border/70 text-muted-foreground hover:bg-muted"
                     }`}
                 >
                   <span>{activeCashier.avatar}</span>
@@ -4683,8 +4706,8 @@ export function PosPage() {
                   type="button"
                   onClick={() => setShiftModalTab("all_cashiers")}
                   className={`flex-1 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${shiftModalTab === "all_cashiers"
-                      ? "bg-primary text-primary-foreground font-black shadow-xs"
-                      : "bg-card border border-border/70 text-muted-foreground hover:bg-muted"
+                    ? "bg-primary text-primary-foreground font-black shadow-xs"
+                    : "bg-card border border-border/70 text-muted-foreground hover:bg-muted"
                     }`}
                 >
                   <Users className="w-3.5 h-3.5" />
@@ -4784,11 +4807,10 @@ export function PosPage() {
                         </div>
                         {activeShift.openingCash > 0 && (
                           <div
-                            className={`text-[10px] font-bold px-2.5 py-1 rounded-lg flex items-center gap-1.5 ${
-                              activeShift.openingApprovalStatus === "approved"
-                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
-                                : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
-                            }`}
+                            className={`text-[10px] font-bold px-2.5 py-1 rounded-lg flex items-center gap-1.5 ${activeShift.openingApprovalStatus === "approved"
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+                              : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                              }`}
                           >
                             {activeShift.openingApprovalStatus === "approved"
                               ? (lang === "ar" ? "✅ تم قبول واعتماد الرصيد الافتتاحي من مدير الفرع" : "✅ Opening cash accepted by Branch Manager")
@@ -4936,13 +4958,12 @@ export function PosPage() {
                             </div>
 
                             <div
-                              className={`p-3 rounded-xl flex items-center justify-between border ${
-                                isZero
-                                  ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
-                                  : isSurplus
-                                    ? "bg-amber-500/15 border-amber-500/30 text-amber-700 dark:text-amber-300"
-                                    : "bg-rose-500/15 border-rose-500/30 text-rose-700 dark:text-rose-300"
-                              }`}
+                              className={`p-3 rounded-xl flex items-center justify-between border ${isZero
+                                ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                                : isSurplus
+                                  ? "bg-amber-500/15 border-amber-500/30 text-amber-700 dark:text-amber-300"
+                                  : "bg-rose-500/15 border-rose-500/30 text-rose-700 dark:text-rose-300"
+                                }`}
                             >
                               <span className="font-black text-xs">
                                 {lang === "ar" ? "الفرق:" : "Variance:"}
@@ -5226,8 +5247,8 @@ export function PosPage() {
                       <div
                         key={cashier.id}
                         className={`p-3 rounded-2xl border transition-all ${isCurrent
-                            ? "bg-primary/10 border-primary/50 shadow-xs"
-                            : "bg-card border-border/70"
+                          ? "bg-primary/10 border-primary/50 shadow-xs"
+                          : "bg-card border-border/70"
                           }`}
                       >
                         <div className="flex items-center justify-between gap-2 mb-2">
@@ -5393,8 +5414,8 @@ export function PosPage() {
                           );
                         }}
                         className={`p-3 rounded-2xl border text-start transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${isCurrent
-                            ? "bg-primary/10 border-primary/60 shadow-md ring-2 ring-primary/30"
-                            : "bg-card border-border/70 hover:bg-muted/40 hover:border-primary/40"
+                          ? "bg-primary/10 border-primary/60 shadow-md ring-2 ring-primary/30"
+                          : "bg-card border-border/70 hover:bg-muted/40 hover:border-primary/40"
                           }`}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -5635,8 +5656,8 @@ export function PosPage() {
                       type="button"
                       onClick={() => setOrdersViewMode("my_orders")}
                       className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${ordersViewMode === "my_orders"
-                          ? "bg-primary text-primary-foreground font-black shadow-xs"
-                          : "text-muted-foreground hover:text-foreground"
+                        ? "bg-primary text-primary-foreground font-black shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
                         }`}
                     >
                       <span>{lang === "ar" ? "طلباتي فقط" : "My Orders"}</span> ({myOrders.length})
@@ -5645,8 +5666,8 @@ export function PosPage() {
                       type="button"
                       onClick={() => setOrdersViewMode("all_branch")}
                       className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${ordersViewMode === "all_branch"
-                          ? "bg-primary text-primary-foreground font-black shadow-xs"
-                          : "text-muted-foreground hover:text-foreground"
+                        ? "bg-primary text-primary-foreground font-black shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
                         }`}
                     >
                       <span>{lang === "ar" ? "كل طلبات الفرع" : "All Branch Orders"}</span> ({branchOrders.length})
@@ -5703,53 +5724,53 @@ export function PosPage() {
                 return (
                   <>
                     {paginatedOrders.map((ord) => {
-                  const platObj = ORDER_PLATFORMS.find((p) => p.id === ord.orderPlatform);
-                  return (
-                    <div
-                      key={ord.id}
-                      className="p-3 rounded-2xl border border-border/70 bg-card hover:bg-muted/30 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-black text-xs text-foreground font-mono">
-                            {ord.id}
-                          </span>
-                          <span className="text-[10px] px-2 py-0.5 rounded-md bg-muted font-bold text-muted-foreground">
-                            {ord.orderType}
-                          </span>
-                          {ord.orderPlatform && ord.orderPlatform !== "direct" && (
-                            <span className="text-[10px] px-2 py-0.5 rounded-md bg-orange-500/15 text-orange-700 dark:text-orange-300 font-bold border border-orange-500/30">
-                              {platObj?.icon} {platObj?.name[lang === "ar" ? "ar" : "en"]}
-                              {ord.orderRefNumber && ` #${ord.orderRefNumber}`}
-                            </span>
-                          )}
-                          <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-primary/10 text-primary font-bold">
-                            👤 {ord.cashierName}
-                          </span>
-                        </div>
+                      const platObj = ORDER_PLATFORMS.find((p) => p.id === ord.orderPlatform);
+                      return (
+                        <div
+                          key={ord.id}
+                          className="p-3 rounded-2xl border border-border/70 bg-card hover:bg-muted/30 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
+                        >
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-black text-xs text-foreground font-mono">
+                                {ord.id}
+                              </span>
+                              <span className="text-[10px] px-2 py-0.5 rounded-md bg-muted font-bold text-muted-foreground">
+                                {ord.orderType}
+                              </span>
+                              {ord.orderPlatform && ord.orderPlatform !== "direct" && (
+                                <span className="text-[10px] px-2 py-0.5 rounded-md bg-orange-500/15 text-orange-700 dark:text-orange-300 font-bold border border-orange-500/30">
+                                  {platObj?.icon} {platObj?.name[lang === "ar" ? "ar" : "en"]}
+                                  {ord.orderRefNumber && ` #${ord.orderRefNumber}`}
+                                </span>
+                              )}
+                              <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-primary/10 text-primary font-bold">
+                                👤 {ord.cashierName}
+                              </span>
+                            </div>
 
-                        <div className="text-[11px] text-muted-foreground flex items-center gap-3">
-                          <span>{ord.date}</span>
-                          <span>•</span>
-                          <span>{ord.customer.name}</span>
-                          <span>•</span>
-                          <span>{ord.items.length} {lang === "ar" ? "أصناف" : "items"}</span>
-                        </div>
-                      </div>
+                            <div className="text-[11px] text-muted-foreground flex items-center gap-3">
+                              <span>{ord.date}</span>
+                              <span>•</span>
+                              <span>{ord.customer.name}</span>
+                              <span>•</span>
+                              <span>{ord.items.length} {lang === "ar" ? "أصناف" : "items"}</span>
+                            </div>
+                          </div>
 
-                      <div className="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-border/50">
-                        <div className="text-end">
-                          <span className="text-sm font-black text-foreground font-mono block">
-                            {money(ord.total)}
-                          </span>
-                          <span className="text-[10px] text-muted-foreground font-bold">
-                            {ord.paymentMethodLabel || ord.paymentMethod}
-                          </span>
+                          <div className="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-border/50">
+                            <div className="text-end">
+                              <span className="text-sm font-black text-foreground font-mono block">
+                                {money(ord.total)}
+                              </span>
+                              <span className="text-[10px] text-muted-foreground font-bold">
+                                {ord.paymentMethodLabel || ord.paymentMethod}
+                              </span>
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                      );
+                    })}
                     {filtered.length > MY_ORDERS_PER_PAGE && (
                       <div className="pt-3 mt-2 border-t border-border/60 flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span className="text-[11px] font-bold text-muted-foreground font-mono">

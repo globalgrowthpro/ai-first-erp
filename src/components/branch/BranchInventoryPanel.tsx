@@ -26,6 +26,7 @@ import type {
   InventoryWarehouse,
   InventoryCategory,
   NewStockMovePayload,
+  Branch,
 } from "@/lib/inventory-store";
 import {
   useBranchInventoryStore,
@@ -36,10 +37,11 @@ import {
 } from "@/lib/branch-inventory-store";
 
 interface BranchInventoryPanelProps {
-  /** "branch" = inside Branch Manager (scoped to one branch); "central" = inside Inventory (all branches approval queue) */
+  /** "branch" = inside Branch Manager (scoped to one branch); "central" = inside Inventory (all branches approval queue + per-branch stock) */
   mode?: "branch" | "central";
   branchId?: string;
   branchName?: { ar: string; en: string };
+  branches?: Branch[];
   products: InventoryProduct[];
   categories?: InventoryCategory[];
   warehouses: InventoryWarehouse[];
@@ -65,6 +67,7 @@ export function BranchInventoryPanel({
   mode = "branch",
   branchId = "main",
   branchName = { ar: "الفرع الرئيسي", en: "Main Branch" },
+  branches = [],
   products,
   categories = [],
   warehouses,
@@ -91,6 +94,7 @@ export function BranchInventoryPanel({
     requests,
     getBranchStock,
     setBranchMinStock,
+    setBranchOpeningStock,
     createRequest,
     approveRequest,
     rejectRequest,
@@ -98,6 +102,23 @@ export function BranchInventoryPanel({
     completeRequest,
     cancelRequest,
   } = useBranchInventoryStore();
+
+  // In central mode, allow Admin to switch which branch's independent stock to inspect
+  const [centralSelectedBranchId, setCentralSelectedBranchId] = useState<string>(
+    branches[0]?.id || branchId
+  );
+  const activeBranchId = mode === "central" ? (centralSelectedBranchId || branches[0]?.id || branchId) : branchId;
+  const activeBranchObj = useMemo(() => {
+    if (mode === "central") {
+      const found = branches.find((b) => b.id === activeBranchId);
+      if (found) return found.name;
+    }
+    return branchName;
+  }, [mode, branches, activeBranchId, branchName]);
+
+  // Inline opening stock editor (Admin only)
+  const [editingQtyId, setEditingQtyId] = useState<string | null>(null);
+  const [editingQtyVal, setEditingQtyVal] = useState<string>("");
 
   const [subTab, setSubTab] = useState<"stock" | "requests">(
     mode === "central" ? "requests" : "stock"
@@ -148,27 +169,29 @@ export function BranchInventoryPanel({
     setTimeout(() => setFeedback(null), 4000);
   };
 
-  // Sellable / trackable branch products with effective branch stock
+  // Sellable / trackable branch products with strictly isolated per-branch stock
   const branchStockRows = useMemo(() => {
     const catMap = new Map(categories.map((c) => [c.id, c]));
     return products
       .filter((p) => !p.isRawMaterial)
-      .filter((p) => !p.branchId || p.branchId === "all" || p.branchId === branchId)
+      .filter((p) => !p.branchId || p.branchId === "all" || p.branchId === activeBranchId)
       .map((p) => {
-        const st = getBranchStock(branchId, p);
+        const st = getBranchStock(activeBranchId, p);
         const cat = catMap.get(p.categoryId);
         const status: "out" | "low" | "ok" =
           st.qty <= 0 ? "out" : st.qty <= st.minStock ? "low" : "ok";
         return {
           product: p,
           qty: st.qty,
+          centralQty: Number(p.qty ?? 0),
           minStock: st.minStock,
+          hasBranchRecord: st.hasBranchRecord,
           status,
           categoryLabel: cat ? pick(cat.name.ar, cat.name.en) : p.group || "—",
           stockValue: st.qty * (Number(p.costPrice) || 0),
         };
       });
-  }, [products, categories, branchId, getBranchStock, pick]);
+  }, [products, categories, activeBranchId, getBranchStock, pick]);
 
   const lowStockRows = useMemo(
     () => branchStockRows.filter((r) => r.status === "low" || r.status === "out"),
@@ -312,9 +335,9 @@ export function BranchInventoryPanel({
             ? ADJUSTMENT_REASONS.find((r) => r.id === reqReason)
             : undefined;
       const created = await createRequest({
-        branchId,
-        branchNameAr: branchName.ar,
-        branchNameEn: branchName.en,
+        branchId: activeBranchId,
+        branchNameAr: activeBranchObj.ar,
+        branchNameEn: activeBranchObj.en,
         warehouseId: reqWarehouseId || undefined,
         requestType: createType,
         priority: reqPriority,
@@ -724,23 +747,25 @@ export function BranchInventoryPanel({
       {/* Sub-navigation & Quick Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          {mode === "branch" && (
-            <button
-              type="button"
-              onClick={() => setSubTab("stock")}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                subTab === "stock"
-                  ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                  : "bg-card text-muted-foreground border-border hover:bg-muted"
-              }`}
-            >
-              <Package className="w-4 h-4" />
-              <span>{pick("رصيد مخزون الفرع", "Branch Stock Levels")}</span>
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-black/10">
-                {n(branchStockRows.length)}
-              </span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setSubTab("stock")}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+              subTab === "stock"
+                ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                : "bg-card text-muted-foreground border-border hover:bg-muted"
+            }`}
+          >
+            <Package className="w-4 h-4" />
+            <span>
+              {mode === "central"
+                ? pick("مخزون كل فرع على حدة", "Per-Branch Stock")
+                : pick("رصيد مخزون الفرع", "Branch Stock Levels")}
+            </span>
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-black/10">
+              {n(branchStockRows.length)}
+            </span>
+          </button>
 
           <button
             type="button"
@@ -810,18 +835,31 @@ export function BranchInventoryPanel({
       </div>
 
       {/* ================================================================= */}
-      {/* TAB 1: BRANCH STOCK TABLE                                         */}
+      {/* TAB 1: BRANCH STOCK TABLE (INDEPENDENT PER BRANCH)                */}
       {/* ================================================================= */}
-      {subTab === "stock" && mode === "branch" && (
+      {subTab === "stock" && (
         <Panel
           title={pick(
-            `مخزون ${branchName.ar} — إجمالي القيمة: ${money(totalBranchValue)}`,
-            `${branchName.en} Stock — Total Value: ${money(totalBranchValue)}`
+            `مخزون ${activeBranchObj.ar} (رصيد مستقل للفرع) — القيمة: ${money(totalBranchValue)}`,
+            `${activeBranchObj.en} Stock (Independent Branch Balance) — Value: ${money(totalBranchValue)}`
           )}
         >
           <div className="space-y-4">
             {/* Search & Filter Row */}
             <div className="flex flex-wrap items-center justify-between gap-2">
+              {mode === "central" && branches.length > 0 && (
+                <select
+                  value={activeBranchId}
+                  onChange={(e) => setCentralSelectedBranchId(e.target.value)}
+                  className="rounded-xl border border-primary/40 bg-primary/5 px-3 py-2 text-xs font-bold text-foreground"
+                >
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {pick(b.name.ar, b.name.en)}
+                    </option>
+                  ))}
+                </select>
+              )}
               <div className="relative flex-1 min-w-[220px] max-w-md">
                 <Search className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <input
@@ -865,7 +903,8 @@ export function BranchInventoryPanel({
                     <th className="p-2.5 text-start font-bold">SKU</th>
                     <th className="p-2.5 text-start font-bold">{pick("الصنف", "Product")}</th>
                     <th className="p-2.5 text-start font-bold">{pick("القسم", "Category")}</th>
-                    <th className="p-2.5 text-center font-bold">{pick("الرصيد الحالي", "Current Stock")}</th>
+                    <th className="p-2.5 text-center font-bold">{pick("رصيد الفرع", "Branch Stock")}</th>
+                    <th className="p-2.5 text-center font-bold">{pick("المخزن الرئيسي", "Central Stock")}</th>
                     <th className="p-2.5 text-center font-bold">{pick("حد الطلب (الأدنى)", "Min Stock Alert")}</th>
                     <th className="p-2.5 text-center font-bold">{pick("الحالة", "Status")}</th>
                     <th className="p-2.5 text-end font-bold">{pick("إجراءات سريعة", "Quick Actions")}</th>
@@ -891,7 +930,63 @@ export function BranchInventoryPanel({
                       </td>
                       <td className="p-2.5 text-muted-foreground">{row.categoryLabel}</td>
                       <td className="p-2.5 text-center font-mono font-black text-sm">
-                        {n(row.qty)}
+                        {editingQtyId === row.product.id ? (
+                          <div className="inline-flex items-center gap-1">
+                            <input
+                              type="number"
+                              min={0}
+                              value={editingQtyVal}
+                              onChange={(e) => setEditingQtyVal(e.target.value)}
+                              className="w-16 rounded-lg border border-primary bg-background px-1.5 py-0.5 text-center font-mono text-xs"
+                              autoFocus
+                            />
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await setBranchOpeningStock(
+                                  activeBranchId,
+                                  row.product,
+                                  Number(editingQtyVal) || 0,
+                                  actorName
+                                );
+                                setEditingQtyId(null);
+                                showToast(
+                                  pick(
+                                    `تم تحديث رصيد ${activeBranchObj.ar} بنجاح`,
+                                    `Updated stock for ${activeBranchObj.en}`
+                                  )
+                                );
+                              }}
+                              className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold cursor-pointer"
+                            >
+                              ✓
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingQtyId(null)}
+                              className="px-1.5 py-0.5 rounded bg-muted text-foreground text-[10px] cursor-pointer"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        ) : isAdmin ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingQtyId(row.product.id);
+                              setEditingQtyVal(String(row.qty));
+                            }}
+                            title={pick("تعديل رصيد الفرع الافتتاحي (للإدارة)", "Edit branch opening stock (Admin)")}
+                            className="px-2.5 py-0.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary font-mono font-black cursor-pointer"
+                          >
+                            {n(row.qty)}
+                          </button>
+                        ) : (
+                          <span>{n(row.qty)}</span>
+                        )}
+                      </td>
+                      <td className="p-2.5 text-center font-mono text-xs text-muted-foreground">
+                        {n(row.centralQty)}
                       </td>
                       <td className="p-2.5 text-center">
                         {editingMinId === row.product.id ? (
@@ -908,7 +1003,7 @@ export function BranchInventoryPanel({
                               type="button"
                               onClick={async () => {
                                 await setBranchMinStock(
-                                  branchId,
+                                  activeBranchId,
                                   row.product,
                                   Number(editingMinVal) || 0,
                                   actorName
@@ -995,7 +1090,7 @@ export function BranchInventoryPanel({
                   ))}
                   {filteredStockRows.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="p-8 text-center text-muted-foreground">
+                      <td colSpan={8} className="p-8 text-center text-muted-foreground">
                         {pick("لا توجد أصناف مطابقة للبحث", "No matching items found")}
                       </td>
                     </tr>

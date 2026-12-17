@@ -558,6 +558,7 @@ function InventoryPage() {
         {activeTab === "branch_approvals" && (
           <BranchInventoryPanel
             mode="central"
+            branches={branches}
             products={products}
             categories={categories}
             warehouses={warehouses}
