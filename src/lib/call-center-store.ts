@@ -1,0 +1,736 @@
+import { useState, useEffect, useCallback } from "react";
+import { supabase } from "@/integrations/supabase/client";
+
+export type CallCenterOrderStatus =
+  | "draft"
+  | "new"
+  | "accepted"
+  | "preparing"
+  | "out_for_delivery"
+  | "delivered"
+  | "cancelled"
+  | "returned";
+
+export interface DeliveryZone {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  branchId: string;
+  branchNameAr: string;
+  branchNameEn: string;
+  deliveryFee: number;
+  isActive: boolean;
+  updatedBy?: string | undefined;
+  updatedAt: string;
+}
+
+export interface CallCenterOrderItem {
+  productId: string;
+  sku: string;
+  nameAr: string;
+  nameEn: string;
+  qty: number;
+  unitPrice: number;
+  discount: number;
+  total: number;
+}
+
+export interface CallCenterEditLog {
+  type: "create" | "edit" | "status" | "cancel" | "return" | "cash";
+  actor: string;
+  actorRole?: string | undefined;
+  at: string;
+  details: string;
+}
+
+export interface CallCenterOrder {
+  id: string;
+  orderNumber: string;
+  customerId?: string | undefined;
+  customerName: string;
+  phonePrimary: string;
+  phoneSecondary?: string | undefined;
+  address: string;
+  building?: string | undefined;
+  floor?: string | undefined;
+  apartment?: string | undefined;
+  landmark?: string | undefined;
+  zoneId?: string | undefined;
+  zoneNameAr?: string | undefined;
+  zoneNameEn?: string | undefined;
+  branchId: string;
+  branchNameAr: string;
+  branchNameEn: string;
+  status: CallCenterOrderStatus;
+  items: CallCenterOrderItem[];
+  subtotal: number;
+  discountType: "fixed" | "percent";
+  discountValue: number;
+  discountAmount: number;
+  deliveryFee: number;
+  deliveryDiscount: number;
+  totalAmount: number;
+  paymentMethod: string;
+  isCashed: boolean;
+  cashedAt?: string | undefined;
+  cashedBy?: string | undefined;
+  notes?: string | undefined;
+  cancelReason?: string | undefined;
+  returnReason?: string | undefined;
+  agentId?: string | undefined;
+  agentName: string;
+  driverName?: string | undefined;
+  editHistory: CallCenterEditLog[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+const DEFAULT_ZONES: DeliveryZone[] = [
+  {
+    id: "zone-korba",
+    nameAr: "مصر الجديدة — الكوربة",
+    nameEn: "Heliopolis — Korba",
+    branchId: "korba",
+    branchNameAr: "فرع الكوربة — مصر الجديدة",
+    branchNameEn: "Korba — Heliopolis Branch",
+    deliveryFee: 25,
+    isActive: true,
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: "zone-nasr-city",
+    nameAr: "مدينة نصر",
+    nameEn: "Nasr City",
+    branchId: "korba",
+    branchNameAr: "فرع الكوربة — مصر الجديدة",
+    branchNameEn: "Korba — Heliopolis Branch",
+    deliveryFee: 30,
+    isActive: true,
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: "zone-maadi",
+    nameAr: "المعادي — شارع النصر",
+    nameEn: "Maadi — El-Nasr St",
+    branchId: "maadi",
+    branchNameAr: "فرع المعادي — شارع النصر",
+    branchNameEn: "Maadi Branch",
+    deliveryFee: 25,
+    isActive: true,
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: "zone-tagamoa",
+    nameAr: "التجمع الخامس",
+    nameEn: "New Cairo — 5th Settlement",
+    branchId: "tagamoa",
+    branchNameAr: "فرع التجمع الخامس — التسعين",
+    branchNameEn: "5th Settlement Branch",
+    deliveryFee: 35,
+    isActive: true,
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: "zone-giza-lebanon",
+    nameAr: "ميدان لبنان — المهندسين",
+    nameEn: "Lebanon Square — Mohandessin",
+    branchId: "giza",
+    branchNameAr: "فرع الجيزة — ميدان الجيزة",
+    branchNameEn: "Giza Square Branch",
+    deliveryFee: 30,
+    isActive: true,
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: "zone-sheikh-zayed",
+    nameAr: "الشيخ زايد",
+    nameEn: "Sheikh Zayed",
+    branchId: "sheikh_zayed",
+    branchNameAr: "فرع الشيخ زايد — أمريكانا بلازا",
+    branchNameEn: "Sheikh Zayed Branch",
+    deliveryFee: 35,
+    isActive: true,
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: "zone-hosary",
+    nameAr: "6 أكتوبر — الحصري",
+    nameEn: "6th of October — Hosary",
+    branchId: "hosary",
+    branchNameAr: "فرع الحصري — 6 أكتوبر",
+    branchNameEn: "Hosary — 6th October Branch",
+    deliveryFee: 30,
+    isActive: true,
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: "zone-helmeya",
+    nameAr: "حلمية الزيتون",
+    nameEn: "Helmeyat El-Zaitoun",
+    branchId: "helmeya",
+    branchNameAr: "فرع الحلمية — حلمية الزيتون",
+    branchNameEn: "Helmeya Branch",
+    deliveryFee: 20,
+    isActive: true,
+    updatedAt: new Date().toISOString(),
+  },
+];
+
+const ZONES_STORAGE_KEY = "wazeer_cc_delivery_zones_v1";
+const ORDERS_STORAGE_KEY = "wazeer_cc_orders_v1";
+
+let zonesCache: DeliveryZone[] = DEFAULT_ZONES;
+let ordersCache: CallCenterOrder[] = [];
+let initialized = false;
+let storageBound = false;
+const listeners = new Set<() => void>();
+
+function emit() {
+  for (const l of listeners) l();
+}
+
+function loadLocal() {
+  if (typeof window === "undefined") return;
+  try {
+    const rawZ = localStorage.getItem(ZONES_STORAGE_KEY);
+    if (rawZ) {
+      const parsed = JSON.parse(rawZ);
+      if (Array.isArray(parsed) && parsed.length > 0) zonesCache = parsed;
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    const rawO = localStorage.getItem(ORDERS_STORAGE_KEY);
+    if (rawO) {
+      const parsed = JSON.parse(rawO);
+      if (Array.isArray(parsed)) ordersCache = parsed;
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function saveLocal() {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(ZONES_STORAGE_KEY, JSON.stringify(zonesCache));
+    localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(ordersCache));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+async function fetchAllFromSupabase() {
+  try {
+    const [zRes, oRes] = await Promise.all([
+      (supabase as any).from("delivery_zones").select("*").order("created_at", { ascending: true }),
+      (supabase as any)
+        .from("call_center_orders")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(500),
+    ]);
+
+    if (!zRes.error && Array.isArray(zRes.data) && zRes.data.length > 0) {
+      zonesCache = zRes.data.map((r: any) => ({
+        id: r.id,
+        nameAr: r.name_ar,
+        nameEn: r.name_en,
+        branchId: r.branch_id,
+        branchNameAr: r.branch_name_ar,
+        branchNameEn: r.branch_name_en,
+        deliveryFee: Number(r.delivery_fee || 0),
+        isActive: r.is_active !== false,
+        updatedBy: r.updated_by || undefined,
+        updatedAt: r.updated_at || r.created_at || new Date().toISOString(),
+      }));
+    }
+
+    if (!oRes.error && Array.isArray(oRes.data)) {
+      const mapped: CallCenterOrder[] = oRes.data.map((r: any) => ({
+        id: r.id,
+        orderNumber: r.order_number,
+        customerId: r.customer_id || undefined,
+        customerName: r.customer_name,
+        phonePrimary: r.phone_primary,
+        phoneSecondary: r.phone_secondary || undefined,
+        address: r.address,
+        building: r.building || undefined,
+        floor: r.floor || undefined,
+        apartment: r.apartment || undefined,
+        landmark: r.landmark || undefined,
+        zoneId: r.zone_id || undefined,
+        zoneNameAr: r.zone_name_ar || undefined,
+        zoneNameEn: r.zone_name_en || undefined,
+        branchId: r.branch_id,
+        branchNameAr: r.branch_name_ar,
+        branchNameEn: r.branch_name_en,
+        status: r.status,
+        items: Array.isArray(r.items) ? r.items : [],
+        subtotal: Number(r.subtotal || 0),
+        discountType: r.discount_type === "percent" ? "percent" : "fixed",
+        discountValue: Number(r.discount_value || 0),
+        discountAmount: Number(r.discount_amount || 0),
+        deliveryFee: Number(r.delivery_fee || 0),
+        deliveryDiscount: Number(r.delivery_discount || 0),
+        totalAmount: Number(r.total_amount || 0),
+        paymentMethod: r.payment_method || "cash",
+        isCashed: Boolean(r.is_cashed),
+        cashedAt: r.cashed_at || undefined,
+        cashedBy: r.cashed_by || undefined,
+        notes: r.notes || undefined,
+        cancelReason: r.cancel_reason || undefined,
+        returnReason: r.return_reason || undefined,
+        agentId: r.agent_id || undefined,
+        agentName: r.agent_name || "Call Center",
+        driverName: r.driver_name || undefined,
+        editHistory: Array.isArray(r.edit_history) ? r.edit_history : [],
+        createdAt: r.created_at,
+        updatedAt: r.updated_at || r.created_at,
+      }));
+      if (mapped.length > 0 || ordersCache.length === 0) {
+        ordersCache = mapped;
+      }
+    }
+
+    saveLocal();
+    emit();
+  } catch {
+    // keep local cache when offline or migration not yet run
+  }
+}
+
+export function computeOrderTotals(params: {
+  items: CallCenterOrderItem[];
+  discountType: "fixed" | "percent";
+  discountValue: number;
+  deliveryFee: number;
+  deliveryDiscount: number;
+}) {
+  const subtotal = Math.round(
+    params.items.reduce((sum, it) => sum + Math.max(0, it.qty * it.unitPrice - (it.discount || 0)), 0) * 100
+  ) / 100;
+  const rawDiscount =
+    params.discountType === "percent"
+      ? (subtotal * Math.min(100, Math.max(0, params.discountValue))) / 100
+      : Math.max(0, params.discountValue);
+  const discountAmount = Math.min(subtotal, Math.round(rawDiscount * 100) / 100);
+  const netDelivery = Math.max(
+    0,
+    Math.round((Math.max(0, params.deliveryFee) - Math.max(0, params.deliveryDiscount)) * 100) / 100
+  );
+  const totalAmount = Math.max(0, Math.round((subtotal - discountAmount + netDelivery) * 100) / 100);
+  return { subtotal, discountAmount, netDelivery, totalAmount };
+}
+
+export function useCallCenterStore() {
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    const listener = () => setTick((t) => t + 1);
+    listeners.add(listener);
+
+    if (!initialized) {
+      initialized = true;
+      loadLocal();
+      emit();
+      void fetchAllFromSupabase();
+    }
+
+    if (!storageBound && typeof window !== "undefined") {
+      storageBound = true;
+      window.addEventListener("storage", (e) => {
+        if (e.key === ZONES_STORAGE_KEY || e.key === ORDERS_STORAGE_KEY) {
+          loadLocal();
+          emit();
+        }
+      });
+    }
+
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
+
+  const refresh = useCallback(async () => {
+    await fetchAllFromSupabase();
+  }, []);
+
+  // =========================================================================
+  // ZONES CRUD
+  // =========================================================================
+  const addZone = useCallback(
+    async (
+      zone: Omit<DeliveryZone, "id" | "updatedAt">
+    ): Promise<DeliveryZone> => {
+      const now = new Date().toISOString();
+      const created: DeliveryZone = {
+        ...zone,
+        id: `zone-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
+        updatedAt: now,
+      };
+      zonesCache = [...zonesCache, created];
+      saveLocal();
+      emit();
+
+      try {
+        await (supabase as any).from("delivery_zones").insert({
+          id: created.id,
+          name_ar: created.nameAr,
+          name_en: created.nameEn,
+          branch_id: created.branchId,
+          branch_name_ar: created.branchNameAr,
+          branch_name_en: created.branchNameEn,
+          delivery_fee: created.deliveryFee,
+          is_active: created.isActive,
+          updated_by: created.updatedBy || null,
+          updated_at: now,
+        });
+      } catch {
+        // local cache already updated
+      }
+      return created;
+    },
+    []
+  );
+
+  const updateZone = useCallback(
+    async (id: string, patch: Partial<DeliveryZone>): Promise<DeliveryZone | undefined> => {
+      const existing = zonesCache.find((z) => z.id === id);
+      if (!existing) return undefined;
+      const now = new Date().toISOString();
+      const updated: DeliveryZone = { ...existing, ...patch, updatedAt: now };
+      zonesCache = zonesCache.map((z) => (z.id === id ? updated : z));
+      saveLocal();
+      emit();
+
+      try {
+        await (supabase as any)
+          .from("delivery_zones")
+          .upsert({
+            id: updated.id,
+            name_ar: updated.nameAr,
+            name_en: updated.nameEn,
+            branch_id: updated.branchId,
+            branch_name_ar: updated.branchNameAr,
+            branch_name_en: updated.branchNameEn,
+            delivery_fee: updated.deliveryFee,
+            is_active: updated.isActive,
+            updated_by: updated.updatedBy || null,
+            updated_at: now,
+          });
+      } catch {
+        // ignore
+      }
+      return updated;
+    },
+    []
+  );
+
+  const deleteZone = useCallback(async (id: string) => {
+    zonesCache = zonesCache.filter((z) => z.id !== id);
+    saveLocal();
+    emit();
+    try {
+      await (supabase as any).from("delivery_zones").delete().eq("id", id);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // =========================================================================
+  // ORDERS CRUD & LIFECYCLE
+  // =========================================================================
+  const createOrder = useCallback(
+    async (
+      payload: Omit<
+        CallCenterOrder,
+        "id" | "orderNumber" | "subtotal" | "discountAmount" | "totalAmount" | "isCashed" | "editHistory" | "createdAt" | "updatedAt"
+      >
+    ): Promise<CallCenterOrder> => {
+      const now = new Date().toISOString();
+      const seq = 5800 + ordersCache.length + Math.floor(Math.random() * 90);
+      const orderNumber = `CS-${seq}`;
+      const id = `cc-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+      const totals = computeOrderTotals({
+        items: payload.items,
+        discountType: payload.discountType,
+        discountValue: payload.discountValue,
+        deliveryFee: payload.deliveryFee,
+        deliveryDiscount: payload.deliveryDiscount,
+      });
+
+      const created: CallCenterOrder = {
+        ...payload,
+        id,
+        orderNumber,
+        subtotal: totals.subtotal,
+        discountAmount: totals.discountAmount,
+        totalAmount: totals.totalAmount,
+        isCashed: false,
+        editHistory: [
+          {
+            type: "create",
+            actor: payload.agentName,
+            at: now,
+            details: `تم إنشاء الأوردر رقم ${orderNumber} وإرساله إلى ${payload.branchNameAr}`,
+          },
+        ],
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      ordersCache = [created, ...ordersCache];
+      saveLocal();
+      emit();
+
+      try {
+        await (supabase as any).from("call_center_orders").insert({
+          id: created.id,
+          order_number: created.orderNumber,
+          customer_id: created.customerId || null,
+          customer_name: created.customerName,
+          phone_primary: created.phonePrimary,
+          phone_secondary: created.phoneSecondary || null,
+          address: created.address,
+          building: created.building || null,
+          floor: created.floor || null,
+          apartment: created.apartment || null,
+          landmark: created.landmark || null,
+          zone_id: created.zoneId || null,
+          zone_name_ar: created.zoneNameAr || null,
+          zone_name_en: created.zoneNameEn || null,
+          branch_id: created.branchId,
+          branch_name_ar: created.branchNameAr,
+          branch_name_en: created.branchNameEn,
+          status: created.status,
+          items: created.items,
+          subtotal: created.subtotal,
+          discount_type: created.discountType,
+          discount_value: created.discountValue,
+          discount_amount: created.discountAmount,
+          delivery_fee: created.deliveryFee,
+          delivery_discount: created.deliveryDiscount,
+          total_amount: created.totalAmount,
+          payment_method: created.paymentMethod,
+          is_cashed: created.isCashed,
+          notes: created.notes || null,
+          agent_id: created.agentId || null,
+          agent_name: created.agentName,
+          edit_history: created.editHistory,
+          created_at: now,
+          updated_at: now,
+        });
+      } catch {
+        // local cache already updated
+      }
+
+      return created;
+    },
+    []
+  );
+
+  const persistOrderUpdate = async (updated: CallCenterOrder) => {
+    ordersCache = ordersCache.map((o) => (o.id === updated.id ? updated : o));
+    saveLocal();
+    emit();
+
+    try {
+      await (supabase as any)
+        .from("call_center_orders")
+        .update({
+          customer_name: updated.customerName,
+          phone_primary: updated.phonePrimary,
+          phone_secondary: updated.phoneSecondary || null,
+          address: updated.address,
+          building: updated.building || null,
+          floor: updated.floor || null,
+          apartment: updated.apartment || null,
+          landmark: updated.landmark || null,
+          zone_id: updated.zoneId || null,
+          zone_name_ar: updated.zoneNameAr || null,
+          zone_name_en: updated.zoneNameEn || null,
+          branch_id: updated.branchId,
+          branch_name_ar: updated.branchNameAr,
+          branch_name_en: updated.branchNameEn,
+          status: updated.status,
+          items: updated.items,
+          subtotal: updated.subtotal,
+          discount_type: updated.discountType,
+          discount_value: updated.discountValue,
+          discount_amount: updated.discountAmount,
+          delivery_fee: updated.deliveryFee,
+          delivery_discount: updated.deliveryDiscount,
+          total_amount: updated.totalAmount,
+          payment_method: updated.paymentMethod,
+          is_cashed: updated.isCashed,
+          cashed_at: updated.cashedAt || null,
+          cashed_by: updated.cashedBy || null,
+          notes: updated.notes || null,
+          cancel_reason: updated.cancelReason || null,
+          return_reason: updated.returnReason || null,
+          driver_name: updated.driverName || null,
+          edit_history: updated.editHistory,
+          updated_at: updated.updatedAt,
+        })
+        .eq("id", updated.id);
+    } catch {
+      // local cache already updated
+    }
+  };
+
+  const updateOrder = useCallback(
+    async (
+      id: string,
+      patch: Partial<CallCenterOrder>,
+      actor: string,
+      summaryNote?: string
+    ): Promise<CallCenterOrder | undefined> => {
+      const existing = ordersCache.find((o) => o.id === id);
+      if (!existing) return undefined;
+      const now = new Date().toISOString();
+
+      const merged = { ...existing, ...patch };
+      const totals = computeOrderTotals({
+        items: merged.items,
+        discountType: merged.discountType,
+        discountValue: merged.discountValue,
+        deliveryFee: merged.deliveryFee,
+        deliveryDiscount: merged.deliveryDiscount,
+      });
+
+      const changes: string[] = [];
+      if (patch.phoneSecondary !== undefined && patch.phoneSecondary !== existing.phoneSecondary) {
+        changes.push(`تحديث رقم الهاتف الإضافي: ${patch.phoneSecondary || "—"}`);
+      }
+      if (
+        (patch.address !== undefined && patch.address !== existing.address) ||
+        (patch.building !== undefined && patch.building !== existing.building)
+      ) {
+        changes.push(`تعديل عنوان التوصيل: ${merged.address} ${merged.building ? `(عمارة ${merged.building})` : ""}`);
+      }
+      if (patch.items) {
+        changes.push(`تعديل الأصناف (${merged.items.length} صنف — الإجمالي ${totals.totalAmount} ج.م)`);
+      }
+      if (patch.branchId && patch.branchId !== existing.branchId) {
+        changes.push(`تحويل الأوردر إلى ${merged.branchNameAr}`);
+      }
+      if (summaryNote) changes.push(summaryNote);
+
+      const updated: CallCenterOrder = {
+        ...merged,
+        subtotal: totals.subtotal,
+        discountAmount: totals.discountAmount,
+        totalAmount: totals.totalAmount,
+        updatedAt: now,
+        editHistory: [
+          {
+            type: "edit",
+            actor,
+            at: now,
+            details: changes.length > 0 ? changes.join(" • ") : "تعديل بيانات الأوردر",
+          },
+          ...existing.editHistory,
+        ],
+      };
+
+      await persistOrderUpdate(updated);
+      return updated;
+    },
+    []
+  );
+
+  const updateOrderStatus = useCallback(
+    async (
+      id: string,
+      status: CallCenterOrderStatus,
+      actor: string,
+      extra?: { reason?: string; driverName?: string }
+    ): Promise<CallCenterOrder | undefined> => {
+      const existing = ordersCache.find((o) => o.id === id);
+      if (!existing) return undefined;
+      const now = new Date().toISOString();
+
+      const statusLabels: Record<CallCenterOrderStatus, string> = {
+        draft: "مسودة",
+        new: "جديد (تم الإرسال للفرع)",
+        accepted: "مقبول من الفرع",
+        preparing: "قيد التجهيز",
+        out_for_delivery: "خرج مع الطيار",
+        delivered: "تم التسليم",
+        cancelled: "ملغي",
+        returned: "مرتجع",
+      };
+
+      const logType: CallCenterEditLog["type"] =
+        status === "cancelled" ? "cancel" : status === "returned" ? "return" : "status";
+
+      const detail =
+        extra?.reason
+          ? `تغيير الحالة إلى: ${statusLabels[status]} — السبب: ${extra.reason}`
+          : extra?.driverName
+            ? `تغيير الحالة إلى: ${statusLabels[status]} — الطيار: ${extra.driverName}`
+            : `تم تغيير الحالة إلى: ${statusLabels[status]}`;
+
+      const updated: CallCenterOrder = {
+        ...existing,
+        status,
+        cancelReason: status === "cancelled" ? extra?.reason || existing.cancelReason : existing.cancelReason,
+        returnReason: status === "returned" ? extra?.reason || existing.returnReason : existing.returnReason,
+        driverName: extra?.driverName || existing.driverName,
+        updatedAt: now,
+        editHistory: [
+          { type: logType, actor, at: now, details: detail },
+          ...existing.editHistory,
+        ],
+      };
+
+      await persistOrderUpdate(updated);
+      return updated;
+    },
+    []
+  );
+
+  const markOrderCashed = useCallback(
+    async (id: string, actor: string, paymentMethod?: string): Promise<CallCenterOrder | undefined> => {
+      const existing = ordersCache.find((o) => o.id === id);
+      if (!existing) return undefined;
+      const now = new Date().toISOString();
+      const method = paymentMethod || existing.paymentMethod;
+      const updated: CallCenterOrder = {
+        ...existing,
+        paymentMethod: method,
+        isCashed: true,
+        cashedAt: now,
+        cashedBy: actor,
+        updatedAt: now,
+        editHistory: [
+          {
+            type: "cash",
+            actor,
+            at: now,
+            details: `تم تكييش وتحصيل الأوردر (${existing.totalAmount} ج.م — ${method})`,
+          },
+          ...existing.editHistory,
+        ],
+      };
+      await persistOrderUpdate(updated);
+      return updated;
+    },
+    []
+  );
+
+  return {
+    zones: zonesCache,
+    orders: ordersCache,
+    refresh,
+    addZone,
+    updateZone,
+    deleteZone,
+    createOrder,
+    updateOrder,
+    updateOrderStatus,
+    markOrderCashed,
+  };
+}

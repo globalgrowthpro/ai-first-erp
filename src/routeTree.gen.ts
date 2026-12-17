@@ -18,6 +18,7 @@ import { Route as AuditRouteImport } from './routes/audit'
 import { Route as BranchManagerRouteImport } from './routes/branch-manager'
 import { Route as BranchSalesRouteImport } from './routes/branch-sales'
 import { Route as BranchesUsersRouteImport } from './routes/branches-users'
+import { Route as CallCenterRouteImport } from './routes/call-center'
 import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as DiscountsRouteImport } from './routes/discounts'
 import { Route as DispatchRouteImport } from './routes/dispatch'
@@ -83,6 +84,11 @@ const BranchSalesRoute = BranchSalesRouteImport.update({
 const BranchesUsersRoute = BranchesUsersRouteImport.update({
   id: '/branches-users',
   path: '/branches-users',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CallCenterRoute = CallCenterRouteImport.update({
+  id: '/call-center',
+  path: '/call-center',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CustomersRoute = CustomersRouteImport.update({
@@ -201,6 +207,7 @@ export interface FileRoutesByFullPath {
   '/branch-manager': typeof BranchManagerRoute
   '/branch-sales': typeof BranchSalesRoute
   '/branches-users': typeof BranchesUsersRoute
+  '/call-center': typeof CallCenterRoute
   '/customers': typeof CustomersRoute
   '/discounts': typeof DiscountsRoute
   '/dispatch': typeof DispatchRoute
@@ -233,6 +240,7 @@ export interface FileRoutesByTo {
   '/branch-manager': typeof BranchManagerRoute
   '/branch-sales': typeof BranchSalesRoute
   '/branches-users': typeof BranchesUsersRoute
+  '/call-center': typeof CallCenterRoute
   '/customers': typeof CustomersRoute
   '/discounts': typeof DiscountsRoute
   '/dispatch': typeof DispatchRoute
@@ -266,6 +274,7 @@ export interface FileRoutesById {
   '/branch-manager': typeof BranchManagerRoute
   '/branch-sales': typeof BranchSalesRoute
   '/branches-users': typeof BranchesUsersRoute
+  '/call-center': typeof CallCenterRoute
   '/customers': typeof CustomersRoute
   '/discounts': typeof DiscountsRoute
   '/dispatch': typeof DispatchRoute
@@ -300,6 +309,7 @@ export interface FileRouteTypes {
     | '/branch-manager'
     | '/branch-sales'
     | '/branches-users'
+    | '/call-center'
     | '/customers'
     | '/discounts'
     | '/dispatch'
@@ -332,6 +342,7 @@ export interface FileRouteTypes {
     | '/branch-manager'
     | '/branch-sales'
     | '/branches-users'
+    | '/call-center'
     | '/customers'
     | '/discounts'
     | '/dispatch'
@@ -364,6 +375,7 @@ export interface FileRouteTypes {
     | '/branch-manager'
     | '/branch-sales'
     | '/branches-users'
+    | '/call-center'
     | '/customers'
     | '/discounts'
     | '/dispatch'
@@ -397,6 +409,7 @@ export interface RootRouteChildren {
   BranchManagerRoute: typeof BranchManagerRoute
   BranchSalesRoute: typeof BranchSalesRoute
   BranchesUsersRoute: typeof BranchesUsersRoute
+  CallCenterRoute: typeof CallCenterRoute
   CustomersRoute: typeof CustomersRoute
   DiscountsRoute: typeof DiscountsRoute
   DispatchRoute: typeof DispatchRoute
@@ -483,6 +496,13 @@ declare module '@tanstack/react-router' {
       path: '/branches-users'
       fullPath: '/branches-users'
       preLoaderRoute: typeof BranchesUsersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/call-center': {
+      id: '/call-center'
+      path: '/call-center'
+      fullPath: '/call-center'
+      preLoaderRoute: typeof CallCenterRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/customers': {
@@ -645,6 +665,7 @@ const rootRouteChildren: RootRouteChildren = {
   BranchManagerRoute: BranchManagerRoute,
   BranchSalesRoute: BranchSalesRoute,
   BranchesUsersRoute: BranchesUsersRoute,
+  CallCenterRoute: CallCenterRoute,
   CustomersRoute: CustomersRoute,
   DiscountsRoute: DiscountsRoute,
   DispatchRoute: DispatchRoute,

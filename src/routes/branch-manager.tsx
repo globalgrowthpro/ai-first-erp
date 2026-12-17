@@ -49,6 +49,8 @@ import { exportBranchReportToExcel } from "@/lib/branch-report-export";
 import { useInventoryStore } from "@/lib/inventory-store";
 import { useBranchInventoryStore } from "@/lib/branch-inventory-store";
 import { BranchInventoryPanel } from "@/components/branch/BranchInventoryPanel";
+import { useCallCenterStore } from "@/lib/call-center-store";
+import { BranchCallCenterOrdersTab } from "@/components/call-center/BranchCallCenterOrdersTab";
 
 const BM_CAIRO_YMD_FMT = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Africa/Cairo",
@@ -270,7 +272,8 @@ function BranchManagerPage() {
       }
     }
   };
-  const [activeTab, setActiveTab] = useState<"report" | "day_closing_report" | "cashier_monthly" | "orders" | "shifts" | "daily_closing" | "branch_inventory">("report");
+  const [activeTab, setActiveTab] = useState<"report" | "day_closing_report" | "cashier_monthly" | "orders" | "shifts" | "daily_closing" | "branch_inventory" | "call_center_orders">("report");
+  const { orders: allCallCenterOrders } = useCallCenterStore();
   const {
     products: invProducts,
     categories: invCategories,
@@ -1345,6 +1348,19 @@ function BranchManagerPage() {
               badge: pick("يوم العمل", "Business Day"),
             },
             {
+              id: "call_center_orders",
+              icon: <ShoppingCart className="w-4 h-4" />,
+              label: pick("أوردرات الكول سنتر", "Call Center Orders"),
+              badge: (() => {
+                const newCnt = allCallCenterOrders.filter(
+                  (o) => o.branchId === selectedBranchId && o.status === "new"
+                ).length;
+                return newCnt > 0
+                  ? pick(`${n(newCnt)} جديد`, `${n(newCnt)} new`)
+                  : pick("وارد الفرع", "Incoming");
+              })(),
+            },
+            {
               id: "branch_inventory",
               icon: <Package className="w-4 h-4" />,
               label: pick("مخزون الفرع والموافقات", "Branch Inventory"),
@@ -1496,6 +1512,14 @@ function BranchManagerPage() {
               openShiftsCount={openShifts.length}
               isAdminMode={isAdmin}
               branchShifts={enrichedShifts}
+            />
+          )}
+
+          {activeTab === "call_center_orders" && (
+            <BranchCallCenterOrdersTab
+              branchId={selectedBranchId}
+              branchName={selectedBranchInfo}
+              actorName={pick(currentUser.name.ar, currentUser.name.en)}
             />
           )}
 

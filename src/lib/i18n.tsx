@@ -19,6 +19,7 @@ export const dict: Dict = {
   nav_dashboard: { ar: "لوحة التحكم", en: "Dashboard" },
   nav_ai: { ar: "مساحة الذكاء", en: "AI Workspace" },
   nav_pos: { ar: "شاشة الكاشير (POS)", en: "Point of Sale (POS)" },
+  nav_call_center: { ar: "مركز الاتصال (الكول سنتر)", en: "Call Center" },
   nav_pos_shifts: { ar: "ورديات الكاشير والصندوق", en: "Cashier Shifts & Drawer" },
   nav_sales: { ar: "المبيعات", en: "Sales" },
   nav_discounts: { ar: "الخصومات والعروض", en: "Discounts & Offers" },

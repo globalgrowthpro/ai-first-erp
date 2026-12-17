@@ -39,6 +39,7 @@ export const SIDEBAR_NAV_CONFIG: SidebarNavConfigItem[] = [
 
   // 2. Sales & POS
   { to: "/pos", key: "nav_pos", name: { ar: "شاشة الكاشير ونقاط البيع (POS)", en: "Point of Sale (POS)" }, badge: { ar: "كاشير", en: "POS" }, group: "sales_pos" },
+  { to: "/call-center", key: "nav_call_center", name: { ar: "مركز الاتصال (الكول سنتر)", en: "Call Center" }, badge: { ar: "كول سنتر", en: "CC" }, group: "sales_pos" },
   { to: "/pos-shifts", key: "nav_pos_shifts", name: { ar: "ورديات الكاشير والصناديق", en: "POS Shifts & Drawers" }, badge: { ar: "ورديات", en: "Shifts" }, group: "sales_pos" },
   { to: "/sales", key: "nav_sales", name: { ar: "المبيعات وفواتير العملاء", en: "Sales & Invoices" }, badge: { ar: "تجاري", en: "Sales" }, group: "sales_pos" },
   { to: "/discounts", key: "nav_discounts", name: { ar: "الخصومات والعروض الترويجية", en: "Discounts & Offers" }, badge: { ar: "عروض", en: "Promo" }, group: "sales_pos" },
