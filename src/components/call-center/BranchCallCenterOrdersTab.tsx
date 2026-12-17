@@ -12,29 +12,62 @@ import {
   Clock,
   Search,
   RefreshCw,
+  Bell,
+  XCircle,
+  Edit3,
+  ShoppingCart,
+  User,
+  CreditCard,
+  ArrowUpDown,
+  Filter,
+  FileText,
+  ExternalLink,
+  PlusCircle,
+  AlertTriangle,
+  Check,
+  X,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { Btn } from "@/components/kit";
 import {
   useCallCenterStore,
   type CallCenterOrder,
   type CallCenterOrderStatus,
 } from "@/lib/call-center-store";
 import { getStatusMeta } from "./CallCenterDashboardTab";
+import { toast } from "sonner";
 
 interface Props {
   branchId: string;
   branchName: { ar: string; en: string };
   actorName: string;
+  onEditOrder?: (order: CallCenterOrder) => void;
 }
 
-export function BranchCallCenterOrdersTab({ branchId, branchName, actorName }: Props) {
+const PAYMENT_LABELS: Record<string, { ar: string; en: string }> = {
+  cod: { ar: "الدفع عند الاستلام (كاش)", en: "Cash on Delivery (COD)" },
+  cash: { ar: "الدفع عند الاستلام (كاش)", en: "Cash on Delivery" },
+  visa: { ar: "دفع إلكتروني (فيزا / ماستر)", en: "Card (Visa / Master)" },
+  card: { ar: "دفع إلكتروني (فيزا / ماستر)", en: "Card (Visa / Master)" },
+  bank_transfer: { ar: "تحويل بنكي", en: "Bank Transfer" },
+  wallet: { ar: "محفظة إلكترونية", en: "E-Wallet" },
+};
+
+export function BranchCallCenterOrdersTab({
+  branchId,
+  branchName,
+  actorName,
+  onEditOrder,
+}: Props) {
   const { pick, money, n, lang } = useI18n();
   const { orders, refresh, updateOrderStatus, markOrderCashed } = useCallCenterStore();
 
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
+  const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [showCancelBox, setShowCancelBox] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
+  const [busyAction, setBusyAction] = useState(false);
 
   const branchOrders = useMemo(
     () =>
@@ -61,16 +94,22 @@ export function BranchCallCenterOrdersTab({ branchId, branchName, actorName }: P
 
   const filteredOrders = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return branchOrders.filter((o) => {
+    const list = branchOrders.filter((o) => {
       if (statusFilter !== "all" && o.status !== statusFilter) return false;
       if (!q) return true;
       return (
         o.orderNumber.toLowerCase().includes(q) ||
         o.customerName.toLowerCase().includes(q) ||
-        o.phonePrimary.includes(q)
+        o.phonePrimary.includes(q) ||
+        (o.phoneSecondary || "").includes(q)
       );
     });
-  }, [branchOrders, statusFilter, search]);
+    return [...list].sort((a, b) => {
+      const ta = new Date(a.createdAt).getTime();
+      const tb = new Date(b.createdAt).getTime();
+      return sortOrder === "newest" ? tb - ta : ta - tb;
+    });
+  }, [branchOrders, statusFilter, search, sortOrder]);
 
   const selectedOrder: CallCenterOrder | undefined = useMemo(() => {
     if (selectedOrderId) {
@@ -79,6 +118,54 @@ export function BranchCallCenterOrdersTab({ branchId, branchName, actorName }: P
     }
     return filteredOrders[0];
   }, [filteredOrders, selectedOrderId]);
+
+  const formatTimeOnly = (iso?: string) => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    return d.toLocaleTimeString(lang === "ar" ? "ar-EG" : "en-US", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
+  const handleStageUpdate = async (ord: CallCenterOrder, next: CallCenterOrderStatus) => {
+    setBusyAction(true);
+    try {
+      await updateOrderStatus(ord.id, next, actorName);
+      toast.success(
+        pick(
+          `تم تحديث حالة الأوردر #${ord.orderNumber}`,
+          `Updated status for #${ord.orderNumber}`
+        )
+      );
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleConfirmCancel = async (ord: CallCenterOrder) => {
+    if (!cancelReason.trim()) return;
+    setBusyAction(true);
+    try {
+      await updateOrderStatus(ord.id, "cancelled", actorName, { reason: cancelReason.trim() });
+      toast.success(pick(`تم إلغاء الأوردر #${ord.orderNumber}`, `Order #${ord.orderNumber} cancelled`));
+      setCancelReason("");
+      setShowCancelBox(false);
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleMarkCashed = async (ord: CallCenterOrder) => {
+    setBusyAction(true);
+    try {
+      await markOrderCashed(ord.id, actorName);
+      toast.success(pick(`تم تكييش الأوردر #${ord.orderNumber}`, `Order #${ord.orderNumber} cashed`));
+    } finally {
+      setBusyAction(false);
+    }
+  };
 
   const handlePrintSlip = (ord: CallCenterOrder) => {
     const win = window.open("", "_blank", "width=340,height=600");
@@ -105,148 +192,186 @@ export function BranchCallCenterOrdersTab({ branchId, branchName, actorName }: P
     }, 200);
   };
 
+  const netDelivery = selectedOrder
+    ? Math.max(0, (selectedOrder.deliveryFee || 0) - (selectedOrder.deliveryDiscount || 0))
+    : 0;
+
+  const payMeta = selectedOrder
+    ? PAYMENT_LABELS[String(selectedOrder.paymentMethod || "").toLowerCase()] || {
+        ar: selectedOrder.paymentMethod || "كاش",
+        en: selectedOrder.paymentMethod || "Cash",
+      }
+    : { ar: "كاش", en: "Cash" };
+
   return (
     <div className="space-y-4">
-      {/* Top Status Filter Pills (Matching POS Incoming Queue Mockup) */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Top Status Filter Strip (Matching POS Incoming Queue Mockup) */}
+      <div className="rounded-2xl border border-border/80 bg-card p-2.5 shadow-xs flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           {(
             [
-              { id: "all", ar: "الكل", en: "All", count: branchOrders.length, cls: "bg-slate-100 text-slate-800" },
-              { id: "new", ar: "جديدة", en: "New", count: counts.new, cls: "bg-rose-500/15 text-rose-700 border-rose-500/30" },
-              { id: "accepted", ar: "مقبولة", en: "Accepted", count: counts.accepted, cls: "bg-sky-500/15 text-sky-700 border-sky-500/30" },
-              { id: "preparing", ar: "قيد التجهيز", en: "Preparing", count: counts.preparing, cls: "bg-amber-500/15 text-amber-700 border-amber-500/30" },
-              { id: "out_for_delivery", ar: "خرج مع الطيار", en: "Out for Delivery", count: counts.out_for_delivery, cls: "bg-indigo-500/15 text-indigo-700 border-indigo-500/30" },
-              { id: "delivered", ar: "تم التسليم", en: "Delivered", count: counts.delivered, cls: "bg-emerald-500/15 text-emerald-700 border-emerald-500/30" },
+              {
+                id: "new",
+                ar: "جديدة",
+                en: "New",
+                count: counts.new,
+                icon: <Bell className="w-4 h-4 text-rose-600" />,
+                idleCls:
+                  counts.new > 0
+                    ? "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/50 shadow-xs"
+                    : "bg-rose-500/5 text-rose-700 dark:text-rose-300 border-rose-500/25",
+                badgeCls: "bg-rose-600 text-white",
+              },
+              {
+                id: "accepted",
+                ar: "مقبولة",
+                en: "Accepted",
+                count: counts.accepted,
+                icon: null,
+                idleCls: "bg-sky-500/10 text-sky-800 dark:text-sky-300 border-sky-500/25",
+                badgeCls: "bg-sky-600 text-white",
+              },
+              {
+                id: "preparing",
+                ar: "قيد التجهيز",
+                en: "Preparing",
+                count: counts.preparing,
+                icon: <ChefHat className="w-4 h-4 text-amber-600" />,
+                idleCls: "bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/25",
+                badgeCls: "bg-amber-500 text-white",
+              },
+              {
+                id: "out_for_delivery",
+                ar: "خرج مع الطيار",
+                en: "Out for Delivery",
+                count: counts.out_for_delivery,
+                icon: <Truck className="w-4 h-4 text-blue-600" />,
+                idleCls: "bg-blue-500/10 text-blue-800 dark:text-blue-300 border-blue-500/25",
+                badgeCls: "bg-blue-600 text-white",
+              },
+              {
+                id: "delivered",
+                ar: "تم التسليم",
+                en: "Delivered",
+                count: counts.delivered,
+                icon: null,
+                idleCls: "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border-emerald-500/25",
+                badgeCls: "bg-emerald-600 text-white",
+              },
+              {
+                id: "cancelled",
+                ar: "ملغاة",
+                en: "Cancelled",
+                count: counts.cancelled,
+                icon: <XCircle className="w-4 h-4 text-slate-500" />,
+                idleCls: "bg-muted/70 text-muted-foreground border-border",
+                badgeCls: "bg-slate-600 text-white",
+              },
             ] as const
-          ).map((pill) => (
-            <button
-              key={pill.id}
-              type="button"
-              onClick={() => setStatusFilter(pill.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-black border transition flex items-center gap-1.5 cursor-pointer ${
-                statusFilter === pill.id ? "ring-2 ring-primary border-primary bg-primary text-primary-foreground" : pill.cls
-              }`}
-            >
-              <span>{pick(pill.ar, pill.en)}</span>
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-black/10">
-                {n(pill.count)}
-              </span>
-            </button>
-          ))}
+          ).map((pill) => {
+            const active = statusFilter === pill.id;
+            return (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setStatusFilter(active ? "all" : pill.id)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-black border transition flex items-center gap-2 cursor-pointer ${
+                  active
+                    ? "ring-2 ring-primary border-primary bg-primary text-primary-foreground shadow-sm"
+                    : pill.idleCls
+                }`}
+              >
+                {pill.icon}
+                <span>{pick(pill.ar, pill.en)}</span>
+                <span
+                  className={`min-w-[22px] px-1.5 py-0.5 rounded-full text-[10px] font-mono text-center ${
+                    active ? "bg-white/25 text-white" : pill.badgeCls
+                  }`}
+                >
+                  {n(pill.count)}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="inline-flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
             <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
             {pick("تحديث تلقائي كل 10 ثواني", "Auto-refresh every 10s")}
           </span>
-          <Btn variant="outline" size="sm" onClick={refresh} className="gap-1.5 text-xs">
+          <button
+            type="button"
+            onClick={refresh}
+            className="size-8 rounded-xl border border-border bg-background hover:bg-muted flex items-center justify-center text-foreground cursor-pointer transition-colors"
+            title={pick("تحديث الآن", "Refresh now")}
+          >
             <RefreshCw className="w-3.5 h-3.5" />
-            {pick("تحديث الآن", "Refresh")}
-          </Btn>
+          </button>
         </div>
       </div>
 
-      {/* Split Master-Detail View */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Left List (4 cols) */}
-        <div className="lg:col-span-4 rounded-2xl border border-border/80 bg-card p-3 space-y-2.5 max-h-[680px] flex flex-col">
-          <div className="relative">
-            <Search className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={pick("بحث برقم الأوردر أو العميل...", "Search order or customer...")}
-              className="w-full ps-9 pe-3 py-2 rounded-xl border border-border bg-background text-xs"
-            />
-          </div>
-
-          <div className="flex-1 overflow-y-auto space-y-2">
-            {filteredOrders.map((ord) => {
-              const isSelected = selectedOrder?.id === ord.id;
-              const st = getStatusMeta(ord.status);
-              return (
-                <button
-                  key={ord.id}
-                  type="button"
-                  onClick={() => setSelectedOrderId(ord.id)}
-                  className={`w-full text-start rounded-xl border p-3 transition cursor-pointer space-y-1 ${
-                    isSelected
-                      ? "border-primary bg-primary/5 ring-2 ring-primary/20"
-                      : "border-border/70 bg-background hover:bg-muted/40"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono font-black text-sm text-primary">#{ord.orderNumber}</span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${st.cls}`}>
-                      {pick(st.ar, st.en)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-foreground truncate">{ord.customerName}</span>
-                    <span className="font-mono font-black">{money(ord.totalAmount)}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-[10px] text-muted-foreground font-mono">
-                    <span>{ord.phonePrimary}</span>
-                    <span>{new Date(ord.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-                  </div>
-                </button>
-              );
-            })}
-            {filteredOrders.length === 0 && (
-              <div className="p-8 text-center text-xs text-muted-foreground">
-                <Headphones className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                {pick("لا توجد أوردرات كول سنتر واردة لهذا الفرع حالياً", "No incoming call center orders for this branch")}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Right Details Panel (8 cols) */}
-        <div className="lg:col-span-8 rounded-2xl border border-border/80 bg-card p-4 space-y-4">
+      {/* Split Master-Detail Layout (Start/Right in RTL = Order Details 8 cols, End/Left in RTL = Orders Queue 4 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* Main Order Details Panel (8 cols — first in RTL so it sits on the right, matching mockup) */}
+        <div className="lg:col-span-8 rounded-2xl border border-border/80 bg-card p-4 sm:p-5 space-y-4 shadow-xs">
           {!selectedOrder ? (
-            <div className="p-12 text-center text-muted-foreground text-xs">
-              {pick("اختر أوردر من القائمة لعرض التفاصيل وإدارته", "Select an order from the list to view and process")}
+            <div className="p-14 text-center text-muted-foreground space-y-2">
+              <Headphones className="w-10 h-10 mx-auto opacity-35" />
+              <div className="text-xs font-bold">
+                {pick(
+                  "اختر أوردر من القائمة لعرض التفاصيل وإدارته",
+                  "Select an order from the queue to view and process"
+                )}
+              </div>
             </div>
           ) : (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+              {/* Panel Top Bar: Title + Center Order Tag + Status Pill */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border/80">
                 <div className="flex items-center gap-2">
-                  <Headphones className="w-5 h-5 text-primary" />
-                  <span className="text-base font-black">
-                    {pick("أوردر كول سنتر", "Call Center Order")} #{selectedOrder.orderNumber}
+                  <FileText className="w-5 h-5 text-indigo-600" />
+                  <h3 className="text-base font-black text-foreground">
+                    {pick("تفاصيل الأوردر", "Order Details")}
+                  </h3>
+                </div>
+
+                <div className="inline-flex items-center gap-2 rounded-xl bg-muted/60 border border-border/70 px-3 py-1.5">
+                  <Headphones className="w-4 h-4 text-indigo-600" />
+                  <span className="text-xs font-bold text-foreground">
+                    {pick("أوردر كول سنتر", "Call Center Order")}
                   </span>
-                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${getStatusMeta(selectedOrder.status).cls}`}>
-                    {pick(getStatusMeta(selectedOrder.status).ar, getStatusMeta(selectedOrder.status).en)}
+                  <span className="px-2 py-0.5 rounded-lg bg-rose-500/15 text-rose-700 dark:text-rose-300 font-mono font-black text-xs">
+                    #{selectedOrder.orderNumber}
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Btn size="sm" variant="outline" onClick={() => handlePrintSlip(selectedOrder)} className="gap-1.5 text-xs">
-                    <Printer className="w-3.5 h-3.5" />
-                    {pick("طباعة بون التوصيل", "Print Delivery Slip")}
-                  </Btn>
-                  {!selectedOrder.isCashed && selectedOrder.status !== "cancelled" && (
-                    <Btn
-                      size="sm"
-                      variant="outline"
-                      onClick={() => markOrderCashed(selectedOrder.id, actorName)}
-                      className="gap-1.5 text-xs border-emerald-500/40 text-emerald-700"
-                    >
-                      <Coins className="w-3.5 h-3.5" />
-                      {pick("تكييش الأوردر", "Mark Cashed")}
-                    </Btn>
+
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-black shadow-xs ${
+                    selectedOrder.status === "new"
+                      ? "bg-rose-600 text-white"
+                      : selectedOrder.status === "delivered"
+                        ? "bg-emerald-600 text-white"
+                        : getStatusMeta(selectedOrder.status).cls
+                  }`}
+                >
+                  {selectedOrder.status === "new" && <Bell className="w-3.5 h-3.5" />}
+                  {pick(
+                    getStatusMeta(selectedOrder.status).ar,
+                    getStatusMeta(selectedOrder.status).en
                   )}
-                </div>
+                </span>
               </div>
 
-              {/* 3-Column Details with Vertical Status Stepper (Matching POS Incoming Mockup) */}
-              <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 text-xs">
-                {/* Vertical Status Stepper (3 cols) */}
-                <div className="xl:col-span-3 rounded-xl border border-border/70 bg-muted/20 p-3 space-y-2">
-                  <div className="font-black text-foreground">{pick("حالة الأوردر", "Order Stage")}</div>
-                  <div className="space-y-2.5 pt-1">
+              {/* 3-Column Inner Details Grid */}
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-3.5 text-xs">
+                {/* 1. Vertical Order Stage Stepper (3 cols) */}
+                <div className="xl:col-span-3 rounded-2xl border border-border/70 bg-muted/20 p-3.5 space-y-3">
+                  <div className="font-black text-foreground flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 text-indigo-600" />
+                    {pick("حالة الأوردر", "Order Stage")}
+                  </div>
+                  <div className="relative space-y-3.5 ps-1">
                     {(
                       [
                         { id: "new", ar: "جديد", en: "New" },
@@ -255,112 +380,335 @@ export function BranchCallCenterOrdersTab({ branchId, branchName, actorName }: P
                         { id: "out_for_delivery", ar: "خرج مع الطيار", en: "Out for Delivery" },
                         { id: "delivered", ar: "تم التسليم", en: "Delivered" },
                       ] as const
-                    ).map((st, idx) => {
-                      const orderRank = ["new", "accepted", "preparing", "out_for_delivery", "delivered"].indexOf(
-                        selectedOrder.status
-                      );
+                    ).map((st, idx, arr) => {
+                      const orderRank = [
+                        "new",
+                        "accepted",
+                        "preparing",
+                        "out_for_delivery",
+                        "delivered",
+                      ].indexOf(selectedOrder.status);
                       const isDone = orderRank >= idx;
                       const isCurrent = orderRank === idx;
                       return (
-                        <div key={st.id} className="flex items-center gap-2">
+                        <div key={st.id} className="relative flex items-start gap-2.5">
+                          {idx < arr.length - 1 && (
+                            <span
+                              className={`absolute start-[7px] top-4 h-6 w-0.5 ${
+                                orderRank > idx ? "bg-emerald-500" : "bg-border"
+                              }`}
+                            />
+                          )}
                           <span
-                            className={`size-3.5 rounded-full border-2 shrink-0 ${
+                            className={`mt-0.5 size-4 rounded-full border-2 shrink-0 flex items-center justify-center z-10 ${
                               isCurrent
-                                ? "bg-rose-600 border-rose-300 ring-2 ring-rose-500/30"
+                                ? "bg-rose-600 border-rose-200 ring-4 ring-rose-500/20"
                                 : isDone
                                   ? "bg-emerald-500 border-emerald-500"
-                                  : "bg-background border-muted-foreground/40"
-                            }`}
-                          />
-                          <span
-                            className={`text-[11px] ${
-                              isCurrent
-                                ? "font-black text-rose-600"
-                                : isDone
-                                  ? "font-bold text-foreground"
-                                  : "text-muted-foreground"
+                                  : "bg-background border-muted-foreground/35"
                             }`}
                           >
-                            {pick(st.ar, st.en)}
+                            {isCurrent && <span className="size-1.5 rounded-full bg-white" />}
                           </span>
+                          <div className="min-w-0">
+                            <div
+                              className={`text-xs ${
+                                isCurrent
+                                  ? "font-black text-rose-600 dark:text-rose-400"
+                                  : isDone
+                                    ? "font-bold text-foreground"
+                                    : "text-muted-foreground font-medium"
+                              }`}
+                            >
+                              {pick(st.ar, st.en)}
+                            </div>
+                            {st.id === "new" && (
+                              <div className="text-[10px] text-muted-foreground leading-tight mt-0.5">
+                                {pick("من الكول سنتر", "From Call Center")} •{" "}
+                                <span className="font-mono">{formatTimeOnly(selectedOrder.createdAt)}</span>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       );
                     })}
                   </div>
                 </div>
 
-                {/* Products Table (5 cols) */}
-                <div className="xl:col-span-5 rounded-xl border border-border/70 overflow-hidden flex flex-col justify-between">
-                  <table className="w-full text-xs">
-                    <thead className="bg-muted/40 text-muted-foreground border-b border-border">
-                      <tr>
-                        <th className="p-2 text-start">{pick("الصنف", "Item")}</th>
-                        <th className="p-2 text-center">{pick("الكمية", "Qty")}</th>
-                        <th className="p-2 text-end">{pick("الإجمالي", "Total")}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border/50">
-                      {selectedOrder.items.map((it) => (
-                        <tr key={it.productId}>
-                          <td className="p-2 font-bold">{lang === "ar" ? it.nameAr : it.nameEn}</td>
-                          <td className="p-2 text-center font-mono font-bold">{n(it.qty)}</td>
-                          <td className="p-2 text-end font-mono font-black">{money(it.total)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  <div className="p-2.5 bg-rose-500/10 border-t border-rose-500/20 flex items-center justify-between font-black text-sm text-primary">
-                    <span>{pick("الإجمالي النهائي", "Grand Total")}</span>
-                    <span className="font-mono">{money(selectedOrder.totalAmount)}</span>
+                {/* 2. Products Table + Totals (5 cols) */}
+                <div className="xl:col-span-5 rounded-2xl border border-border/70 bg-background overflow-hidden flex flex-col justify-between">
+                  <div>
+                    <div className="px-3.5 py-2.5 border-b border-border/60 bg-muted/30 font-black text-foreground flex items-center gap-1.5">
+                      <ShoppingCart className="w-3.5 h-3.5 text-indigo-600" />
+                      {pick("المنتجات", "Products")}
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs">
+                        <thead className="bg-muted/40 text-muted-foreground border-b border-border/60">
+                          <tr>
+                            <th className="p-2 text-center font-bold w-7">#</th>
+                            <th className="p-2 text-start font-bold">{pick("الصنف", "Item")}</th>
+                            <th className="p-2 text-center font-bold">{pick("الكمية", "Qty")}</th>
+                            <th className="p-2 text-center font-bold">{pick("السعر", "Price")}</th>
+                            <th className="p-2 text-end font-bold">{pick("الإجمالي", "Total")}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border/50">
+                          {selectedOrder.items.map((it, idx) => (
+                            <tr key={`${it.productId}-${idx}`} className="hover:bg-muted/20">
+                              <td className="p-2 text-center font-mono text-muted-foreground">
+                                {n(idx + 1)}
+                              </td>
+                              <td className="p-2 font-bold text-foreground">
+                                {lang === "ar" ? it.nameAr : it.nameEn}
+                              </td>
+                              <td className="p-2 text-center font-mono font-black">
+                                {n(it.qty)}
+                              </td>
+                              <td className="p-2 text-center font-mono text-muted-foreground">
+                                {it.unitPrice.toFixed(2)}
+                              </td>
+                              <td className="p-2 text-end font-mono font-black text-foreground">
+                                {it.total.toFixed(2)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Totals Block */}
+                  <div className="border-t border-border/70 bg-muted/20 p-3 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-muted-foreground font-semibold">
+                        {pick("إجمالي المنتجات", "Items Subtotal")}
+                      </span>
+                      <span className="font-mono font-bold text-foreground">
+                        {money(selectedOrder.subtotal)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-muted-foreground font-semibold">
+                        {pick("رسوم التوصيل", "Delivery Fee")}
+                      </span>
+                      <span className="font-mono font-bold text-foreground">
+                        {money(netDelivery)}
+                      </span>
+                    </div>
+                    <div className="rounded-xl bg-rose-500/15 border border-rose-500/25 px-3 py-2 flex items-center justify-between font-black text-sm text-rose-700 dark:text-rose-300 mt-1">
+                      <span>{pick("الإجمالي النهائي", "Grand Total")}</span>
+                      <span className="font-mono">{money(selectedOrder.totalAmount)}</span>
+                    </div>
                   </div>
                 </div>
 
-                {/* Customer + Address + Payment (4 cols) */}
-                <div className="xl:col-span-4 space-y-2">
-                  <div className="rounded-xl border border-border/70 p-3 space-y-1.5">
-                    <div className="font-black text-sm">{selectedOrder.customerName}</div>
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono font-bold">{selectedOrder.phonePrimary}</span>
-                      <div className="flex items-center gap-1">
-                        <a href={`tel:${selectedOrder.phonePrimary}`} className="p-1.5 rounded-lg bg-blue-500/15 text-blue-600">
+                {/* 3. Customer + Delivery Address + Payment (4 cols) */}
+                <div className="xl:col-span-4 space-y-2.5">
+                  {/* Customer */}
+                  <div className="rounded-2xl border border-border/70 bg-background p-3.5 space-y-2">
+                    <div className="font-black text-foreground flex items-center gap-1.5">
+                      <User className="w-3.5 h-3.5 text-indigo-600" />
+                      {pick("بيانات العميل", "Customer")}
+                    </div>
+                    <div className="font-black text-sm text-foreground">
+                      {selectedOrder.customerName}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <span className="font-mono font-bold text-foreground" dir="ltr">
+                        {selectedOrder.phonePrimary}
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <a
+                          href={`tel:${selectedOrder.phonePrimary}`}
+                          className="size-7 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 flex items-center justify-center transition-colors"
+                          title={pick("اتصال", "Call")}
+                        >
                           <Phone className="w-3.5 h-3.5" />
                         </a>
                         <a
-                          href={`https://wa.me/2${selectedOrder.phonePrimary.replace(/^0/, "")}`}
+                          href={`https://wa.me/2${selectedOrder.phonePrimary.replace(/^0/, "").replace(/\s+/g, "")}`}
                           target="_blank"
                           rel="noreferrer"
-                          className="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-600"
+                          className="size-7 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 flex items-center justify-center transition-colors"
+                          title={pick("واتساب", "WhatsApp")}
                         >
                           <MessageCircle className="w-3.5 h-3.5" />
                         </a>
                       </div>
                     </div>
-                    <div className="text-muted-foreground flex items-start gap-1 pt-1">
-                      <MapPin className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
-                      <span>
-                        {selectedOrder.address}
-                        {selectedOrder.building ? ` — عمارة ${selectedOrder.building}` : ""}
-                        {selectedOrder.floor ? ` — دور ${selectedOrder.floor}` : ""}
-                        {selectedOrder.apartment ? ` — شقة ${selectedOrder.apartment}` : ""}
-                      </span>
-                    </div>
                   </div>
-                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 flex items-center justify-between font-bold text-amber-800 dark:text-amber-200">
-                    <span>{pick("طريقة الدفع:", "Payment:")}</span>
-                    <span className="uppercase">{selectedOrder.paymentMethod}</span>
+
+                  {/* Delivery Address */}
+                  <div className="rounded-2xl border border-border/70 bg-background p-3.5 space-y-2">
+                    <div className="font-black text-foreground flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-indigo-600" />
+                      {pick("عنوان التوصيل", "Delivery Address")}
+                    </div>
+                    <div className="text-foreground/90 leading-relaxed font-medium">
+                      {selectedOrder.zoneNameAr && (
+                        <div className="font-bold">
+                          {pick(
+                            selectedOrder.zoneNameAr,
+                            selectedOrder.zoneNameEn || selectedOrder.zoneNameAr
+                          )}
+                        </div>
+                      )}
+                      <div>
+                        {selectedOrder.address}
+                        {selectedOrder.building ? ` — ${pick("عمارة", "Bldg")} ${selectedOrder.building}` : ""}
+                        {selectedOrder.floor ? ` — ${pick("الدور", "Flr")} ${selectedOrder.floor}` : ""}
+                        {selectedOrder.apartment ? ` — ${pick("شقة", "Apt")} ${selectedOrder.apartment}` : ""}
+                      </div>
+                    </div>
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                        `${selectedOrder.zoneNameAr || ""} ${selectedOrder.address}`
+                      )}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 px-2.5 py-1 text-[11px] font-bold transition-colors"
+                    >
+                      <MapPin className="w-3 h-3" />
+                      <span>{pick("عرض على الخريطة", "View on Map")}</span>
+                      <ExternalLink className="w-3 h-3 opacity-70" />
+                    </a>
+                  </div>
+
+                  {/* Payment Method */}
+                  <div className="rounded-2xl border border-border/70 bg-background p-3 space-y-1.5">
+                    <div className="font-black text-foreground flex items-center gap-1.5">
+                      <CreditCard className="w-3.5 h-3.5 text-indigo-600" />
+                      {pick("طريقة الدفع", "Payment Method")}
+                    </div>
+                    <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 font-bold text-amber-800 dark:text-amber-200 text-center">
+                      {pick(payMeta.ar, payMeta.en)}
+                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* Big Stage Transition Buttons (Matching POS Mockup) */}
+              {/* Secondary Action Row (Edit, Cancel, Print Delivery Slip, Cash Order) */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onEditOrder) {
+                      onEditOrder(selectedOrder);
+                    } else {
+                      toast.info(
+                        pick(
+                          "لتعديل تفاصيل الأصناف، افتح الأوردر من شاشة الكول سنتر",
+                          "Open order from Call Center to edit line items"
+                        )
+                      );
+                    }
+                  }}
+                  className="py-2 px-3 rounded-xl border border-rose-500/35 bg-rose-500/5 hover:bg-rose-500/15 text-rose-700 dark:text-rose-300 text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>{pick("تعديل الأوردر", "Edit Order")}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={selectedOrder.status === "cancelled" || busyAction}
+                  onClick={() => setShowCancelBox((v) => !v)}
+                  className="py-2 px-3 rounded-xl border border-rose-500/35 bg-rose-500/5 hover:bg-rose-500/15 text-rose-700 dark:text-rose-300 text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-45"
+                >
+                  <XCircle className="w-3.5 h-3.5" />
+                  <span>{pick("إلغاء الأوردر", "Cancel Order")}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handlePrintSlip(selectedOrder)}
+                  className="py-2 px-3 rounded-xl border border-indigo-500/35 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>{pick("طباعة بون التوصيل", "Print Delivery Slip")}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={selectedOrder.isCashed || selectedOrder.status === "cancelled" || busyAction}
+                  onClick={() => void handleMarkCashed(selectedOrder)}
+                  className="py-2 px-3 rounded-xl border border-violet-500/35 bg-violet-500/10 hover:bg-violet-500/20 text-violet-700 dark:text-violet-300 text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                >
+                  <Coins className="w-3.5 h-3.5" />
+                  <span>
+                    {selectedOrder.isCashed
+                      ? pick("تم التكييش ✓", "Cashed ✓")
+                      : pick("تكييش الأوردر", "Cash Order")}
+                  </span>
+                </button>
+              </div>
+
+              {/* Inline Cancel Reason Box (when Cancel Order clicked) */}
+              {showCancelBox && selectedOrder.status !== "cancelled" && (
+                <div className="rounded-xl border border-rose-500/35 bg-rose-500/5 p-3 flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={cancelReason}
+                    onChange={(e) => setCancelReason(e.target.value)}
+                    placeholder={pick("اكتب سبب إلغاء الأوردر...", "Enter cancellation reason...")}
+                    className="flex-1 min-w-[200px] rounded-lg border border-border bg-background px-3 py-1.5 text-xs outline-none focus:ring-1 focus:ring-rose-500"
+                  />
+                  <button
+                    type="button"
+                    disabled={!cancelReason.trim() || busyAction}
+                    onClick={() => void handleConfirmCancel(selectedOrder)}
+                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-black inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    {pick("تأكيد الإلغاء", "Confirm Cancel")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowCancelBox(false);
+                      setCancelReason("");
+                    }}
+                    className="p-1.5 rounded-lg border border-border bg-background text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {/* Big 4-Stage Transition Buttons (Matching POS Mockup) */}
               {selectedOrder.status !== "cancelled" && selectedOrder.status !== "returned" && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   {(
                     [
-                      { id: "accepted", ar: "قبول الأوردر", en: "Accept", icon: CheckCircle2, cls: "bg-emerald-600 hover:bg-emerald-700 text-white" },
-                      { id: "preparing", ar: "بدء التجهيز", en: "Start Prep", icon: ChefHat, cls: "bg-amber-500 hover:bg-amber-600 text-white" },
-                      { id: "out_for_delivery", ar: "خرج مع الطيار", en: "Out for Delivery", icon: Truck, cls: "bg-blue-600 hover:bg-blue-700 text-white" },
-                      { id: "delivered", ar: "تم التسليم", en: "Delivered", icon: CheckCircle2, cls: "bg-emerald-700 hover:bg-emerald-800 text-white" },
+                      {
+                        id: "accepted",
+                        ar: "قبول الأوردر",
+                        en: "Accept Order",
+                        icon: CheckCircle2,
+                        cls: "bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm",
+                      },
+                      {
+                        id: "preparing",
+                        ar: "بدء التجهيز",
+                        en: "Start Preparing",
+                        icon: ChefHat,
+                        cls: "bg-amber-500 hover:bg-amber-600 text-white shadow-sm",
+                      },
+                      {
+                        id: "out_for_delivery",
+                        ar: "خرج مع الطيار",
+                        en: "Out for Delivery",
+                        icon: Truck,
+                        cls: "bg-blue-600 hover:bg-blue-700 text-white shadow-sm",
+                      },
+                      {
+                        id: "delivered",
+                        ar: "تم التسليم",
+                        en: "Delivered",
+                        icon: CheckCircle2,
+                        cls: "bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-800 dark:text-emerald-200 border border-emerald-500/40",
+                      },
                     ] as const
                   ).map((btn) => {
                     const Icon = btn.icon;
@@ -369,9 +717,9 @@ export function BranchCallCenterOrdersTab({ branchId, branchName, actorName }: P
                       <button
                         key={btn.id}
                         type="button"
-                        disabled={isCurrent}
-                        onClick={() => updateOrderStatus(selectedOrder.id, btn.id as CallCenterOrderStatus, actorName)}
-                        className={`py-2.5 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-45 ${btn.cls}`}
+                        disabled={isCurrent || busyAction}
+                        onClick={() => void handleStageUpdate(selectedOrder, btn.id)}
+                        className={`py-3 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-45 ${btn.cls}`}
                       >
                         <Icon className="w-4 h-4" />
                         <span>{pick(btn.ar, btn.en)}</span>
@@ -381,26 +729,189 @@ export function BranchCallCenterOrdersTab({ branchId, branchName, actorName }: P
                 </div>
               )}
 
-              {/* Order Timeline Log */}
-              <div className="rounded-xl bg-muted/30 border border-border/60 p-3 space-y-1.5 text-[11px]">
-                <div className="font-black flex items-center gap-1.5 text-xs">
-                  <Clock className="w-3.5 h-3.5 text-primary" />
+              {/* Order Event Timeline Table (3 Columns Matching Mockup: Time, Event, Details) */}
+              <div className="rounded-2xl border border-border/70 bg-background overflow-hidden">
+                <div className="px-3.5 py-2.5 border-b border-border/60 bg-muted/30 font-black text-xs text-foreground flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-indigo-600" />
                   {pick("السجل الزمني للأوردر", "Order Event Timeline")}
                 </div>
-                {selectedOrder.editHistory.map((log, i) => (
-                  <div key={i} className="flex items-center justify-between gap-2 border-b last:border-b-0 border-border/40 py-1">
-                    <span>
-                      <strong className="me-1.5">{log.actor}</strong>
-                      <span className="text-muted-foreground">{log.details}</span>
-                    </span>
-                    <span className="font-mono text-[10px] text-muted-foreground shrink-0">
-                      {new Date(log.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                    </span>
-                  </div>
-                ))}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[11px]">
+                    <thead className="bg-muted/40 text-muted-foreground border-b border-border/60">
+                      <tr>
+                        <th className="p-2 text-start font-bold w-24">{pick("الوقت", "Time")}</th>
+                        <th className="p-2 text-start font-bold w-32">{pick("الحدث", "Event")}</th>
+                        <th className="p-2 text-start font-bold">{pick("التفاصيل", "Details")}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/40">
+                      {selectedOrder.editHistory.map((log, i) => {
+                        const isCreate = log.type === "create";
+                        const isEdit = log.type === "edit";
+                        const isCancel = log.type === "cancel" || log.type === "return";
+                        return (
+                          <tr key={i} className="hover:bg-muted/20">
+                            <td className="p-2 font-mono text-muted-foreground whitespace-nowrap">
+                              {formatTimeOnly(log.at)}
+                            </td>
+                            <td className="p-2 font-bold whitespace-nowrap">
+                              <span className="inline-flex items-center gap-1.5">
+                                {isCreate ? (
+                                  <PlusCircle className="w-3.5 h-3.5 text-emerald-600" />
+                                ) : isEdit ? (
+                                  <Edit3 className="w-3.5 h-3.5 text-amber-600" />
+                                ) : isCancel ? (
+                                  <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
+                                ) : (
+                                  <Bell className="w-3.5 h-3.5 text-amber-500" />
+                                )}
+                                <span>
+                                  {isCreate
+                                    ? pick("إنشاء الأوردر", "Created")
+                                    : isEdit
+                                      ? pick("تعديل", "Edited")
+                                      : log.type === "cash"
+                                        ? pick("تكييش", "Cashed")
+                                        : isCancel
+                                          ? pick("إلغاء / مرتجع", "Cancel/Return")
+                                          : pick("تحديث حالة", "Status")}
+                                </span>
+                              </span>
+                            </td>
+                            <td className="p-2 text-foreground/90">
+                              <span className="font-bold me-1">{log.actor}:</span>
+                              <span>{log.details}</span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </>
           )}
+        </div>
+
+        {/* Orders Queue List (4 cols — second in RTL so it sits on the left, matching mockup) */}
+        <div className="lg:col-span-4 rounded-2xl border border-border/80 bg-card p-3 space-y-2.5 max-h-[760px] flex flex-col shadow-xs">
+          {/* Search + Filter */}
+          <div className="flex items-center gap-1.5">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={pick("بحث بالرقم أو اسم العميل أو الهاتف...", "Search #, customer, or phone...")}
+                className="w-full ps-9 pe-3 py-2 rounded-xl border border-border bg-background text-xs outline-none focus:ring-2 focus:ring-primary/30"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setStatusFilter("all")}
+              className="size-9 rounded-xl border border-border bg-background hover:bg-muted flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0 cursor-pointer"
+              title={pick("إظهار كل الحالات", "Show all statuses")}
+            >
+              <Filter className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Sort + Status Dropdown Row */}
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setSortOrder((s) => (s === "newest" ? "oldest" : "newest"))}
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-foreground hover:text-primary cursor-pointer px-1"
+            >
+              <ArrowUpDown className="w-3.5 h-3.5 text-muted-foreground" />
+              <span>
+                {sortOrder === "newest"
+                  ? pick("الأحدث أولاً", "Newest first")
+                  : pick("الأقدم أولاً", "Oldest first")}
+              </span>
+            </button>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] font-bold text-foreground"
+            >
+              <option value="all">{pick("كل الحالات", "All Statuses")}</option>
+              <option value="new">{pick("جديدة", "New")}</option>
+              <option value="accepted">{pick("مقبولة", "Accepted")}</option>
+              <option value="preparing">{pick("قيد التجهيز", "Preparing")}</option>
+              <option value="out_for_delivery">{pick("خرج مع الطيار", "Out for Delivery")}</option>
+              <option value="delivered">{pick("تم التسليم", "Delivered")}</option>
+              <option value="cancelled">{pick("ملغاة", "Cancelled")}</option>
+            </select>
+          </div>
+
+          {/* Scrollable Queue Cards */}
+          <div className="flex-1 overflow-y-auto space-y-2 pe-0.5">
+            {filteredOrders.map((ord) => {
+              const isSelected = selectedOrder?.id === ord.id;
+              const st = getStatusMeta(ord.status);
+              return (
+                <button
+                  key={ord.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedOrderId(ord.id);
+                    setShowCancelBox(false);
+                    setCancelReason("");
+                  }}
+                  className={`w-full text-start rounded-xl border p-3 transition cursor-pointer space-y-1.5 ${
+                    isSelected
+                      ? "border-rose-500/70 bg-rose-500/5 ring-2 ring-rose-500/15 shadow-xs"
+                      : "border-border/70 bg-background hover:bg-muted/40"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-black text-sm text-foreground">
+                      #{ord.orderNumber}
+                    </span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-lg text-[10px] font-black ${
+                        ord.status === "new"
+                          ? "bg-rose-600 text-white"
+                          : ord.status === "accepted"
+                            ? "bg-sky-600 text-white"
+                            : ord.status === "preparing"
+                              ? "bg-amber-500 text-white"
+                              : ord.status === "out_for_delivery"
+                                ? "bg-blue-600 text-white"
+                                : st.cls
+                      }`}
+                    >
+                      {pick(st.ar, st.en)}
+                    </span>
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      {formatTimeOnly(ord.createdAt)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-foreground truncate flex items-center gap-1">
+                      <User className="w-3 h-3 text-muted-foreground shrink-0" />
+                      {ord.customerName}
+                    </span>
+                    <span className="font-mono font-black text-foreground shrink-0">
+                      {money(ord.totalAmount)}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+            {filteredOrders.length === 0 && (
+              <div className="p-8 text-center text-xs text-muted-foreground">
+                <Headphones className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                {pick(
+                  "لا توجد أوردرات كول سنتر واردة لهذا الفرع حالياً",
+                  "No incoming call center orders for this branch"
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

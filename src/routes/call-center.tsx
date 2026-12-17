@@ -389,6 +389,7 @@ function CallCenterPage() {
           branchId={selectedBranchFilter}
           branchName={selectedBranchObj}
           actorName={actorName}
+          onEditOrder={handleOpenEditOrder}
         />
       )}
 
