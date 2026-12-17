@@ -293,7 +293,20 @@ type Ctx = {
   toggle: () => void;
 };
 
-const I18nContext = createContext<Ctx | null>(null);
+const GLOBAL_CTX_KEY = "__HAFEZ_ERP_I18N_CONTEXT__";
+const I18nContext: React.Context<Ctx | null> =
+  ((globalThis as any)[GLOBAL_CTX_KEY] as React.Context<Ctx | null>) ||
+  ((globalThis as any)[GLOBAL_CTX_KEY] = createContext<Ctx | null>(null));
+
+const FALLBACK_CTX: Ctx = {
+  lang: "ar",
+  dir: "rtl",
+  t: (key) => dict[key as string]?.ar ?? String(key),
+  pick: (arOrObj, _en) => (typeof arOrObj === "object" && arOrObj !== null ? arOrObj.ar : arOrObj),
+  n: (v, opts) => new Intl.NumberFormat("ar-EG-u-nu-latn", { maximumFractionDigits: 0, ...opts }).format(v),
+  money: (v) => `${new Intl.NumberFormat("ar-EG-u-nu-latn", { maximumFractionDigits: 0 }).format(v)} ج.م`,
+  toggle: () => {},
+};
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLang] = useState<Lang>("ar");
@@ -382,6 +395,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
 export function useI18n() {
   const ctx = useContext(I18nContext);
-  if (!ctx) throw new Error("useI18n must be used inside I18nProvider");
+  if (!ctx) return FALLBACK_CTX;
   return ctx;
 }
