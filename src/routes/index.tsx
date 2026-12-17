@@ -26,7 +26,6 @@ import { useCompanySettings } from "@/lib/settings-store";
 import { BRANCH_NAMES_MAP, usePosOrdersStore, formatOrderDateTimeEnglish } from "@/lib/pos-orders-store";
 import {
   DEFAULT_OPERATING_WINDOW,
-  formatBusinessWindowLabel,
   getBusinessDateKey,
   isWithinBusinessWindow,
   usePosBusinessDayStore,
@@ -227,17 +226,6 @@ function Dashboard() {
   // --- Dynamic Live Financial Computations (Unified 09:00 AM -> 05:00 AM Africa/Cairo Window) ---
   const todayStr = getBusinessDateKey(new Date(), DEFAULT_OPERATING_WINDOW);
   const calendarTodayStr = toCairoYmd(new Date());
-  const todayWindowLabel = useMemo(
-    () =>
-      formatBusinessWindowLabel(
-        todayStr,
-        todayStr,
-        DEFAULT_OPERATING_WINDOW.opensAt,
-        DEFAULT_OPERATING_WINDOW.closesAt,
-        lang === "ar"
-      ),
-    [todayStr, lang]
-  );
 
   // Filter today's POS (Unified 09:00 AM -> 05:00 AM next day, excluding cancelled)
   const todayPosOrders = useMemo(
@@ -586,8 +574,8 @@ function Dashboard() {
         title={t("nav_dashboard")}
         subtitle={
           isBranchScoped && assignedBranchInfo
-            ? `${pick("عرض مخصص لمدير الفرع", "Branch-Scoped View")} · ${pick(assignedBranchInfo.ar, assignedBranchInfo.en)} · ${pick("مصدر البيانات: طلبات نقاط البيع (POS)", "Data Source: Live POS Orders")} · ${todayWindowLabel}`
-            : `${pick(companySettings.nameAr, companySettings.nameEn) || t("company")} · ${pick("مصدر البيانات: طلبات نقاط البيع (POS)", "Data Source: Live POS Orders")} · ${todayWindowLabel}`
+            ? `${pick("عرض مخصص لمدير الفرع", "Branch-Scoped View")} · ${pick(assignedBranchInfo.ar, assignedBranchInfo.en)} (${todayStr})`
+            : `${pick(companySettings.nameAr, companySettings.nameEn) || t("company")} · ${t("today")} (${todayStr})`
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
