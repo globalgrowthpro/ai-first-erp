@@ -1481,14 +1481,38 @@ export function PosPage() {
 
   // Base Products Catalog dynamically derived directly from live Inventory Store
   const catalogProducts: PosProduct[] = useMemo(() => {
+    // Build full set of identifiers (short code, DB UUID, DB code) for the active POS branch
+    const activeBranchKeys = new Set<string>();
+    const selIdLow = String(selectedBranch?.id || "").trim().toLowerCase();
+    const selArLow = String(selectedBranch?.ar || "").trim().toLowerCase();
+    if (selIdLow) activeBranchKeys.add(selIdLow);
+    if (activeBranch?.id) activeBranchKeys.add(String(activeBranch.id).trim().toLowerCase());
+
+    const matchedDbBranch = dbBranches.find((b) => {
+      const bId = String(b.id || "").trim().toLowerCase();
+      const bCode = String(b.code || "").trim().toLowerCase();
+      const bAr = String(b.name?.ar || "").trim().toLowerCase();
+      return (
+        (selIdLow && (bId === selIdLow || bCode === selIdLow)) ||
+        (selArLow && bAr && (bAr === selArLow || bAr.includes(selArLow) || selArLow.includes(bAr)))
+      );
+    });
+    if (matchedDbBranch) {
+      if (matchedDbBranch.id) activeBranchKeys.add(String(matchedDbBranch.id).trim().toLowerCase());
+      if (matchedDbBranch.code) activeBranchKeys.add(String(matchedDbBranch.code).trim().toLowerCase());
+    }
+
     // POS items: only show_on_pos enabled, non-raw-material products
-    // Branch filter: if product has a branchId, only show it for that branch; unassigned products show everywhere
-    const currentBranchId = activeBranch?.id ?? null;
+    // Strict Branch filter: if a product is linked to a specific branch (not empty and not "all"),
+    // NEVER show it in any other branch's POS!
     const sellable = inventoryProducts.filter((p) => {
       if (p.isRawMaterial) return false;
       // showOnPos defaults to true when undefined (backward compat with older seed data)
       if (p.showOnPos === false) return false;
-      if (p.branchId && currentBranchId && p.branchId !== currentBranchId) return false;
+      const pBr = String(p.branchId || "").trim().toLowerCase();
+      if (pBr && pBr !== "all") {
+        if (!activeBranchKeys.has(pBr)) return false;
+      }
       return true;
     });
 
@@ -1556,7 +1580,7 @@ export function PosPage() {
         colorTheme: getCategoryColorTheme(catName),
       };
     });
-  }, [inventoryProducts, inventoryCategories, inventoryBoms, activeBranch, lang, branchStockRecords, getBranchStock]);
+  }, [inventoryProducts, inventoryCategories, inventoryBoms, activeBranch, selectedBranch, dbBranches, lang, branchStockRecords, getBranchStock]);
 
   // Dynamic Categories synced 100% with live inventory products & categories (sorted by product count)
   const allPosCategories = useMemo(() => {
