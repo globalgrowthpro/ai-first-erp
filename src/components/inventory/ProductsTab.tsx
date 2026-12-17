@@ -101,7 +101,11 @@ export function ProductsTab({
   const [bulkApplying, setBulkApplying] = useState(false);
   const [bulkCategory, setBulkCategory] = useState<string>("__no_change__");
   const [bulkGroup, setBulkGroup] = useState<string>("");
-  const [bulkBranchId, setBulkBranchId] = useState<string>("__no_change__");
+  const [bulkBranchMode, setBulkBranchMode] = useState<"no_change" | "all" | "specific">("no_change");
+  const [bulkBranchIds, setBulkBranchIds] = useState<string[]>([]);
+  const [bulkBranchMenuOpen, setBulkBranchMenuOpen] = useState(false);
+  const [bulkBranchSearch, setBulkBranchSearch] = useState("");
+  const bulkBranchDropdownRef = useRef<HTMLDivElement | null>(null);
   const [bulkSkuPrefix, setBulkSkuPrefix] = useState<string>("");
   const [bulkPriceMode, setBulkPriceMode] = useState<"none" | "set" | "increase_pct" | "decrease_pct">("none");
   const [bulkPriceValue, setBulkPriceValue] = useState<string>("");
@@ -161,6 +165,12 @@ export function ProductsTab({
         !inlineBranchDropdownRef.current.contains(e.target as Node)
       ) {
         setInlineBranchMenuOpen(false);
+      }
+      if (
+        bulkBranchDropdownRef.current &&
+        !bulkBranchDropdownRef.current.contains(e.target as Node)
+      ) {
+        setBulkBranchMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", handleOutsideClick);
@@ -903,7 +913,10 @@ export function ProductsTab({
     }
     setBulkCategory("__no_change__");
     setBulkGroup("");
-    setBulkBranchId("__no_change__");
+    setBulkBranchMode("no_change");
+    setBulkBranchIds([]);
+    setBulkBranchMenuOpen(false);
+    setBulkBranchSearch("");
     setBulkSkuPrefix("");
     setBulkPriceMode("none");
     setBulkPriceValue("");
@@ -950,10 +963,12 @@ export function ProductsTab({
     const costNum = Number(bulkCostValue);
     const vipNum = Number(bulkVipValue);
 
+    const hasBranchChange =
+      bulkBranchMode === "all" || (bulkBranchMode === "specific" && bulkBranchIds.length > 0);
     const hasAnyChange =
       bulkCategory !== "__no_change__" ||
       bulkGroup.trim() !== "" ||
-      bulkBranchId !== "__no_change__" ||
+      hasBranchChange ||
       (bulkPriceMode !== "none" && bulkPriceValue.trim() !== "" && !isNaN(priceNum)) ||
       (bulkCostValue.trim() !== "" && !isNaN(costNum)) ||
       bulkShowOnPos !== "__no_change__" ||
@@ -971,8 +986,12 @@ export function ProductsTab({
         const updates: Partial<InventoryProduct> = {};
         if (bulkCategory !== "__no_change__") updates.categoryId = bulkCategory;
         if (bulkGroup.trim() !== "") updates.group = bulkGroup.trim();
-        if (bulkBranchId !== "__no_change__") {
-          updates.branchId = bulkBranchId;
+        if (bulkBranchMode === "all") {
+          updates.branchId = "ALL";
+          updates.branchIds = [];
+        } else if (bulkBranchMode === "specific" && bulkBranchIds.length > 0) {
+          updates.branchId = bulkBranchIds[0];
+          updates.branchIds = bulkBranchIds;
         }
         if (bulkCostValue.trim() !== "" && !isNaN(costNum) && costNum >= 0) {
           updates.costPrice = Math.round(costNum * 100) / 100;
@@ -1091,6 +1110,11 @@ export function ProductsTab({
       return;
     }
 
+    const roundedCost =
+      !isNaN(nextCost) && nextCost >= 0 ? Math.round(nextCost * 100) / 100 : p.costPrice;
+    const roundedSelling =
+      !isNaN(nextSelling) && nextSelling >= 0 ? Math.round(nextSelling * 100) / 100 : p.sellingPrice;
+
     const updates: Partial<InventoryProduct> = {
       sku: nextSku,
       name: { ar: nextNameAr, en: nextNameEn },
@@ -1098,8 +1122,8 @@ export function ProductsTab({
       group: rowDraft.group.trim(),
       branchId: rowDraft.branchIds.length > 0 ? rowDraft.branchIds[0] : "ALL",
       branchIds: rowDraft.branchIds,
-      costPrice: !isNaN(nextCost) && nextCost >= 0 ? Math.round(nextCost * 100) / 100 : p.costPrice,
-      sellingPrice: !isNaN(nextSelling) && nextSelling >= 0 ? Math.round(nextSelling * 100) / 100 : p.sellingPrice,
+      costPrice: roundedCost,
+      sellingPrice: roundedSelling,
       showOnPos: rowDraft.showOnPos,
     };
 
@@ -1110,10 +1134,70 @@ export function ProductsTab({
       updates.qty = nextQty;
     }
 
+    // If multiple rows are checked (including this row), propagate every changed shared field to all selected rows
+    const otherSelected =
+      selectedProductIds.length > 1 && selectedIdSet.has(p.id)
+        ? products.filter((other) => other.id !== p.id && selectedIdSet.has(other.id))
+        : [];
+
+    const sharedUpdates: Partial<InventoryProduct> = {};
+    if (otherSelected.length > 0) {
+      if ((rowDraft.categoryId || "") !== (p.categoryId || "")) {
+        sharedUpdates.categoryId = rowDraft.categoryId || undefined;
+      }
+      if (rowDraft.group.trim() !== (p.group || "").trim()) {
+        sharedUpdates.group = rowDraft.group.trim();
+      }
+      const prevEffSorted = getEffectiveProductBranchIds(p).sort().join("|");
+      const nextEffSorted = rowDraft.branchIds
+        .map((id) => String(id).trim().toLowerCase())
+        .filter(Boolean)
+        .sort()
+        .join("|");
+      if (nextEffSorted !== prevEffSorted) {
+        sharedUpdates.branchId = rowDraft.branchIds.length > 0 ? rowDraft.branchIds[0] : "ALL";
+        sharedUpdates.branchIds = rowDraft.branchIds;
+      }
+      if (roundedCost !== p.costPrice) {
+        sharedUpdates.costPrice = roundedCost;
+      }
+      if (roundedSelling !== p.sellingPrice) {
+        sharedUpdates.sellingPrice = roundedSelling;
+      }
+      if (rowDraft.showOnPos !== Boolean(p.showOnPos)) {
+        sharedUpdates.showOnPos = rowDraft.showOnPos;
+      }
+      if (updates.qty !== undefined) {
+        sharedUpdates.qty = updates.qty;
+      }
+    }
+
     setSavingRowId(p.id);
     try {
       await onUpdateProduct(p.id, updates);
-      toast.success(pick("تم حفظ التعديل في قاعدة البيانات", "Row saved to database"));
+      if (otherSelected.length > 0 && Object.keys(sharedUpdates).length > 0) {
+        for (const other of otherSelected) {
+          const perRowUpdates: Partial<InventoryProduct> = { ...sharedUpdates };
+          // Skip qty update on on-demand assembly items
+          const otherOnDemand =
+            other.technicalType === "ON_DEMAND_ASSEMBLY" ||
+            (!other.isRawMaterial && other.sku.startsWith("BRN-") && other.technicalType !== "FINISHED");
+          if (otherOnDemand) {
+            delete perRowUpdates.qty;
+          }
+          if (Object.keys(perRowUpdates).length > 0) {
+            await onUpdateProduct(other.id, perRowUpdates);
+          }
+        }
+        toast.success(
+          pick(
+            `تم تطبيق التعديل على ${otherSelected.length + 1} صنف محدد وحفظها في قاعدة البيانات`,
+            `Applied changes to ${otherSelected.length + 1} selected items and saved to database`
+          )
+        );
+      } else {
+        toast.success(pick("تم حفظ التعديل في قاعدة البيانات", "Row saved to database"));
+      }
       setEditingRowId(null);
       setInlineBranchMenuOpen(false);
       setInlineBranchSearch("");
@@ -2420,30 +2504,52 @@ export function ProductsTab({
                     <Td className="text-center">
                       <div className="flex items-center justify-center gap-1">
                         {isRowEditing ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => saveInlineRow(p)}
-                              disabled={isRowSaving}
-                              className="rounded-lg border border-emerald-500/40 bg-emerald-600 text-white p-1 hover:bg-emerald-700 transition-colors shadow-sm cursor-pointer"
-                              title={pick("حفظ التعديل في قاعدة البيانات (Enter)", "Save row to database (Enter)")}
-                            >
-                              {isRowSaving ? (
-                                <Loader2 className="size-3.5 animate-spin" />
-                              ) : (
-                                <Check className="size-3.5" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={cancelInlineEdit}
-                              disabled={isRowSaving}
-                              className="rounded-lg border border-border bg-card p-1 text-muted-foreground hover:bg-muted transition-colors shadow-sm cursor-pointer"
-                              title={pick("إلغاء (Esc)", "Cancel (Esc)")}
-                            >
-                              <X className="size-3.5" />
-                            </button>
-                          </>
+                          <div className="flex flex-col items-center gap-1">
+                            <div className="flex items-center justify-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => saveInlineRow(p)}
+                                disabled={isRowSaving}
+                                className="rounded-lg border border-emerald-500/40 bg-emerald-600 text-white p-1 hover:bg-emerald-700 transition-colors shadow-sm cursor-pointer flex items-center gap-1"
+                                title={
+                                  selectedProductIds.length > 1 && isSelected
+                                    ? pick(
+                                        `حفظ وتطبيق التعديلات على ${selectedProductIds.length} صنف محدد (Enter)`,
+                                        `Save & apply changes to ${selectedProductIds.length} selected items (Enter)`
+                                      )
+                                    : pick("حفظ التعديل في قاعدة البيانات (Enter)", "Save row to database (Enter)")
+                                }
+                              >
+                                {isRowSaving ? (
+                                  <Loader2 className="size-3.5 animate-spin" />
+                                ) : (
+                                  <Check className="size-3.5" />
+                                )}
+                                {selectedProductIds.length > 1 && isSelected && (
+                                  <span className="text-[10px] font-bold pe-0.5">
+                                    ×{selectedProductIds.length}
+                                  </span>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={cancelInlineEdit}
+                                disabled={isRowSaving}
+                                className="rounded-lg border border-border bg-card p-1 text-muted-foreground hover:bg-muted transition-colors shadow-sm cursor-pointer"
+                                title={pick("إلغاء (Esc)", "Cancel (Esc)")}
+                              >
+                                <X className="size-3.5" />
+                              </button>
+                            </div>
+                            {selectedProductIds.length > 1 && isSelected && (
+                              <span className="text-[9px] font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                                {pick(
+                                  `يطبق على ${selectedProductIds.length} صنف`,
+                                  `Applies to ${selectedProductIds.length}`
+                                )}
+                              </span>
+                            )}
+                          </div>
                         ) : (
                           <>
                         <button
@@ -3807,22 +3913,140 @@ export function ProductsTab({
                   className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold"
                 />
               </div>
-              <div>
+              <div ref={bulkBranchDropdownRef} className="relative">
                 <label className="block font-bold mb-1">{pick("الفرع / النطاق", "Branch / Scope")}</label>
-                <select
-                  value={bulkBranchId}
-                  onChange={(e) => setBulkBranchId(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold"
+                <button
+                  type="button"
+                  onClick={() => setBulkBranchMenuOpen((o) => !o)}
+                  className="w-full flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground hover:border-primary/60 transition-colors"
                 >
-                  <option value="__no_change__">{pick("— لا تغيير —", "— No Change —")}</option>
-                  <option value="ALL">{pick("🌐 جميع الفروع", "🌐 All Branches")}</option>
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      📍 {pick(b.name.ar, b.name.en)}{" "}
-                      {b.isWazeerOwned ? "" : pick("(فرنشايز)", "(Franchise)")}
-                    </option>
-                  ))}
-                </select>
+                  <span className="truncate">
+                    {bulkBranchMode === "no_change"
+                      ? pick("— لا تغيير —", "— No Change —")
+                      : bulkBranchMode === "all"
+                        ? pick("🌐 كل الفروع", "🌐 All Branches")
+                        : bulkBranchIds.length === 0
+                          ? pick("— لا تغيير —", "— No Change —")
+                          : (() => {
+                              const firstBranch = branches.find((b) => b.id === bulkBranchIds[0]);
+                              const firstLabel = firstBranch
+                                ? pick(firstBranch.name.ar, firstBranch.name.en)
+                                    .split(/[—–-]/)[0]!
+                                    .trim()
+                                    .split(/\s+/)
+                                    .slice(0, 2)
+                                    .join(" ")
+                                : bulkBranchIds[0];
+                              return bulkBranchIds.length === 1
+                                ? firstLabel
+                                : `${firstLabel} (+${bulkBranchIds.length - 1})`;
+                            })()}
+                  </span>
+                  <ChevronDown className="size-3.5 shrink-0 opacity-70" />
+                </button>
+
+                {bulkBranchMenuOpen && (
+                  <div className="absolute z-50 mt-1 start-0 w-full min-w-[240px] rounded-lg border border-border bg-popover text-popover-foreground shadow-xl p-2 space-y-1.5">
+                    <div className="relative">
+                      <Search className="size-3.5 text-muted-foreground absolute start-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={bulkBranchSearch}
+                        onChange={(e) => setBulkBranchSearch(e.target.value)}
+                        placeholder={pick("بحث في الفروع...", "Search branches...")}
+                        className="w-full rounded-md border border-input bg-background ps-7 pe-2 py-1 text-[11px] outline-none focus:ring-1 focus:ring-primary"
+                      />
+                    </div>
+
+                    <div className="space-y-0.5 border-b border-border/60 pb-1">
+                      <label className="flex items-center gap-2 rounded-md px-2 py-1 text-[11px] font-semibold cursor-pointer hover:bg-muted/70">
+                        <input
+                          type="checkbox"
+                          checked={bulkBranchMode === "no_change"}
+                          onChange={() => {
+                            setBulkBranchMode("no_change");
+                            setBulkBranchIds([]);
+                          }}
+                          className="rounded border-input accent-primary"
+                        />
+                        <span>{pick("— لا تغيير —", "— No Change —")}</span>
+                      </label>
+                      <label className="flex items-center gap-2 rounded-md px-2 py-1 text-[11px] font-bold cursor-pointer hover:bg-muted/70">
+                        <input
+                          type="checkbox"
+                          checked={bulkBranchMode === "all"}
+                          onChange={() => {
+                            setBulkBranchMode("all");
+                            setBulkBranchIds([]);
+                          }}
+                          className="rounded border-input accent-primary"
+                        />
+                        <span>{pick("🌐 كل الفروع", "🌐 All Branches")}</span>
+                      </label>
+                    </div>
+
+                    <div className="max-h-48 overflow-y-auto space-y-0.5 pe-0.5">
+                      {branches
+                        .filter((b) => {
+                          const q = bulkBranchSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          return (
+                            b.name.ar.toLowerCase().includes(q) ||
+                            b.name.en.toLowerCase().includes(q) ||
+                            (b.code || "").toLowerCase().includes(q)
+                          );
+                        })
+                        .map((b) => {
+                          const checked = bulkBranchMode === "specific" && bulkBranchIds.includes(b.id);
+                          return (
+                            <label
+                              key={b.id}
+                              className={cn(
+                                "flex items-center gap-2 rounded-md px-2 py-1 text-[11px] cursor-pointer transition-colors",
+                                checked
+                                  ? "bg-primary/10 text-primary font-semibold"
+                                  : "hover:bg-muted/60 text-foreground"
+                              )}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => {
+                                  const nextIds = checked
+                                    ? bulkBranchIds.filter((id) => id !== b.id)
+                                    : [...bulkBranchIds, b.id];
+                                  setBulkBranchIds(nextIds);
+                                  setBulkBranchMode(nextIds.length > 0 ? "specific" : "no_change");
+                                }}
+                                className="rounded border-input accent-primary shrink-0"
+                              />
+                              <span className="truncate">
+                                📍 {pick(b.name.ar, b.name.en)}{" "}
+                                {b.isWazeerOwned ? "" : pick("(فرنشايز)", "(Franchise)")}
+                              </span>
+                            </label>
+                          );
+                        })}
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1 border-t border-border/60">
+                      <span className="text-[10px] text-muted-foreground font-medium">
+                        {bulkBranchMode === "no_change"
+                          ? pick("لا تغيير", "No change")
+                          : bulkBranchMode === "all"
+                            ? pick("كل الفروع", "All branches")
+                            : pick(`المحدد: ${bulkBranchIds.length}`, `Selected: ${bulkBranchIds.length}`)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setBulkBranchMenuOpen(false)}
+                        className="rounded-md bg-primary text-primary-foreground px-2.5 py-0.5 text-[11px] font-bold hover:opacity-90"
+                      >
+                        {pick("تم", "Done")}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
