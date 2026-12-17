@@ -2021,29 +2021,51 @@ export function ProductsTab({
                             </option>
                           ))}
                         </select>
-                      ) : !p.branchId || p.branchId === "ALL" ? (
-                        <span
-                          onClick={() => startInlineEdit(p)}
-                          title={pick("اضغط لتغيير الفرع في الصف", "Click to change branch inline")}
-                          className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap cursor-pointer hover:border-primary/60"
-                        >
-                          🌐 {pick("كل الفروع", "All Branches")}
-                        </span>
-                      ) : (
-                        <span
-                          onClick={() => startInlineEdit(p)}
-                          title={pick("اضغط لتغيير الفرع في الصف", "Click to change branch inline")}
-                          className="cursor-pointer hover:text-primary font-semibold"
-                        >
-                          {(() => {
-                            const matchedBranch = branches.find((b) => b.id === p.branchId);
-                            if (matchedBranch) return pick(matchedBranch.name.ar, matchedBranch.name.en);
-                            const matchedWh = warehouses.find((w) => w.id === p.branchId);
-                            if (matchedWh) return pick(matchedWh.name.ar, matchedWh.name.en);
-                            return wh ? pick(wh.name.ar, wh.name.en) : "—";
-                          })()}
-                        </span>
-                      )}
+                      ) : (() => {
+                        const effBranchIds = getEffectiveProductBranchIds(p);
+                        if (effBranchIds.length === 0) {
+                          return (
+                            <span
+                              onClick={() => startInlineEdit(p)}
+                              title={pick("اضغط لتغيير الفرع في الصف", "Click to change branch inline")}
+                              className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap cursor-pointer hover:border-primary/60"
+                            >
+                              🌐 {pick("كل الفروع", "All Branches")}
+                            </span>
+                          );
+                        }
+                        const resolvedNames = effBranchIds.map((bid) => {
+                          const matchedBranch = branches.find(
+                            (b) =>
+                              String(b.id).trim().toLowerCase() === bid ||
+                              (b.code && String(b.code).trim().toLowerCase() === bid)
+                          );
+                          if (matchedBranch) return pick(matchedBranch.name.ar, matchedBranch.name.en);
+                          const matchedWh = warehouses.find((w) => String(w.id).trim().toLowerCase() === bid);
+                          if (matchedWh) return pick(matchedWh.name.ar, matchedWh.name.en);
+                          return wh ? pick(wh.name.ar, wh.name.en) : bid;
+                        });
+                        return (
+                          <div
+                            onClick={() => startInlineEdit(p)}
+                            title={pick("اضغط لتغيير الفرع في الصف", "Click to change branch inline")}
+                            className="flex flex-col gap-1 cursor-pointer hover:text-primary"
+                          >
+                            {resolvedNames.map((bName, i) => (
+                              <span
+                                key={`${p.id}-br-${i}`}
+                                className={
+                                  resolvedNames.length > 1
+                                    ? "inline-flex items-center gap-1 rounded-md bg-primary/10 text-primary border border-primary/20 px-1.5 py-0.5 text-[10px] font-bold w-fit"
+                                    : "font-semibold"
+                                }
+                              >
+                                {bName}
+                              </span>
+                            ))}
+                          </div>
+                        );
+                      })()}
                     </Td>
 
                     {/* Qty & Unit */}
