@@ -125,7 +125,7 @@ export function canAccessPage(user: RbacUserLike, path: string): boolean {
   }
   if (
     (normalizedPath === "/customers" || normalizedPath === "/suppliers") &&
-    (pages.includes("/partners") || pages.includes("/customers") || pages.includes("/suppliers"))
+    pages.includes("/partners")
   ) {
     return true;
   }
