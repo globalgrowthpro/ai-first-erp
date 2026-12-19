@@ -17,7 +17,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Coins,
+  FileSpreadsheet,
+  Upload,
+  Download,
+  Loader2,
 } from "lucide-react";
+import * as XLSX from "xlsx";
+import { safeDownloadWorkbook } from "@/lib/excel-utils";
 import { useI18n } from "@/lib/i18n";
 import { Switch } from "@/components/ui/switch";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
@@ -53,6 +59,10 @@ export function DeliveryZonesTab({
   const [pageSize, setPageSize] = useState(10);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const [importMenuOpen, setImportMenuOpen] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const importMenuRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Add / Edit Zone Modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -73,6 +83,9 @@ export function DeliveryZonesTab({
     const onOutside = (e: MouseEvent) => {
       if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
         setMoreMenuOpen(false);
+      }
+      if (importMenuRef.current && !importMenuRef.current.contains(e.target as Node)) {
+        setImportMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", onOutside);
@@ -259,6 +272,172 @@ export function DeliveryZonesTab({
     }
   };
 
+  const handleDownloadTemplate = () => {
+    const firstBr = branches[0];
+    const sampleRows = [
+      {
+        "اسم المنطقة (عربي)": "مدينة نصر",
+        "اسم المنطقة (إنجليزي)": "Nasr City",
+        "الفرع المرتبط": firstBr ? firstBr.name.ar : "فرع الكوربة",
+        "سعر التوصيل": 25,
+        "الحالة": "مفعلة",
+      },
+      {
+        "اسم المنطقة (عربي)": "التجمع الخامس",
+        "اسم المنطقة (إنجليزي)": "New Cairo",
+        "الفرع المرتبط": firstBr ? firstBr.name.ar : "فرع الكوربة",
+        "سعر التوصيل": 35,
+        "الحالة": "مفعلة",
+      },
+    ];
+    const ws = XLSX.utils.json_to_sheet(sampleRows);
+    ws["!cols"] = [{ wch: 24 }, { wch: 22 }, { wch: 28 }, { wch: 14 }, { wch: 12 }];
+
+    const branchesSheetRows = branches.map((b) => ({
+      "كود الفرع": b.code || b.id,
+      "اسم الفرع (عربي)": b.name.ar,
+      "اسم الفرع (إنجليزي)": b.name.en,
+    }));
+    const wsBranches = XLSX.utils.json_to_sheet(branchesSheetRows);
+    wsBranches["!cols"] = [{ wch: 16 }, { wch: 30 }, { wch: 30 }];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Zones");
+    XLSX.utils.book_append_sheet(wb, wsBranches, "Branches_List");
+    safeDownloadWorkbook(wb, "delivery-zones-template.xlsx");
+    setImportMenuOpen(false);
+    toast.success(
+      pick(
+        "تم تحميل نموذج مناطق التوصيل بنجاح",
+        "Delivery zones template downloaded"
+      )
+    );
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = "";
+    setImportMenuOpen(false);
+    setImporting(true);
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: "array" });
+      const firstSheet = wb.SheetNames[0];
+      if (!firstSheet) {
+        toast.error(pick("الملف فارغ", "File is empty"));
+        return;
+      }
+      const rows = XLSX.utils.sheet_to_json<Record<string, any>>(wb.Sheets[firstSheet], {
+        defval: "",
+      });
+      if (!rows.length) {
+        toast.error(pick("لا توجد صفوف بيانات في الملف", "No data rows found in file"));
+        return;
+      }
+
+      const norm = (v: any) => String(v ?? "").trim();
+      const getField = (row: Record<string, any>, keys: string[]) => {
+        for (const k of Object.keys(row)) {
+          const kl = k.trim().toLowerCase();
+          if (keys.some((target) => kl === target.toLowerCase() || kl.includes(target.toLowerCase()))) {
+            return norm(row[k]);
+          }
+        }
+        return "";
+      };
+
+      const resolveBranch = (raw: string) => {
+        const q = raw.trim().toLowerCase();
+        if (!q) return branches[0];
+        return (
+          branches.find(
+            (b) =>
+              b.id.toLowerCase() === q ||
+              (b.code || "").toLowerCase() === q ||
+              b.name.ar.toLowerCase() === q ||
+              b.name.en.toLowerCase() === q
+          ) ||
+          branches.find(
+            (b) =>
+              b.name.ar.toLowerCase().includes(q) ||
+              b.name.en.toLowerCase().includes(q) ||
+              q.includes(b.name.ar.split(/[—–-]/)[0]!.trim().toLowerCase())
+          ) ||
+          branches[0]
+        );
+      };
+
+      let added = 0;
+      let updated = 0;
+      let skipped = 0;
+
+      for (const row of rows) {
+        const zNameAr = getField(row, ["اسم المنطقة (عربي)", "المنطقة (عربي)", "zone (ar)", "name_ar", "zone_ar", "اسم المنطقة"]);
+        const zNameEn =
+          getField(row, ["اسم المنطقة (إنجليزي)", "المنطقة (إنجليزي)", "zone (en)", "name_en", "zone_en"]) ||
+          zNameAr;
+        if (!zNameAr) {
+          skipped++;
+          continue;
+        }
+
+        const rawBranch = getField(row, ["الفرع المرتبط", "الفرع", "branch", "branch_id", "branch_name"]);
+        const matchedBranch = resolveBranch(rawBranch);
+        if (!matchedBranch) {
+          skipped++;
+          continue;
+        }
+
+        const rawFee = getField(row, ["سعر التوصيل", "التوصيل", "delivery fee", "delivery_fee", "fee", "price"]);
+        const feeNum = Math.max(0, Number(String(rawFee).replace(/[^0-9.-]/g, "")) || 0);
+
+        const rawStatus = getField(row, ["الحالة", "تفعيل", "status", "is_active", "active"]).toLowerCase();
+        const activeVal =
+          rawStatus === ""
+            ? true
+            : !["غير مفعلة", "معطلة", "inactive", "false", "0", "no", "لا"].includes(rawStatus);
+
+        const existing = zones.find(
+          (z) =>
+            z.nameAr.trim().toLowerCase() === zNameAr.toLowerCase() ||
+            (zNameEn && z.nameEn.trim().toLowerCase() === zNameEn.toLowerCase())
+        );
+
+        const payload = {
+          nameAr: zNameAr,
+          nameEn: zNameEn,
+          branchId: matchedBranch.id,
+          branchNameAr: matchedBranch.name.ar,
+          branchNameEn: matchedBranch.name.en,
+          deliveryFee: feeNum,
+          isActive: activeVal,
+          updatedBy: actorName,
+        };
+
+        if (existing) {
+          await onUpdateZone(existing.id, payload);
+          updated++;
+        } else {
+          await onAddZone(payload);
+          added++;
+        }
+      }
+
+      toast.success(
+        pick(
+          `تم الاستيراد بنجاح: إضافة ${added} منطقة، تحديث ${updated}${skipped > 0 ? `، تخطي ${skipped}` : ""}`,
+          `Import complete: ${added} added, ${updated} updated${skipped > 0 ? `, ${skipped} skipped` : ""}`
+        )
+      );
+    } catch (err) {
+      console.error("Delivery zones import error:", err);
+      toast.error(pick("تعذر قراءة ملف Excel، تأكد من تنسيق الأعمدة", "Failed to read Excel file"));
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const formatUpdatedDate = (iso: string) => {
     const d = new Date(iso);
     if (isNaN(d.getTime())) return { date: "—", time: "" };
@@ -422,6 +601,51 @@ export function DeliveryZonesTab({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={(e) => void handleImportFile(e)}
+              className="hidden"
+            />
+
+            <div ref={importMenuRef} className="relative">
+              <button
+                type="button"
+                disabled={importing}
+                onClick={() => setImportMenuOpen((o) => !o)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold cursor-pointer transition-colors disabled:opacity-50"
+              >
+                {importing ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                )}
+                <span>{pick("استيراد من Excel", "Import Excel")}</span>
+              </button>
+
+              {importMenuOpen && (
+                <div className="absolute z-40 mt-1 end-0 w-56 rounded-xl border border-border bg-popover text-popover-foreground shadow-xl p-1.5 space-y-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-bold cursor-pointer text-start"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{pick("رفع ملف Excel / CSV", "Upload Excel / CSV")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadTemplate}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-muted text-foreground font-bold cursor-pointer text-start"
+                  >
+                    <Download className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>{pick("تحميل نموذج Excel جاهز", "Download Template")}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={openAdd}
