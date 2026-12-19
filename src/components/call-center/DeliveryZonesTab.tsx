@@ -28,7 +28,10 @@ import { useI18n } from "@/lib/i18n";
 import { Switch } from "@/components/ui/switch";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import type { Branch } from "@/lib/inventory-store";
-import type { DeliveryZone } from "@/lib/call-center-store";
+import {
+  resolveZoneBranch,
+  type DeliveryZone,
+} from "@/lib/call-center-store";
 import { toast } from "sonner";
 
 interface Props {
@@ -98,18 +101,24 @@ export function DeliveryZonesTab({
   const filteredZones = useMemo(() => {
     const q = search.trim().toLowerCase();
     return zones.filter((z) => {
-      if (branchFilter !== "all" && z.branchId !== branchFilter) return false;
+      const resolvedBr = resolveZoneBranch(z, branches);
+      const effectiveBranchId = resolvedBr?.id || z.branchId;
+      if (branchFilter !== "all" && effectiveBranchId !== branchFilter && z.branchId !== branchFilter) {
+        return false;
+      }
       if (statusFilter === "active" && !z.isActive) return false;
       if (statusFilter === "inactive" && z.isActive) return false;
       if (!q) return true;
+      const bAr = resolvedBr?.name.ar || z.branchNameAr;
+      const bEn = resolvedBr?.name.en || z.branchNameEn;
       return (
         z.nameAr.toLowerCase().includes(q) ||
         z.nameEn.toLowerCase().includes(q) ||
-        z.branchNameAr.toLowerCase().includes(q) ||
-        z.branchNameEn.toLowerCase().includes(q)
+        bAr.toLowerCase().includes(q) ||
+        bEn.toLowerCase().includes(q)
       );
     });
-  }, [zones, search, branchFilter, statusFilter]);
+  }, [zones, branches, search, branchFilter, statusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredZones.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -149,10 +158,11 @@ export function DeliveryZonesTab({
   };
 
   const openEdit = (z: DeliveryZone) => {
+    const resolvedBr = resolveZoneBranch(z, branches);
     setEditingZone(z);
     setNameAr(z.nameAr);
     setNameEn(z.nameEn);
-    setBranchId(z.branchId);
+    setBranchId(resolvedBr?.id || z.branchId);
     setDeliveryFee(String(z.deliveryFee));
     setIsActive(z.isActive);
     setModalOpen(true);
@@ -770,7 +780,12 @@ export function DeliveryZonesTab({
                     <td className="p-3">
                       <span className="inline-flex items-center gap-1.5 font-bold text-foreground">
                         <Store className="w-3.5 h-3.5 text-indigo-600" />
-                        {pick(z.branchNameAr, z.branchNameEn)}
+                        {(() => {
+                          const resolvedBr = resolveZoneBranch(z, branches);
+                          return resolvedBr
+                            ? pick(resolvedBr.name.ar, resolvedBr.name.en)
+                            : pick(z.branchNameAr, z.branchNameEn);
+                        })()}
                       </span>
                     </td>
                     <td className="p-3 text-center font-mono font-black text-foreground">

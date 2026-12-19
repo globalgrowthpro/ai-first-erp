@@ -33,6 +33,7 @@ import {
 import type { PartnerItem } from "@/lib/partners-store";
 import {
   computeOrderTotals,
+  resolveZoneBranch,
   useCallCenterPaymentMethods,
   type CallCenterOrder,
   type CallCenterOrderItem,
@@ -97,9 +98,13 @@ export function CallCenterOrderFormModal({
   // Zone & Branch
   const activeZones = useMemo(() => zones.filter((z) => z.isActive), [zones]);
   const [zoneId, setZoneId] = useState(editingOrder?.zoneId || activeZones[0]?.id || "");
-  const [branchId, setBranchId] = useState(
-    editingOrder?.branchId || activeZones[0]?.branchId || branches[0]?.id || ""
-  );
+  const [branchId, setBranchId] = useState(() => {
+    if (editingOrder?.branchId) return editingOrder.branchId;
+    if (activeZones[0]) {
+      return resolveZoneBranch(activeZones[0], branches)?.id || activeZones[0].branchId;
+    }
+    return branches[0]?.id || "";
+  });
   const [deliveryFee, setDeliveryFee] = useState<number>(
     editingOrder?.deliveryFee ?? activeZones[0]?.deliveryFee ?? 25
   );
@@ -178,11 +183,26 @@ export function CallCenterOrderFormModal({
     setZoneId(newZoneId);
     const z = zones.find((x) => x.id === newZoneId);
     if (z) {
-      setBranchId(z.branchId);
+      const resolvedBr = resolveZoneBranch(z, branches);
+      setBranchId(resolvedBr?.id || z.branchId);
       setDeliveryFee(z.deliveryFee);
+      setSelectedCategoryId("all");
       setAutoLinkedZone(true);
     }
   };
+
+  // Re-sync initial branchId once live Supabase branches finish loading
+  useEffect(() => {
+    if (isEdit || branches.length === 0) return;
+    if (branches.some((b) => b.id === branchId)) return;
+    const z = zones.find((x) => x.id === zoneId) || activeZones[0];
+    if (z) {
+      const resolvedBr = resolveZoneBranch(z, branches);
+      if (resolvedBr) {
+        setBranchId(resolvedBr.id);
+      }
+    }
+  }, [branches, isEdit, branchId, zoneId, zones, activeZones]);
 
   const branchSellableProducts = useMemo(() => {
     const activeBr = branches.find((b) => b.id === branchId);

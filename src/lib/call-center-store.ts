@@ -700,6 +700,45 @@ async function fetchAllFromSupabase() {
   }
 }
 
+export function resolveZoneBranch<
+  T extends { id: string; code?: string | null; name: { ar: string; en: string } }
+>(
+  zone: Pick<DeliveryZone, "branchId" | "branchNameAr" | "branchNameEn">,
+  branches: T[]
+): T | undefined {
+  if (!branches || branches.length === 0) return undefined;
+  const bid = String(zone.branchId || "").trim().toLowerCase();
+  const zAr = String(zone.branchNameAr || "").trim().toLowerCase();
+  const zEn = String(zone.branchNameEn || "").trim().toLowerCase();
+  const zArShort = zAr.split(/[—–-]/)[0]!.trim();
+
+  return (
+    // 1. Exact ID or code match
+    branches.find(
+      (b) =>
+        b.id.toLowerCase() === bid ||
+        (b.code && String(b.code).trim().toLowerCase() === bid)
+    ) ||
+    // 2. Exact Arabic or English name match
+    branches.find(
+      (b) =>
+        b.name.ar.trim().toLowerCase() === zAr ||
+        b.name.en.trim().toLowerCase() === zEn
+    ) ||
+    // 3. Fuzzy branch name / slug match (e.g. "korba" -> "فرع الكوربة — مصر الجديدة")
+    branches.find((b) => {
+      const bAr = b.name.ar.trim().toLowerCase();
+      const bEn = b.name.en.trim().toLowerCase();
+      const bArShort = bAr.split(/[—–-]/)[0]!.trim();
+      const bCode = String(b.code || "").trim().toLowerCase();
+      return (
+        (bid && (bEn.includes(bid.replace(/_/g, " ")) || bCode.includes(bid))) ||
+        (zArShort && (bAr.includes(zArShort) || zArShort.includes(bArShort)))
+      );
+    })
+  );
+}
+
 export function computeOrderTotals(params: {
   items: CallCenterOrderItem[];
   discountType: "fixed" | "percent";
