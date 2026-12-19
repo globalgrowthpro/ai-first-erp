@@ -123,6 +123,7 @@ export function ProductsTab({
   const [inlineBranchMenuOpen, setInlineBranchMenuOpen] = useState(false);
   const [inlineBranchSearch, setInlineBranchSearch] = useState("");
   const inlineBranchDropdownRef = useRef<HTMLDivElement | null>(null);
+  const [expandedBranchProductIds, setExpandedBranchProductIds] = useState<Set<string>>(() => new Set());
   const [rowDraft, setRowDraft] = useState<{
     sku: string;
     nameAr: string;
@@ -2366,13 +2367,16 @@ export function ProductsTab({
                             .split(/\s+/)
                             .slice(0, 2)
                             .join(" ");
+                        const isExpanded = expandedBranchProductIds.has(p.id);
+                        const visibleNames = isExpanded ? resolvedNames : resolvedNames.slice(0, 2);
+                        const hiddenCount = resolvedNames.length - 2;
                         return (
                           <div
                             onClick={() => startInlineEdit(p)}
                             title={resolvedNames.join(" • ")}
                             className="flex flex-col gap-1 cursor-pointer hover:text-primary"
                           >
-                            {resolvedNames.map((bName, i) => (
+                            {visibleNames.map((bName, i) => (
                               <span
                                 key={`${p.id}-br-${i}`}
                                 title={bName}
@@ -2385,6 +2389,26 @@ export function ProductsTab({
                                 {shortTwoWords(bName)}
                               </span>
                             ))}
+                            {hiddenCount > 0 && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setExpandedBranchProductIds((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(p.id)) next.delete(p.id);
+                                    else next.add(p.id);
+                                    return next;
+                                  });
+                                }}
+                                title={resolvedNames.slice(2).join(" • ")}
+                                className="inline-flex items-center gap-1 rounded-md bg-muted hover:bg-primary/15 text-muted-foreground hover:text-primary border border-border px-2 py-0.5 text-[10px] font-bold w-fit whitespace-nowrap cursor-pointer transition-colors"
+                              >
+                                {isExpanded
+                                  ? pick("أقل ▲", "Less ▲")
+                                  : pick(`+${hiddenCount} أخرى`, `+${hiddenCount} more`)}
+                              </button>
+                            )}
                           </div>
                         );
                       })()}
