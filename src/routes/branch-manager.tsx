@@ -51,6 +51,7 @@ import { useBranchInventoryStore } from "@/lib/branch-inventory-store";
 import { BranchInventoryPanel } from "@/components/branch/BranchInventoryPanel";
 import { useCallCenterStore, playCallCenterChime } from "@/lib/call-center-store";
 import { BranchCallCenterOrdersTab } from "@/components/call-center/BranchCallCenterOrdersTab";
+import { TabOverflowBar } from "@/components/ui/TabOverflowBar";
 
 const BM_CAIRO_YMD_FMT = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Africa/Cairo",
@@ -1412,99 +1413,76 @@ function BranchManagerPage() {
         })}
       </div>
 
-      {/* Section Navigation Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {(
-          [
-            {
-              id: "report",
-              icon: <CreditCard className="w-4 h-4" />,
-              label: pick("تقرير الطلبات والتحصيل", "Orders & Collection Report"),
-              badge: n(reportOrders.length),
-            },
-            {
-              id: "day_closing_report",
-              icon: <FileSpreadsheet className="w-4 h-4" />,
-              label: pick("تقرير إغلاق اليوم", "Day Closing Report"),
-              badge: pick("إجمالي + كاشير", "Summary + Cashier"),
-            },
-            {
-              id: "cashier_monthly",
-              icon: <Calendar className="w-4 h-4" />,
-              label: pick("مبيعات الكاشير الشهري", "Monthly Cashier Sales"),
-              badge: pick("شهري", "Monthly"),
-            },
-            {
-              id: "orders",
-              icon: <ShoppingBag className="w-4 h-4" />,
-              label: pick("سجل طلبات الفرع", "Branch Orders Log"),
-              badge: n(branchOrders.length),
-            },
-            {
-              id: "shifts",
-              icon: <Clock className="w-4 h-4" />,
-              label: pick("الورديات وطاقم العمل", "Shifts & Staff"),
-              badge: `${n(openShifts.length)} ${pick("مفتوحة", "open")}`,
-            },
-            {
-              id: "daily_closing",
-              icon: <CheckCircle2 className="w-4 h-4" />,
-              label: pick("تقفيل اليومية", "Daily Closing"),
-              badge: pick("يوم العمل", "Business Day"),
-            },
-            {
-              id: "call_center_orders",
-              icon: <ShoppingCart className="w-4 h-4" />,
-              label: pick("أوردرات الكول سنتر", "Call Center Orders"),
-              badge: (() => {
-                const newCnt = allCallCenterOrders.filter(
-                  (o) => o.branchId === selectedBranchId && o.status === "new"
-                ).length;
-                return newCnt > 0
-                  ? pick(`${n(newCnt)} جديد`, `${n(newCnt)} new`)
-                  : pick("وارد الفرع", "Incoming");
-              })(),
-            },
-            {
-              id: "branch_inventory",
-              icon: <Package className="w-4 h-4" />,
-              label: pick("مخزون الفرع والموافقات", "Branch Inventory"),
-              badge: (() => {
-                const pending = allBranchInvRequests.filter(
-                  (r) => r.branchId === selectedBranchId && r.status === "pending_approval"
-                ).length;
-                return pending > 0
-                  ? pick(`${n(pending)} بانتظار موافقة`, `${n(pending)} pending`)
-                  : pick("مخزون ومرتجع", "Stock & Returns");
-              })(),
-            },
-          ] as const
-        ).map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap border transition-all cursor-pointer ${
-                isActive
-                  ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                  : "bg-card text-muted-foreground border-border/80 hover:bg-muted hover:text-foreground"
-              }`}
-            >
-              {tab.icon}
-              <span>{tab.label}</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
-                  isActive ? "bg-white/20 text-white" : "bg-muted text-foreground"
-                }`}
-              >
-                {tab.badge}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Section Navigation Tabs (first 4 inline, rest in dropdown) */}
+      <TabOverflowBar
+        maxVisible={4}
+        activeId={activeTab}
+        onSelect={(id) => setActiveTab(id as any)}
+        items={[
+          {
+            id: "report",
+            icon: <CreditCard className="w-4 h-4" />,
+            label: pick("تقرير الطلبات والتحصيل", "Orders & Collection Report"),
+            badge: n(reportOrders.length),
+          },
+          {
+            id: "day_closing_report",
+            icon: <FileSpreadsheet className="w-4 h-4" />,
+            label: pick("تقرير إغلاق اليوم", "Day Closing Report"),
+            badge: pick("إجمالي + كاشير", "Summary + Cashier"),
+          },
+          {
+            id: "cashier_monthly",
+            icon: <Calendar className="w-4 h-4" />,
+            label: pick("مبيعات الكاشير الشهري", "Monthly Cashier Sales"),
+            badge: pick("شهري", "Monthly"),
+          },
+          {
+            id: "orders",
+            icon: <ShoppingBag className="w-4 h-4" />,
+            label: pick("سجل طلبات الفرع", "Branch Orders Log"),
+            badge: n(branchOrders.length),
+          },
+          {
+            id: "shifts",
+            icon: <Clock className="w-4 h-4" />,
+            label: pick("الورديات وطاقم العمل", "Shifts & Staff"),
+            badge: `${n(openShifts.length)} ${pick("مفتوحة", "open")}`,
+          },
+          {
+            id: "daily_closing",
+            icon: <CheckCircle2 className="w-4 h-4" />,
+            label: pick("تقفيل اليومية", "Daily Closing"),
+            badge: pick("يوم العمل", "Business Day"),
+          },
+          {
+            id: "call_center_orders",
+            icon: <ShoppingCart className="w-4 h-4" />,
+            label: pick("أوردرات الكول سنتر", "Call Center Orders"),
+            badge: (() => {
+              const newCnt = allCallCenterOrders.filter(
+                (o) => o.branchId === selectedBranchId && o.status === "new"
+              ).length;
+              return newCnt > 0
+                ? pick(`${n(newCnt)} جديد`, `${n(newCnt)} new`)
+                : pick("وارد الفرع", "Incoming");
+            })(),
+          },
+          {
+            id: "branch_inventory",
+            icon: <Package className="w-4 h-4" />,
+            label: pick("مخزون الفرع والموافقات", "Branch Inventory"),
+            badge: (() => {
+              const pending = allBranchInvRequests.filter(
+                (r) => r.branchId === selectedBranchId && r.status === "pending_approval"
+              ).length;
+              return pending > 0
+                ? pick(`${n(pending)} بانتظار موافقة`, `${n(pending)} pending`)
+                : pick("مخزون ومرتجع", "Stock & Returns");
+            })(),
+          },
+        ]}
+      />
 
       {/* Main Workspace (Full-width for Report/Orders, 2-column for Shifts & Staff) */}
       <div className={activeTab === "shifts" ? "grid gap-6 lg:grid-cols-3" : "space-y-6"}>

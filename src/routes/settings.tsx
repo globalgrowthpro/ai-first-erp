@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ShieldAlert, Building2, ShieldCheck, Users, Radio } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { Btn, PageHeader } from "@/components/kit";
+import { TabOverflowBar } from "@/components/ui/TabOverflowBar";
 import { CompanyBrandingSettings } from "@/components/settings/CompanyBrandingSettings";
 import { UsersManagement } from "@/components/settings/UsersManagement";
 import { GatewaySettings } from "@/components/settings/GatewaySettings";
@@ -38,48 +39,40 @@ function Settings() {
         )}
       />
 
-      {/* Main Settings Navigation Tabs - Responsive Scrollable Bar on Mobile */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-3 border-b border-border/70 no-scrollbar text-xs">
-        <Btn
-          variant={activeTab === "branding" ? "solid" : "outline"}
-          onClick={() => setActiveTab("branding")}
-          className="text-xs whitespace-nowrap shrink-0"
-        >
-          <Building2 className="size-4" />
-          {t("companyBranding")}
-        </Btn>
-        <Btn
-          variant={activeTab === "users" ? "solid" : "outline"}
-          onClick={() => setActiveTab("users")}
-          className="text-xs whitespace-nowrap shrink-0"
-        >
-          <Users className="size-4" />
-          {t("usersAndOrg")}
-        </Btn>
-        <Btn
-          variant={activeTab === "roles" ? "solid" : "outline"}
-          onClick={() => setActiveTab("roles")}
-          className="text-xs whitespace-nowrap shrink-0"
-        >
-          <ShieldCheck className="size-4" />
-          {t("rolesAndSecurity")}
-        </Btn>
-        <Btn
-          variant={activeTab === "gateways" ? "solid" : "outline"}
-          onClick={() => setActiveTab("gateways")}
-          className="text-xs whitespace-nowrap shrink-0"
-        >
-          <Radio className="size-4" />
-          {pick("بوابات الرسائل والبريد (SMS & SMTP)", "Gateways & Notifications")}
-        </Btn>
-        <Btn
-          variant={activeTab === "security" ? "solid" : "outline"}
-          onClick={() => setActiveTab("security")}
-          className="text-xs border-primary/30 whitespace-nowrap shrink-0"
-        >
-          <ShieldAlert className="size-4 text-primary" />
-          {pick("مركز الأمان والحماية (OWASP & APIs)", "Security Center & OWASP")}
-        </Btn>
+      {/* Main Settings Navigation Tabs (first 4 inline, rest in dropdown) */}
+      <div className="pb-3 border-b border-border/70">
+        <TabOverflowBar
+          maxVisible={4}
+          activeId={activeTab}
+          onSelect={(id) => setActiveTab(id as any)}
+          items={[
+            {
+              id: "branding",
+              icon: <Building2 className="size-4" />,
+              label: t("companyBranding"),
+            },
+            {
+              id: "users",
+              icon: <Users className="size-4" />,
+              label: t("usersAndOrg"),
+            },
+            {
+              id: "roles",
+              icon: <ShieldCheck className="size-4" />,
+              label: t("rolesAndSecurity"),
+            },
+            {
+              id: "gateways",
+              icon: <Radio className="size-4" />,
+              label: pick("بوابات الرسائل والبريد (SMS & SMTP)", "Gateways & Notifications"),
+            },
+            {
+              id: "security",
+              icon: <ShieldAlert className="size-4 text-primary" />,
+              label: pick("مركز الأمان والحماية (OWASP & APIs)", "Security Center & OWASP"),
+            },
+          ]}
+        />
       </div>
 
       {/* Tab 1: Company Profile & Document Branding */}

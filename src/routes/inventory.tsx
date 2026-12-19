@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { PageHeader, KpiCard, Btn } from "@/components/kit";
+import { TabOverflowBar } from "@/components/ui/TabOverflowBar";
 import { cn } from "@/lib/utils";
 import { useInventoryStore } from "@/lib/inventory-store";
 import { ProductsTab } from "@/components/inventory/ProductsTab";
@@ -423,45 +424,19 @@ function InventoryPage() {
         })}
       </div>
 
-      {/* Sub-module Tabs Strip - Single Clean Row (No 2nd Line) */}
-      <div className="surface-panel rounded-2xl p-1.5 shadow-sm border border-border/60 overflow-hidden">
-        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar whitespace-nowrap">
-          {tabs.map((tab) => {
-            const isActive = activeTab === tab.id;
-            const isStockMove = tab.id === "stock_movements";
-            return (
-              <button
-                key={tab.id}
-                onClick={() => handleTabChange(tab.id)}
-                className={cn(
-                  "flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer shrink-0 whitespace-nowrap",
-                  isActive
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : isStockMove
-                    ? "text-primary hover:bg-primary/10 border border-primary/30"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted/70"
-                )}
-              >
-                <tab.icon className={cn("w-3.5 h-3.5 shrink-0", isStockMove && !isActive && "text-primary")} />
-                <span>{pick(tab.label)}</span>
-                {tab.badge !== undefined && (
-                  <span
-                    className={cn(
-                      "px-1.5 py-0.2 text-[10px] rounded-full font-mono font-medium",
-                      isActive
-                        ? "bg-primary-foreground/20 text-primary-foreground"
-                        : isStockMove
-                        ? "bg-primary/15 text-primary"
-                        : "bg-muted text-muted-foreground"
-                    )}
-                  >
-                    {n(tab.badge)}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+      {/* Sub-module Tabs Strip (first 4 inline, rest in dropdown) */}
+      <div className="surface-panel rounded-2xl p-2 shadow-sm border border-border/60">
+        <TabOverflowBar
+          maxVisible={4}
+          activeId={activeTab}
+          onSelect={(id) => handleTabChange(id as any)}
+          items={tabs.map((tab) => ({
+            id: tab.id,
+            icon: <tab.icon className="w-3.5 h-3.5" />,
+            label: pick(tab.label),
+            badge: tab.badge !== undefined ? n(tab.badge) : undefined,
+          }))}
+        />
       </div>
 
       {/* Tab Content Display */}

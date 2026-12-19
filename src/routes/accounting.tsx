@@ -28,6 +28,7 @@ import {
 import * as XLSX from "xlsx";
 import { safeDownloadWorkbook } from "@/lib/excel-utils";
 import { useI18n } from "@/lib/i18n";
+import { TabOverflowBar } from "@/components/ui/TabOverflowBar";
 import {
   Btn,
   DataTable,
@@ -344,80 +345,49 @@ function Accounting() {
 
       {/* Accounting View Tabs - Horizontally scrollable strip on mobile */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-3">
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 max-w-full">
-          {/* Tab 1: Chart of Accounts */}
-          <Btn
-            variant={activeTab === "coa" ? "solid" : "outline"}
-            onClick={() => setActiveTab("coa")}
-            className="text-xs font-bold gap-2 shrink-0 whitespace-nowrap cursor-pointer"
-          >
-            <FolderTree className="size-4" />
-            <span>{t("chartOfAccounts")}</span>
-          </Btn>
-
-          {/* Tab 2: General Journal */}
-          <Btn
-            variant={activeTab === "journal" ? "solid" : "outline"}
-            onClick={() => setActiveTab("journal")}
-            className="text-xs font-bold gap-2 shrink-0 whitespace-nowrap cursor-pointer"
-          >
-            <BookOpen className="size-4" />
-            <span>{t("journal")}</span>
-            <span className="px-1.5 py-0.2 rounded-full bg-primary/20 text-[10px] font-mono">
-              {groupedEntriesCount}
-            </span>
-          </Btn>
-
-          {/* Tab 3: American Journal (اليومية الأمريكية) */}
-          <Btn
-            variant={activeTab === "american" ? "solid" : "outline"}
-            onClick={() => setActiveTab("american")}
-            className="text-xs font-bold gap-2 shrink-0 whitespace-nowrap cursor-pointer"
-          >
-            <Layers className="size-4 text-purple-600 dark:text-purple-400" />
-            <span>{pick("اليومية الأمريكية", "American Journal")}</span>
-          </Btn>
-
-          {/* Tab 4: General Ledger (دفتر الأستاذ العام) */}
-          <Btn
-            variant={activeTab === "ledger" ? "solid" : "outline"}
-            onClick={() => setActiveTab("ledger")}
-            className="text-xs font-bold gap-2 shrink-0 whitespace-nowrap cursor-pointer"
-          >
-            <List className="size-4 text-amber-500" />
-            <span>{pick("دفتر الأستاذ العام", "General Ledger")}</span>
-          </Btn>
-
-          {/* Tab 5: Trial Balance (ميزان المراجعة) */}
-          <Btn
-            variant={activeTab === "trial" ? "solid" : "outline"}
-            onClick={() => setActiveTab("trial")}
-            className="text-xs font-bold gap-2 shrink-0 whitespace-nowrap cursor-pointer"
-          >
-            <Scale className="size-4 text-emerald-600 dark:text-emerald-400" />
-            <span>{t("trialBalance")}</span>
-          </Btn>
-
-          {/* Tab 6: Fiscal Periods & Closing */}
-          <Btn
-            variant={activeTab === "periods" ? "solid" : "outline"}
-            onClick={() => setActiveTab("periods")}
-            className="text-xs font-bold gap-2 shrink-0 whitespace-nowrap cursor-pointer"
-          >
-            <Lock className="size-4 text-rose-600 dark:text-rose-400" />
-            <span>{pick("الفترات المالية والإغلاق", "Fiscal Periods")}</span>
-          </Btn>
-
-          {/* Tab 7: VAT Return Report */}
-          <Btn
-            variant={activeTab === "vat_return" ? "solid" : "outline"}
-            onClick={() => setActiveTab("vat_return")}
-            className="text-xs font-bold gap-2 shrink-0 whitespace-nowrap cursor-pointer"
-          >
-            <ReceiptText className="size-4 text-indigo-600 dark:text-indigo-400" />
-            <span>{pick("إقرار ضريبة القيمة المضافة", "VAT Return (Form 10)")}</span>
-          </Btn>
-        </div>
+        <TabOverflowBar
+          maxVisible={4}
+          activeId={activeTab}
+          onSelect={(id) => setActiveTab(id as any)}
+          items={[
+            {
+              id: "coa",
+              icon: <FolderTree className="size-4" />,
+              label: t("chartOfAccounts"),
+            },
+            {
+              id: "journal",
+              icon: <BookOpen className="size-4" />,
+              label: t("journal"),
+              badge: groupedEntriesCount,
+            },
+            {
+              id: "american",
+              icon: <Layers className="size-4 text-purple-600 dark:text-purple-400" />,
+              label: pick("اليومية الأمريكية", "American Journal"),
+            },
+            {
+              id: "ledger",
+              icon: <List className="size-4 text-amber-500" />,
+              label: pick("دفتر الأستاذ العام", "General Ledger"),
+            },
+            {
+              id: "trial",
+              icon: <Scale className="size-4 text-emerald-600 dark:text-emerald-400" />,
+              label: t("trialBalance"),
+            },
+            {
+              id: "periods",
+              icon: <Lock className="size-4 text-rose-600 dark:text-rose-400" />,
+              label: pick("الفترات المالية والإغلاق", "Fiscal Periods"),
+            },
+            {
+              id: "vat_return",
+              icon: <ReceiptText className="size-4 text-indigo-600 dark:text-indigo-400" />,
+              label: pick("إقرار ضريبة القيمة المضافة", "VAT Return (Form 10)"),
+            },
+          ]}
+        />
 
         {/* Live Supabase Sync & Fast Excel Export on Journal tab */}
         {activeTab === "journal" && (

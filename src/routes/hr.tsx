@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { TabOverflowBar } from "@/components/ui/TabOverflowBar";
 import {
   Users,
   UserPlus,
@@ -330,60 +331,40 @@ function HrPage() {
 
       {/* Main Tab Navigation */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-3">
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 max-w-full">
-          <Btn
-            variant={activeTab === "employees" ? "solid" : "outline"}
-            onClick={() => setActiveTab("employees")}
-            className="text-xs gap-1.5 shrink-0 whitespace-nowrap"
-          >
-            <Users className="size-4" />
-            {t("hr_employees")}
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-background/20 font-mono">
-              {employees.length}
-            </span>
-          </Btn>
-
-          <Btn
-            variant={activeTab === "attendance" ? "solid" : "outline"}
-            onClick={() => setActiveTab("attendance")}
-            className="text-xs gap-1.5 shrink-0 whitespace-nowrap"
-          >
-            <Clock className="size-4" />
-            {t("hr_attendance")}
-          </Btn>
-
-          <Btn
-            variant={activeTab === "leaves" ? "solid" : "outline"}
-            onClick={() => setActiveTab("leaves")}
-            className="text-xs gap-1.5 shrink-0 whitespace-nowrap"
-          >
-            <Calendar className="size-4" />
-            {t("hr_leaves")}
-            {pendingLeavesCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-500 text-white font-bold">
-                {pendingLeavesCount}
-              </span>
-            )}
-          </Btn>
-
-          <Btn
-            variant={activeTab === "payroll" ? "solid" : "outline"}
-            onClick={() => setActiveTab("payroll")}
-            className="text-xs gap-1.5 shrink-0 whitespace-nowrap"
-          >
-            <DollarSign className="size-4" />
-            {t("hr_payroll")}
-          </Btn>
-
-          <Btn
-            variant={activeTab === "ai" ? "solid" : "outline"}
-            onClick={() => setActiveTab("ai")}
-            className="text-xs gap-1.5 shrink-0 whitespace-nowrap"
-          >
-            <Sparkles className="size-4 text-amber-500" />
-            {t("hr_ai")}
-          </Btn>
-        </div>
+        <TabOverflowBar
+          maxVisible={4}
+          activeId={activeTab}
+          onSelect={(id) => setActiveTab(id as any)}
+          items={[
+            {
+              id: "employees",
+              icon: <Users className="size-4" />,
+              label: t("hr_employees"),
+              badge: employees.length,
+            },
+            {
+              id: "attendance",
+              icon: <Clock className="size-4" />,
+              label: t("hr_attendance"),
+            },
+            {
+              id: "leaves",
+              icon: <Calendar className="size-4" />,
+              label: t("hr_leaves"),
+              badge: pendingLeavesCount > 0 ? pendingLeavesCount : undefined,
+            },
+            {
+              id: "payroll",
+              icon: <DollarSign className="size-4" />,
+              label: t("hr_payroll"),
+            },
+            {
+              id: "ai",
+              icon: <Sparkles className="size-4 text-amber-500" />,
+              label: t("hr_ai"),
+            },
+          ]}
+        />
 
         {/* Tab-specific Quick Action */}
         <div className="flex flex-wrap items-center gap-2">

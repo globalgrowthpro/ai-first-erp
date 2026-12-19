@@ -20,6 +20,7 @@ import {
   type CallCenterOrderStatus,
 } from "@/lib/call-center-store";
 import { Btn } from "@/components/kit";
+import { TabOverflowBar } from "@/components/ui/TabOverflowBar";
 import { CallCenterDashboardTab } from "@/components/call-center/CallCenterDashboardTab";
 import { CallCenterOrderFormModal } from "@/components/call-center/CallCenterOrderFormModal";
 import { CallCenterOrderDetailsModal } from "@/components/call-center/CallCenterOrderDetailsModal";
@@ -240,80 +241,60 @@ function CallCenterPage() {
         </div>
       </div>
 
-      {/* 6 Full-Page UI/UX Navigation Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {(
-          [
-            {
-              id: "dashboard",
-              icon: <LayoutDashboard className="w-4 h-4" />,
-              label: pick("لوحة التحكم", "Dashboard"),
-              badge: n(orders.length),
-            },
-            {
-              id: "new_order",
-              icon: <Plus className="w-4 h-4" />,
-              label: editingOrder
-                ? pick(`تعديل #${editingOrder.orderNumber}`, `Edit #${editingOrder.orderNumber}`)
-                : pick("إنشاء أوردر جديد", "New Order"),
-              badge: pick("طلب", "Form"),
-            },
-            {
-              id: "order_details",
-              icon: <ClipboardList className="w-4 h-4" />,
-              label: pick("تفاصيل الأوردر", "Order Details"),
-              badge: viewingOrder ? `#${viewingOrder.orderNumber}` : "—",
-            },
-            {
-              id: "branch_queue",
-              icon: <ShoppingCart className="w-4 h-4" />,
-              label: pick("أوردرات الفروع (POS)", "Branch POS Queue"),
-              badge: newOrdersCount > 0 ? pick(`${n(newOrdersCount)} جديد`, `${n(newOrdersCount)} new`) : n(orders.length),
-            },
-            {
-              id: "zones",
-              icon: <MapPin className="w-4 h-4" />,
-              label: pick("مناطق التوصيل (Zones)", "Delivery Zones"),
-              badge: n(zones.length),
-            },
-            {
-              id: "daily_closing",
-              icon: <FileSpreadsheet className="w-4 h-4" />,
-              label: pick("تقرير التقفيل اليومي", "Daily Closing"),
-              badge: pick("9 ص – 5 ص", "9AM–5AM"),
-            },
-          ] as const
-        ).map((tab) => {
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                if (tab.id === "new_order" && activeTab !== "new_order") {
-                  setEditingOrder(null);
-                }
-                setActiveTab(tab.id);
-              }}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap border transition cursor-pointer ${
-                active
-                  ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
-                  : "bg-card text-muted-foreground border-border/80 hover:bg-muted hover:text-foreground"
-              }`}
-            >
-              {tab.icon}
-              <span>{tab.label}</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
-                  active ? "bg-white/20 text-white" : "bg-muted text-foreground"
-                }`}
-              >
-                {tab.badge}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      {/* 6 Full-Page UI/UX Navigation Tabs (first 4 inline, rest in dropdown) */}
+      <TabOverflowBar
+        maxVisible={4}
+        activeId={activeTab}
+        onSelect={(id) => {
+          if (id === "new_order" && activeTab !== "new_order") {
+            setEditingOrder(null);
+          }
+          setActiveTab(id as CallCenterScreen);
+        }}
+        items={[
+          {
+            id: "dashboard",
+            icon: <LayoutDashboard className="w-4 h-4" />,
+            label: pick("لوحة التحكم", "Dashboard"),
+            badge: n(orders.length),
+          },
+          {
+            id: "new_order",
+            icon: <Plus className="w-4 h-4" />,
+            label: editingOrder
+              ? pick(`تعديل #${editingOrder.orderNumber}`, `Edit #${editingOrder.orderNumber}`)
+              : pick("إنشاء أوردر جديد", "New Order"),
+            badge: pick("طلب", "Form"),
+          },
+          {
+            id: "order_details",
+            icon: <ClipboardList className="w-4 h-4" />,
+            label: pick("تفاصيل الأوردر", "Order Details"),
+            badge: viewingOrder ? `#${viewingOrder.orderNumber}` : "—",
+          },
+          {
+            id: "branch_queue",
+            icon: <ShoppingCart className="w-4 h-4" />,
+            label: pick("أوردرات الفروع (POS)", "Branch POS Queue"),
+            badge:
+              newOrdersCount > 0
+                ? pick(`${n(newOrdersCount)} جديد`, `${n(newOrdersCount)} new`)
+                : n(orders.length),
+          },
+          {
+            id: "zones",
+            icon: <MapPin className="w-4 h-4" />,
+            label: pick("مناطق التوصيل (Zones)", "Delivery Zones"),
+            badge: n(zones.length),
+          },
+          {
+            id: "daily_closing",
+            icon: <FileSpreadsheet className="w-4 h-4" />,
+            label: pick("تقرير التقفيل اليومي", "Daily Closing"),
+            badge: pick("9 ص – 5 ص", "9AM–5AM"),
+          },
+        ]}
+      />
 
       {/* Screen 1: Main Call Center Dashboard */}
       {activeTab === "dashboard" && (

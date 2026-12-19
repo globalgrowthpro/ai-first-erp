@@ -6,6 +6,7 @@ import { safeDownloadWorkbook } from "@/lib/excel-utils";
 import { useI18n } from "@/lib/i18n";
 import { usePermission } from "@/lib/auth-store";
 import { Btn, DataTable, KpiCard, PageHeader, Panel, StatusPill, Td, TablePagination, usePagination } from "@/components/kit";
+import { TabOverflowBar } from "@/components/ui/TabOverflowBar";
 import { useSalesStore, type BizDocument } from "@/lib/documents-store";
 import { useDispatchStore } from "@/lib/dispatch-store";
 import { useInventoryStore } from "@/lib/inventory-store";
@@ -712,152 +713,56 @@ function Sales() {
         </div>
       )}
 
-      {/* Sales Section Tabs */}
-      <div className="flex items-center gap-2 border-b border-border/80 pb-3 mb-4 overflow-x-auto no-scrollbar">
-        <button
-          type="button"
-          onClick={() => setSalesTab("pos_orders")}
-          className={`flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            salesTab === "pos_orders"
-              ? "bg-primary text-primary-foreground shadow-sm"
-              : "bg-card border border-border/70 text-muted-foreground hover:text-foreground hover:bg-muted"
-          }`}
-        >
-          <Store className={`w-4 h-4 shrink-0 ${salesTab === "pos_orders" ? "text-amber-300" : "text-amber-500"}`} />
-          <span>{pick("فواتير وطلبات الكاشير (POS)", "POS Retail Orders")}</span>
-          <span
-            className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black transition-all ${
-              salesTab === "pos_orders"
-                ? "bg-white text-slate-950 shadow-sm ring-1 ring-black/10"
-                : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
-            }`}
-          >
-            {posMetrics?.totalCount ?? 0} {pick("طلب", "orders")}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSalesTab("pos_shifts")}
-          className={`flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            salesTab === "pos_shifts"
-              ? "bg-primary text-primary-foreground shadow-sm"
-              : "bg-card border border-border/70 text-muted-foreground hover:text-foreground hover:bg-muted"
-          }`}
-        >
-          <History className="w-4 h-4 shrink-0" />
-          <span>{pick("ورديات ونقدية الكاشير", "Cashier Shifts & Cash")}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSalesTab("sales_analysis")}
-          className={`flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            salesTab === "sales_analysis"
-              ? "bg-primary text-primary-foreground shadow-sm"
-              : "bg-card border border-border/70 text-muted-foreground hover:text-foreground hover:bg-muted"
-          }`}
-        >
-          <TrendingUp className={`w-4 h-4 shrink-0 ${salesTab === "sales_analysis" ? "text-amber-300" : "text-amber-500"}`} />
-          <span>{pick("تقرير تحليل المبيعات", "Sales Analysis Report")}</span>
-          <span
-            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-              salesTab === "sales_analysis"
-                ? "bg-white text-slate-950 shadow-sm"
-                : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
-            }`}
-          >
-            {pick("وزير الحلو", "Wazeer")}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSalesTab("all_invoices")}
-          className={`flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            salesTab === "all_invoices"
-              ? "bg-primary text-primary-foreground shadow-sm"
-              : "bg-card border border-border/70 text-muted-foreground hover:text-foreground hover:bg-muted"
-          }`}
-        >
-          <FileText className="w-4 h-4 shrink-0" />
-          <span>{pick("فواتير المبيعات العامة", "General Sales Invoices")}</span>
-          <span
-            className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black transition-all ${
-              salesTab === "all_invoices"
-                ? "bg-white text-slate-950 shadow-sm ring-1 ring-black/10"
-                : "bg-muted text-muted-foreground border border-border/70"
-            }`}
-          >
-            {documents.length} {pick("فاتورة", "invoices")}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSalesTab("commercial")}
-          className={`flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            salesTab === "commercial"
-              ? "bg-primary text-primary-foreground shadow-sm"
-              : "bg-card border border-border/70 text-muted-foreground hover:text-foreground hover:bg-muted"
-          }`}
-        >
-          <Building2 className="w-4 h-4 shrink-0" />
-          <span>{pick("فواتير الشركات والآجل (B2B)", "Commercial / B2B Invoices")}</span>
-          <span
-            className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black transition-all ${
-              salesTab === "commercial"
-                ? "bg-white text-slate-950 shadow-sm ring-1 ring-black/10"
-                : "bg-muted text-muted-foreground border border-border/70"
-            }`}
-          >
-            {documents.filter((inv) => inv.balance > 0 || inv.status !== "paid").length} {pick("فاتورة", "invoices")}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSalesTab("sales_reports")}
-          className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
-            salesTab === "sales_reports"
-              ? "bg-primary text-primary-foreground shadow-sm scale-102"
-              : "bg-card border border-border/70 text-muted-foreground hover:text-foreground hover:bg-muted"
-          }`}
-        >
-          <BarChart3 className={`w-4 h-4 ${salesTab === "sales_reports" ? "text-emerald-300" : "text-emerald-500"}`} />
-          <span>{pick("تقارير المبيعات الشاملة", "Sales Reports Suite")}</span>
-          <span
-            className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-black transition-all ${
-              salesTab === "sales_reports"
-                ? "bg-white text-slate-950 shadow-sm ring-1 ring-black/10"
-                : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
-            }`}
-          >
-            8 {pick("تقارير", "reports")}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSalesTab("credit_notes")}
-          className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
-            salesTab === "credit_notes"
-              ? "bg-primary text-primary-foreground shadow-sm scale-102"
-              : "bg-card border border-border/70 text-muted-foreground hover:text-foreground hover:bg-muted"
-          }`}
-        >
-          <RotateCcw className={`w-4 h-4 ${salesTab === "credit_notes" ? "text-rose-200" : "text-rose-500"}`} />
-          <span>{pick("مرتجعات المبيعات (إشعار دائن)", "Credit Notes (Returns)")}</span>
-          <span
-            className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-black transition-all ${
-              salesTab === "credit_notes"
-                ? "bg-white text-slate-950 shadow-sm ring-1 ring-black/10"
-                : "bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30"
-            }`}
-          >
-            {creditNotes.length}
-          </span>
-        </button>
+      {/* Sales Section Tabs (first 4 inline, rest in dropdown) */}
+      <div className="border-b border-border/80 pb-3 mb-4">
+        <TabOverflowBar
+          maxVisible={4}
+          activeId={salesTab}
+          onSelect={(id) => setSalesTab(id as any)}
+          items={[
+            {
+              id: "pos_orders",
+              icon: <Store className="w-4 h-4 text-amber-500" />,
+              label: pick("فواتير وطلبات الكاشير (POS)", "POS Retail Orders"),
+              badge: `${posMetrics?.totalCount ?? 0} ${pick("طلب", "orders")}`,
+            },
+            {
+              id: "pos_shifts",
+              icon: <History className="w-4 h-4" />,
+              label: pick("ورديات ونقدية الكاشير", "Cashier Shifts & Cash"),
+            },
+            {
+              id: "sales_analysis",
+              icon: <TrendingUp className="w-4 h-4 text-amber-500" />,
+              label: pick("تقرير تحليل المبيعات", "Sales Analysis Report"),
+              badge: pick("وزير الحلو", "Wazeer"),
+            },
+            {
+              id: "all_invoices",
+              icon: <FileText className="w-4 h-4" />,
+              label: pick("فواتير المبيعات العامة", "General Sales Invoices"),
+              badge: `${documents.length} ${pick("فاتورة", "invoices")}`,
+            },
+            {
+              id: "commercial",
+              icon: <Building2 className="w-4 h-4" />,
+              label: pick("فواتير الشركات والآجل (B2B)", "Commercial / B2B Invoices"),
+              badge: `${documents.filter((inv) => inv.balance > 0 || inv.status !== "paid").length} ${pick("فاتورة", "invoices")}`,
+            },
+            {
+              id: "sales_reports",
+              icon: <BarChart3 className="w-4 h-4 text-emerald-500" />,
+              label: pick("تقارير المبيعات الشاملة", "Sales Reports Suite"),
+              badge: `8 ${pick("تقارير", "reports")}`,
+            },
+            {
+              id: "credit_notes",
+              icon: <RotateCcw className="w-4 h-4 text-rose-500" />,
+              label: pick("مرتجعات المبيعات (إشعار دائن)", "Credit Notes (Returns)"),
+              badge: creditNotes.length,
+            },
+          ]}
+        />
       </div>
 
       {/* View 1: POS Retail Orders */}
