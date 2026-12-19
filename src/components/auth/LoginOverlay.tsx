@@ -314,13 +314,11 @@ export function LoginOverlay({ onLoginSuccess }: LoginOverlayProps) {
             {/* Form Header - Centered with Logo */}
             <div className="flex flex-col items-center text-center pb-2">
               {companyLogo ? (
-                <div className="mb-2.5 p-2 px-3.5 rounded-2xl bg-white shadow-xs border border-border/50 inline-flex items-center justify-center">
-                  <img
-                    src={companyLogo}
-                    alt={companyName}
-                    className="h-9 sm:h-10 w-auto max-w-[130px] object-contain"
-                  />
-                </div>
+                <img
+                  src={companyLogo}
+                  alt={companyName}
+                  className="mb-3 h-20 sm:h-24 w-auto max-w-[220px] object-contain"
+                />
               ) : (
                 <div className="mb-2.5 px-3.5 py-2 rounded-2xl bg-primary/10 border border-primary/20 inline-flex items-center justify-center">
                   <span className="text-sm font-black text-primary">{companyName}</span>
