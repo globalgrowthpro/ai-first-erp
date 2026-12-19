@@ -5821,6 +5821,9 @@
 
             const branchIdLow = String(branchId || "").trim().toLowerCase();
             const branchUuidLow = branchUuid ? String(branchUuid).trim().toLowerCase() : "";
+            const branchCodeLow = matchedBranchObj && matchedBranchObj.code ? String(matchedBranchObj.code).trim().toLowerCase() : "";
+            const branchNameArLow = matchedBranchObj && matchedBranchObj.name_ar ? String(matchedBranchObj.name_ar).trim().toLowerCase() : "";
+            const activeBranchKeys = new Set([branchIdLow, branchUuidLow, branchCodeLow, branchNameArLow].filter(Boolean));
             let multiBranchAssign = {};
             try {
               if (csRes && csRes.ok) {
@@ -5855,7 +5858,7 @@
                     .map(x => String(x || "").trim().toLowerCase())
                     .filter(x => x && x !== "all");
                 if (assignedList.length === 0) return true;
-                return assignedList.some(b => b === branchIdLow || (branchUuidLow && b === branchUuidLow));
+                return assignedList.some(b => activeBranchKeys.has(b));
               })
               .map(p => {
                 const catObj = catDict[p.category_id];
