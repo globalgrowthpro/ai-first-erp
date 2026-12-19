@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   Bike,
   Plus,
@@ -24,6 +24,7 @@ import {
   type DeliveryDriver,
 } from "@/lib/call-center-store";
 import type { Branch } from "@/lib/inventory-store";
+import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
 interface Props {
@@ -45,23 +46,75 @@ export function BranchDriversTab({ branchId, branchName, branches, actorName }: 
   const { drivers, addDriver, updateDriver, deleteDriver } = useDeliveryDrivers();
   const { orders, markOrderCashed } = useCallCenterStore();
 
+  const [liveBranches, setLiveBranches] = useState<Branch[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const loadBranches = async () => {
+      try {
+        const { data, error } = await supabase
+          .from("branches")
+          .select("id, code, name_ar, name_en, is_active")
+          .eq("is_active", true)
+          .order("created_at", { ascending: true });
+        if (!error && Array.isArray(data) && active) {
+          setLiveBranches(
+            data.map((b: any) => ({
+              id: String(b.id),
+              code: b.code ? String(b.code) : String(b.id),
+              name: {
+                ar: String(b.name_ar || b.code || b.id || ""),
+                en: String(b.name_en || b.name_ar || b.code || b.id || ""),
+              },
+              isActive: b.is_active !== false,
+            })) as Branch[]
+          );
+        }
+      } catch {}
+    };
+    loadBranches();
+    const { data: authSub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") {
+        loadBranches();
+      }
+    });
+    return () => {
+      active = false;
+      authSub?.subscription?.unsubscribe();
+    };
+  }, []);
+
+  const effectiveBranches = useMemo(() => {
+    if (liveBranches.length > 0) return liveBranches;
+    return branches;
+  }, [liveBranches, branches]);
+
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingDriver, setEditingDriver] = useState<DeliveryDriver | null>(null);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [vehicle, setVehicle] = useState("موتوسيكل");
-  const [driverBranchId, setDriverBranchId] = useState(branchId === "all" ? branches[0]?.id || "" : branchId);
+  const [driverBranchId, setDriverBranchId] = useState(branchId === "all" ? effectiveBranches[0]?.id || "" : branchId);
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
   const [settlingId, setSettlingId] = useState<string | null>(null);
 
+  const matchesBranch = (d: DeliveryDriver, targetBranchId: string) => {
+    if (targetBranchId === "all") return true;
+    const t = targetBranchId.trim().toLowerCase();
+    const resolved = resolveDriverBranch(d, effectiveBranches);
+    if (resolved) {
+      if (resolved.id.toLowerCase() === t) return true;
+      if ((resolved.code || "").toLowerCase() === t) return true;
+    }
+    return (d.branchId || "").trim().toLowerCase() === t;
+  };
+
   const branchDrivers = useMemo(() => {
     const q = search.trim().toLowerCase();
     return drivers.filter((d) => {
-      const resolved = resolveDriverBranch(d, branches);
-      const effId = resolved?.id || d.branchId;
-      if (branchId !== "all" && effId !== branchId && d.branchId !== branchId) {
+      if (!matchesBranch(d, branchId)) {
         return false;
       }
       if (!q) return true;
@@ -71,7 +124,7 @@ export function BranchDriversTab({ branchId, branchName, branches, actorName }: 
         (d.vehicle || "").toLowerCase().includes(q)
       );
     });
-  }, [drivers, branches, branchId, search]);
+  }, [drivers, effectiveBranches, branchId, search]);
 
   const driverStatsMap = useMemo(() => {
     const map = new Map<
@@ -108,13 +161,16 @@ export function BranchDriversTab({ branchId, branchName, branches, actorName }: 
     setName("");
     setPhone("");
     setVehicle("موتوسيكل");
-    setDriverBranchId(branchId === "all" ? branches[0]?.id || "" : branchId);
+    const matched = effectiveBranches.find(
+      (b) => b.id.toLowerCase() === branchId.toLowerCase() || (b.code || "").toLowerCase() === branchId.toLowerCase()
+    );
+    setDriverBranchId(branchId === "all" ? effectiveBranches[0]?.id || "" : matched?.id || branchId);
     setIsActive(true);
     setModalOpen(true);
   };
 
   const openEdit = (d: DeliveryDriver) => {
-    const resolved = resolveDriverBranch(d, branches);
+    const resolved = resolveDriverBranch(d, effectiveBranches);
     setEditingDriver(d);
     setName(d.name);
     setPhone(d.phone);
@@ -128,7 +184,9 @@ export function BranchDriversTab({ branchId, branchName, branches, actorName }: 
     if (!name.trim() || !phone.trim()) return;
     setSaving(true);
     try {
-      const br = branches.find((b) => b.id === driverBranchId);
+      const br = effectiveBranches.find(
+        (b) => b.id === driverBranchId || (b.code || "").toLowerCase() === driverBranchId.toLowerCase()
+      );
       const payload = {
         name: name.trim(),
         phone: phone.trim(),
@@ -264,7 +322,7 @@ export function BranchDriversTab({ branchId, branchName, branches, actorName }: 
                   uncashedAmount: 0,
                   uncashedIds: [],
                 };
-                const resolvedBr = resolveDriverBranch(d, branches);
+                const resolvedBr = resolveDriverBranch(d, effectiveBranches);
                 return (
                   <tr key={d.id} className="hover:bg-muted/30 transition">
                     <td className="p-3 text-center font-mono text-muted-foreground">{n(idx + 1)}</td>
@@ -424,7 +482,7 @@ export function BranchDriversTab({ branchId, branchName, branches, actorName }: 
                     onChange={(e) => setDriverBranchId(e.target.value)}
                     className="w-full rounded-xl border border-border bg-background px-3 py-2 font-bold"
                   >
-                    {branches.map((b) => (
+                    {effectiveBranches.map((b) => (
                       <option key={b.id} value={b.id}>
                         {pick(b.name.ar, b.name.en)}
                       </option>

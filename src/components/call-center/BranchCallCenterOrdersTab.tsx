@@ -74,12 +74,16 @@ export function BranchCallCenterOrdersTab({
   const [customDriverName, setCustomDriverName] = useState("");
 
   const availableDrivers = useMemo(() => {
+    const target = branchId.trim().toLowerCase();
     return drivers.filter((d) => {
       if (!d.isActive) return false;
-      if (branchId === "all") return true;
+      if (target === "all") return true;
       const resolved = resolveDriverBranch(d, branches);
-      const effId = resolved?.id || d.branchId;
-      return effId === branchId || d.branchId === branchId;
+      if (resolved) {
+        if (resolved.id.toLowerCase() === target) return true;
+        if ((resolved.code || "").toLowerCase() === target) return true;
+      }
+      return (d.branchId || "").trim().toLowerCase() === target;
     });
   }, [drivers, branchId, branches]);
 
