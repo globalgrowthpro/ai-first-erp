@@ -59,9 +59,18 @@ export function resolveBranchName(
   }
   const clean = String(rawIdOrName).trim();
 
-  // 1. Direct match in dynamic DB map
-  if (customMap && customMap.has(clean)) {
-    return customMap.get(clean)!;
+  // 1. Direct match in dynamic DB map (exact or case-insensitive)
+  if (customMap) {
+    if (customMap.has(clean)) {
+      return customMap.get(clean)!;
+    }
+    const cleanLower = clean.toLowerCase();
+    if (customMap.has(cleanLower)) {
+      return customMap.get(cleanLower)!;
+    }
+    for (const [k, v] of customMap.entries()) {
+      if (k.toLowerCase() === cleanLower) return v;
+    }
   }
 
   // 2. Direct match in static BRANCH_NAMES_MAP

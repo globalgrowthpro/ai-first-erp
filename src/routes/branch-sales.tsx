@@ -299,8 +299,8 @@ function BranchSalesReportPage() {
       const mappedBranch = BRANCH_NAMES_MAP[o.branchId];
       const existing = map.get(key) || {
         branchId: o.branchId || key,
-        branchNameAr: mappedBranch?.ar || resolvedOrderBranch.ar || o.branchName?.ar || key,
-        branchNameEn: mappedBranch?.en || resolvedOrderBranch.en || o.branchName?.en || key,
+        branchNameAr: resolvedOrderBranch.ar || o.branchName?.ar || mappedBranch?.ar || key,
+        branchNameEn: resolvedOrderBranch.en || o.branchName?.en || mappedBranch?.en || key,
         ordersCount: 0,
         cash: 0,
         visa: 0,
