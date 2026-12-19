@@ -1418,9 +1418,9 @@ export function ProductsTab({
     <div className="space-y-4">
       {/* Top Filter & Action Toolbar */}
       <div className="surface-panel rounded-xl p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-2">
           {/* Search bar */}
-          <div className="relative min-w-[240px] flex-1 max-w-md">
+          <div className="relative min-w-[180px] flex-[1.4] lg:max-w-xs">
             <Search
               className={cn(
                 "absolute top-1/2 -translate-y-1/2 size-4 text-muted-foreground",
@@ -1457,7 +1457,7 @@ export function ProductsTab({
           <select
             value={selectedProductType}
             onChange={(e) => setSelectedProductType(e.target.value as any)}
-            className="rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary cursor-pointer"
+            className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary cursor-pointer"
           >
             <option value="all">{pick("جميع الأصناف (الكل)", "All Products")}</option>
             <option value="on_demand">{pick("⚡ تجميع عند الطلب بالفرع (On-Demand)", "⚡ Branch On-Demand Assembly")}</option>
@@ -1470,7 +1470,7 @@ export function ProductsTab({
           <select
             value={selectedCategory}
             onChange={(e) => setSelectedCategory(e.target.value)}
-            className="rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
+            className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
           >
             <option value="all">{pick("جميع التصنيفات", "All Categories")}</option>
             {categories.map((c) => (
@@ -1485,7 +1485,7 @@ export function ProductsTab({
             <select
               value={selectedGroup}
               onChange={(e) => setSelectedGroup(e.target.value)}
-              className="rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
+              className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
             >
               <option value="all">{pick("جميع المجموعات", "All Groups")}</option>
               {availableGroups.map((g) => (
@@ -1500,7 +1500,7 @@ export function ProductsTab({
           <select
             value={selectedWarehouse}
             onChange={(e) => setSelectedWarehouse(e.target.value)}
-            className="rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
+            className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
           >
             <option value="all">{pick("جميع المخازن والفروع", "All Warehouses & Branches")}</option>
             {branches.length > 0 && (
@@ -1529,7 +1529,7 @@ export function ProductsTab({
             value={selectedVipFilter}
             onChange={(e) => setSelectedVipFilter(e.target.value)}
             className={cn(
-              "rounded-lg border px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-amber-500",
+              "min-w-0 flex-1 rounded-lg border px-2 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-amber-500",
               selectedVipFilter !== "all"
                 ? "border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
                 : "border-border bg-background text-foreground"
