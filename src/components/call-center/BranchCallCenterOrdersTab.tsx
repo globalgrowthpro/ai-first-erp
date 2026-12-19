@@ -26,14 +26,18 @@ import {
   AlertTriangle,
   Check,
   X,
+  Bike,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import {
   useCallCenterStore,
   useCallCenterPaymentMethods,
+  useDeliveryDrivers,
+  resolveDriverBranch,
   type CallCenterOrder,
   type CallCenterOrderStatus,
 } from "@/lib/call-center-store";
+import { useInventoryStore } from "@/lib/inventory-store";
 import { getStatusMeta } from "./CallCenterDashboardTab";
 import { toast } from "sonner";
 
@@ -62,6 +66,22 @@ export function BranchCallCenterOrdersTab({
   const { pick, money, n, lang } = useI18n();
   const { orders, refresh, updateOrderStatus, markOrderCashed } = useCallCenterStore();
   const { getPaymentLabel } = useCallCenterPaymentMethods();
+  const { drivers } = useDeliveryDrivers();
+  const { branches } = useInventoryStore();
+
+  const [assignModalOrder, setAssignModalOrder] = useState<CallCenterOrder | null>(null);
+  const [selectedDriverName, setSelectedDriverName] = useState("");
+  const [customDriverName, setCustomDriverName] = useState("");
+
+  const availableDrivers = useMemo(() => {
+    return drivers.filter((d) => {
+      if (!d.isActive) return false;
+      if (branchId === "all") return true;
+      const resolved = resolveDriverBranch(d, branches);
+      const effId = resolved?.id || d.branchId;
+      return effId === branchId || d.branchId === branchId;
+    });
+  }, [drivers, branchId, branches]);
 
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
@@ -131,15 +151,26 @@ export function BranchCallCenterOrdersTab({
     });
   };
 
-  const handleStageUpdate = async (ord: CallCenterOrder, next: CallCenterOrderStatus) => {
+  const handleStageUpdate = async (ord: CallCenterOrder, next: CallCenterOrderStatus, driverName?: string) => {
+    if (next === "out_for_delivery" && !driverName) {
+      setAssignModalOrder(ord);
+      setSelectedDriverName(ord.driverName || availableDrivers[0]?.name || "");
+      setCustomDriverName("");
+      return;
+    }
     setBusyAction(true);
     try {
-      await updateOrderStatus(ord.id, next, actorName);
+      await updateOrderStatus(ord.id, next, actorName, driverName ? { driverName } : undefined);
       toast.success(
-        pick(
-          `تم تحديث حالة الأوردر #${ord.orderNumber}`,
-          `Updated status for #${ord.orderNumber}`
-        )
+        driverName
+          ? pick(
+              `تم تسليم الأوردر #${ord.orderNumber} للطيار ${driverName}`,
+              `Order #${ord.orderNumber} dispatched with ${driverName}`
+            )
+          : pick(
+              `تم تحديث حالة الأوردر #${ord.orderNumber}`,
+              `Updated status for #${ord.orderNumber}`
+            )
       );
     } finally {
       setBusyAction(false);
@@ -184,6 +215,7 @@ export function BranchCallCenterOrdersTab({
       <p style="margin:4px 0">العميل: <strong>${ord.customerName}</strong><br/>الهاتف: ${ord.phonePrimary}${ord.phoneSecondary ? " / " + ord.phoneSecondary : ""}<br/>العنوان: ${ord.address} ${ord.building ? "عمارة " + ord.building : ""} ${ord.floor ? "دور " + ord.floor : ""} ${ord.apartment ? "شقة " + ord.apartment : ""}</p>
       <table><thead><tr><th>الصنف</th><th>الكمية</th><th>الإجمالي</th></tr></thead><tbody>${rowsHtml}</tbody></table>
       <p style="margin:6px 0">التوصيل: ${Math.max(0, ord.deliveryFee - ord.deliveryDiscount).toFixed(2)} ج.م<br/><strong>الإجمالي المطلوب: ${ord.totalAmount.toFixed(2)} ج.م (${ord.paymentMethod})</strong></p>
+      ${ord.driverName ? `<p>الطيار: <strong>${ord.driverName}</strong></p>` : ""}
       ${ord.notes ? `<p>ملاحظات: ${ord.notes}</p>` : ""}
     </body></html>`);
     win.document.close();
@@ -584,6 +616,17 @@ export function BranchCallCenterOrdersTab({
                       {pick(payMeta.ar, payMeta.en)}
                     </div>
                   </div>
+
+                  {/* Assigned Driver */}
+                  {selectedOrder.driverName && (
+                    <div className="rounded-2xl border border-sky-500/35 bg-sky-500/10 p-3 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 font-bold text-sky-800 dark:text-sky-200">
+                        <Bike className="w-4 h-4 shrink-0" />
+                        <span>{pick("الطيار:", "Driver:")}</span>
+                      </div>
+                      <span className="font-black text-foreground">{selectedOrder.driverName}</span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -913,6 +956,97 @@ export function BranchCallCenterOrdersTab({
           </div>
         </div>
       </div>
+
+      {/* Assign Driver Modal when clicking "خرج مع الطيار" */}
+      {assignModalOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h3 className="text-base font-black flex items-center gap-2 text-foreground">
+                <Bike className="w-5 h-5 text-blue-600" />
+                {pick(`تعيين طيار للأوردر #${assignModalOrder.orderNumber}`, `Assign Driver for #${assignModalOrder.orderNumber}`)}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setAssignModalOrder(null)}
+                className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {availableDrivers.length > 0 && (
+              <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                <label className="block font-bold text-muted-foreground">
+                  {pick("اختر من طياري الفرع المتاحين:", "Select an active branch driver:")}
+                </label>
+                {availableDrivers.map((d) => {
+                  const chosen = selectedDriverName === d.name && !customDriverName.trim();
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedDriverName(d.name);
+                        setCustomDriverName("");
+                      }}
+                      className={`w-full px-3 py-2.5 rounded-xl border text-start flex items-center justify-between transition cursor-pointer ${
+                        chosen
+                          ? "border-blue-600 bg-blue-600/10 text-blue-700 dark:text-blue-300 font-black"
+                          : "border-border bg-background hover:bg-muted font-bold"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <Bike className="w-3.5 h-3.5" />
+                        <span>{d.name}</span>
+                        {d.vehicle && <span className="text-[10px] text-muted-foreground">({d.vehicle})</span>}
+                      </span>
+                      <span className="font-mono text-[10px] text-muted-foreground" dir="ltr">{d.phone}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div>
+              <label className="block font-bold mb-1 text-muted-foreground">
+                {pick("أو اكتب اسم طيار آخر:", "Or enter another driver name:")}
+              </label>
+              <input
+                type="text"
+                value={customDriverName}
+                onChange={(e) => setCustomDriverName(e.target.value)}
+                placeholder={pick("اسم المندوب / الطيار...", "Driver name...")}
+                className="w-full rounded-xl border border-border bg-background px-3 py-2 font-bold"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
+              <button
+                type="button"
+                disabled={!(customDriverName.trim() || selectedDriverName.trim()) || busyAction}
+                onClick={async () => {
+                  const finalName = (customDriverName.trim() || selectedDriverName.trim());
+                  const ord = assignModalOrder;
+                  setAssignModalOrder(null);
+                  await handleStageUpdate(ord, "out_for_delivery", finalName);
+                }}
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-black cursor-pointer"
+              >
+                <Truck className="w-3.5 h-3.5" />
+                {pick("تأكيد الخروج مع الطيار", "Confirm Dispatch")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAssignModalOrder(null)}
+                className="px-4 py-2 rounded-xl border border-border bg-background hover:bg-muted font-bold cursor-pointer"
+              >
+                {pick("إلغاء", "Cancel")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -24,6 +24,7 @@ import {
   ShoppingCart,
   FileSpreadsheet,
   Calendar,
+  Bike,
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/lib/i18n";
@@ -51,6 +52,7 @@ import { useBranchInventoryStore } from "@/lib/branch-inventory-store";
 import { BranchInventoryPanel } from "@/components/branch/BranchInventoryPanel";
 import { useCallCenterStore, playCallCenterChime } from "@/lib/call-center-store";
 import { BranchCallCenterOrdersTab } from "@/components/call-center/BranchCallCenterOrdersTab";
+import { BranchDriversTab } from "@/components/call-center/BranchDriversTab";
 import { TabOverflowBar } from "@/components/ui/TabOverflowBar";
 
 const BM_CAIRO_YMD_FMT = new Intl.DateTimeFormat("en-CA", {
@@ -273,7 +275,7 @@ function BranchManagerPage() {
       }
     }
   };
-  const [activeTab, setActiveTab] = useState<"report" | "day_closing_report" | "cashier_monthly" | "orders" | "shifts" | "daily_closing" | "branch_inventory" | "call_center_orders">("report");
+  const [activeTab, setActiveTab] = useState<"report" | "day_closing_report" | "cashier_monthly" | "orders" | "shifts" | "daily_closing" | "branch_inventory" | "call_center_orders" | "drivers">("report");
   const { orders: allCallCenterOrders, refresh: refreshCallCenter } = useCallCenterStore();
 
   // Live Call Center notifications (Realtime + 10s fallback polling, sound chime, toast, header bell)
@@ -384,6 +386,7 @@ function BranchManagerPage() {
     products: invProducts,
     categories: invCategories,
     warehouses: invWarehouses,
+    branches: invBranches,
     recordStockMove,
     refreshStockMoves,
   } = useInventoryStore();
@@ -1469,6 +1472,12 @@ function BranchManagerPage() {
             })(),
           },
           {
+            id: "drivers",
+            icon: <Bike className="w-4 h-4" />,
+            label: pick("الطيارين والتوصيل", "Delivery Drivers"),
+            badge: pick("تكييش + تعيين", "Assign + COD"),
+          },
+          {
             id: "branch_inventory",
             icon: <Package className="w-4 h-4" />,
             label: pick("مخزون الفرع والموافقات", "Branch Inventory"),
@@ -1602,6 +1611,15 @@ function BranchManagerPage() {
             <BranchCallCenterOrdersTab
               branchId={selectedBranchId}
               branchName={selectedBranchInfo}
+              actorName={pick(currentUser.name.ar, currentUser.name.en)}
+            />
+          )}
+
+          {activeTab === "drivers" && (
+            <BranchDriversTab
+              branchId={selectedBranchId}
+              branchName={selectedBranchInfo}
+              branches={invBranches}
               actorName={pick(currentUser.name.ar, currentUser.name.en)}
             />
           )}

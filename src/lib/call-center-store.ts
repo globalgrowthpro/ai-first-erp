@@ -1455,3 +1455,177 @@ export function useCallCenterPaymentMethods() {
     refreshPaymentMethods: fetchPaymentMethodsFromDb,
   };
 }
+
+// ============================================================================
+// DELIVERY DRIVERS (الطيارين / المناديب) — Dynamic Store
+// Persisted in company_settings.branding.deliveryDrivers + localStorage fallback
+// ============================================================================
+
+export interface DeliveryDriver {
+  id: string;
+  name: string;
+  phone: string;
+  branchId: string;
+  branchNameAr?: string;
+  branchNameEn?: string;
+  vehicle?: string;
+  isActive: boolean;
+  updatedAt: string;
+}
+
+const DRIVERS_STORAGE_KEY = "wazeer_delivery_drivers_v1";
+
+const DEFAULT_DRIVERS: DeliveryDriver[] = [
+  { id: "drv-1", name: "أحمد حسن", phone: "01012345601", branchId: "korba", branchNameAr: "فرع الكوربة — مصر الجديدة", branchNameEn: "Korba — Heliopolis Branch", vehicle: "موتوسيكل", isActive: true, updatedAt: new Date().toISOString() },
+  { id: "drv-2", name: "محمد سعيد", phone: "01012345602", branchId: "korba", branchNameAr: "فرع الكوربة — مصر الجديدة", branchNameEn: "Korba — Heliopolis Branch", vehicle: "موتوسيكل", isActive: true, updatedAt: new Date().toISOString() },
+  { id: "drv-3", name: "كريم علي", phone: "01123456703", branchId: "abbas", branchNameAr: "فرع عباس العقاد — مدينة نصر", branchNameEn: "Abbas El-Akkad — Nasr City Branch", vehicle: "سكوتر", isActive: true, updatedAt: new Date().toISOString() },
+  { id: "drv-4", name: "إسلام محمود", phone: "01123456704", branchId: "abbas", branchNameAr: "فرع عباس العقاد — مدينة نصر", branchNameEn: "Abbas El-Akkad — Nasr City Branch", vehicle: "موتوسيكل", isActive: true, updatedAt: new Date().toISOString() },
+  { id: "drv-5", name: "يوسف إبراهيم", phone: "01234567805", branchId: "helmeya", branchNameAr: "فرع الحلمية — حلمية الزيتون", branchNameEn: "Helmeya Branch", vehicle: "موتوسيكل", isActive: true, updatedAt: new Date().toISOString() },
+  { id: "drv-6", name: "عمر خالد", phone: "01234567806", branchId: "giza", branchNameAr: "فرع الجيزة — ميدان الجيزة", branchNameEn: "Giza Square Branch", vehicle: "موتوسيكل", isActive: true, updatedAt: new Date().toISOString() },
+  { id: "drv-7", name: "محمود طارق", phone: "01098765407", branchId: "giza", branchNameAr: "فرع الجيزة — ميدان الجيزة", branchNameEn: "Giza Square Branch", vehicle: "سكوتر", isActive: true, updatedAt: new Date().toISOString() },
+  { id: "drv-8", name: "مصطفى عادل", phone: "01098765408", branchId: "maadi", branchNameAr: "فرع المعادي — شارع النصر", branchNameEn: "Maadi Branch", vehicle: "موتوسيكل", isActive: true, updatedAt: new Date().toISOString() },
+  { id: "drv-9", name: "حسام نبيل", phone: "01554321009", branchId: "tagamoa", branchNameAr: "فرع التجمع الخامس — التسعين", branchNameEn: "5th Settlement Branch", vehicle: "سيارة", isActive: true, updatedAt: new Date().toISOString() },
+  { id: "drv-10", name: "رامي جمال", phone: "01554321010", branchId: "hosary", branchNameAr: "فرع الحصري — 6 أكتوبر", branchNameEn: "Hosary — 6th October Branch", vehicle: "موتوسيكل", isActive: true, updatedAt: new Date().toISOString() },
+  { id: "drv-11", name: "وليد سمير", phone: "01065432111", branchId: "sheikh_zayed", branchNameAr: "فرع الشيخ زايد — أمريكانا بلازا", branchNameEn: "Sheikh Zayed Branch", vehicle: "موتوسيكل", isActive: true, updatedAt: new Date().toISOString() },
+  { id: "drv-12", name: "تامر فتحي", phone: "01154321012", branchId: "khatm", branchNameAr: "فرع خاتم المرسلين", branchNameEn: "Khatm El Mursaleen Branch", vehicle: "موتوسيكل", isActive: true, updatedAt: new Date().toISOString() },
+];
+
+let driversCache: DeliveryDriver[] = DEFAULT_DRIVERS;
+let driversInitialized = false;
+const driverListeners = new Set<() => void>();
+
+function emitDrivers() {
+  driverListeners.forEach((fn) => fn());
+}
+
+function loadDriversLocal() {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = localStorage.getItem(DRIVERS_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      driversCache = parsed;
+    }
+  } catch {}
+}
+
+function saveDriversLocal() {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(DRIVERS_STORAGE_KEY, JSON.stringify(driversCache));
+  } catch {}
+}
+
+async function fetchDriversFromDb(): Promise<void> {
+  try {
+    const { data: csRow } = (await supabase
+      .from("company_settings")
+      .select("branding")
+      .limit(1)
+      .maybeSingle()) as { data: any };
+    const list = csRow?.branding?.deliveryDrivers;
+    if (Array.isArray(list) && list.length > 0) {
+      driversCache = list;
+      saveDriversLocal();
+      emitDrivers();
+    }
+  } catch {
+    // keep local cache
+  }
+}
+
+async function persistDriversToDb(nextList: DeliveryDriver[]): Promise<void> {
+  driversCache = nextList;
+  saveDriversLocal();
+  emitDrivers();
+  try {
+    const { data: csRow } = (await supabase
+      .from("company_settings")
+      .select("id, branding")
+      .limit(1)
+      .maybeSingle()) as { data: any };
+    if (csRow?.id) {
+      const branding = csRow.branding || {};
+      await supabase
+        .from("company_settings")
+        .update({ branding: { ...branding, deliveryDrivers: nextList } } as any)
+        .eq("id", csRow.id);
+    }
+  } catch {
+    // local cache already updated
+  }
+}
+
+export function resolveDriverBranch<
+  T extends { id: string; code?: string | null; name: { ar: string; en: string } }
+>(driver: Pick<DeliveryDriver, "branchId" | "branchNameAr" | "branchNameEn">, branches: T[]): T | undefined {
+  return resolveZoneBranch(
+    {
+      branchId: driver.branchId,
+      branchNameAr: driver.branchNameAr || "",
+      branchNameEn: driver.branchNameEn || "",
+    },
+    branches
+  );
+}
+
+export function useDeliveryDrivers() {
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    const listener = () => setTick((t) => t + 1);
+    driverListeners.add(listener);
+
+    if (!driversInitialized) {
+      driversInitialized = true;
+      loadDriversLocal();
+      emitDrivers();
+      void fetchDriversFromDb();
+    }
+
+    return () => {
+      driverListeners.delete(listener);
+    };
+  }, []);
+
+  const addDriver = useCallback(
+    async (payload: Omit<DeliveryDriver, "id" | "updatedAt">): Promise<DeliveryDriver> => {
+      const created: DeliveryDriver = {
+        ...payload,
+        id: `drv-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
+        updatedAt: new Date().toISOString(),
+      };
+      await persistDriversToDb([...driversCache, created]);
+      return created;
+    },
+    []
+  );
+
+  const updateDriver = useCallback(
+    async (id: string, patch: Partial<DeliveryDriver>): Promise<DeliveryDriver | undefined> => {
+      const existing = driversCache.find((d) => d.id === id);
+      if (!existing) return undefined;
+      const updated: DeliveryDriver = {
+        ...existing,
+        ...patch,
+        updatedAt: new Date().toISOString(),
+      };
+      await persistDriversToDb(driversCache.map((d) => (d.id === id ? updated : d)));
+      return updated;
+    },
+    []
+  );
+
+  const deleteDriver = useCallback(async (id: string) => {
+    await persistDriversToDb(driversCache.filter((d) => d.id !== id));
+  }, []);
+
+  return {
+    drivers: driversCache,
+    refreshDrivers: fetchDriversFromDb,
+    addDriver,
+    updateDriver,
+    deleteDriver,
+  };
+}

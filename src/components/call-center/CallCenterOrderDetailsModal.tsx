@@ -737,6 +737,14 @@ export function CallCenterOrderDetailsModal({
                   {pick(order.branchNameAr, order.branchNameEn)}
                 </span>
               </div>
+              {order.driverName && (
+                <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/50">
+                  <span className="text-muted-foreground">{pick("الطيار / المندوب", "Driver")}</span>
+                  <span className="font-black text-sky-700 dark:text-sky-300">
+                    🛵 {order.driverName}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
