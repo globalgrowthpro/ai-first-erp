@@ -30,6 +30,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import {
   useCallCenterStore,
+  useCallCenterPaymentMethods,
   type CallCenterOrder,
   type CallCenterOrderStatus,
 } from "@/lib/call-center-store";
@@ -60,6 +61,7 @@ export function BranchCallCenterOrdersTab({
 }: Props) {
   const { pick, money, n, lang } = useI18n();
   const { orders, refresh, updateOrderStatus, markOrderCashed } = useCallCenterStore();
+  const { getPaymentLabel } = useCallCenterPaymentMethods();
 
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
@@ -197,11 +199,8 @@ export function BranchCallCenterOrdersTab({
     : 0;
 
   const payMeta = selectedOrder
-    ? PAYMENT_LABELS[String(selectedOrder.paymentMethod || "").toLowerCase()] || {
-        ar: selectedOrder.paymentMethod || "كاش",
-        en: selectedOrder.paymentMethod || "Cash",
-      }
-    : { ar: "كاش", en: "Cash" };
+    ? getPaymentLabel(selectedOrder.paymentMethod)
+    : { ar: "كاش", en: "Cash", icon: "💵" };
 
   return (
     <div className="space-y-4">

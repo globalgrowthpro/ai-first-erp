@@ -34,7 +34,11 @@ import {
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { Btn } from "@/components/kit";
-import type { CallCenterOrder, CallCenterOrderStatus } from "@/lib/call-center-store";
+import {
+  useCallCenterPaymentMethods,
+  type CallCenterOrder,
+  type CallCenterOrderStatus,
+} from "@/lib/call-center-store";
 import { getStatusMeta } from "./CallCenterDashboardTab";
 import { toast } from "sonner";
 
@@ -120,6 +124,7 @@ export function CallCenterOrderDetailsModal({
   onMarkCashed,
 }: Props) {
   const { pick, money, n, lang } = useI18n();
+  const { getPaymentLabel } = useCallCenterPaymentMethods();
   const [actionType, setActionType] = useState<"cancelled" | "returned">(
     initialAction || "cancelled"
   );
@@ -308,11 +313,7 @@ export function CallCenterOrderDetailsModal({
     }
   };
 
-  const payMeta =
-    PAYMENT_LABELS[String(order.paymentMethod || "").toLowerCase()] || {
-      ar: order.paymentMethod || "كاش",
-      en: order.paymentMethod || "Cash",
-    };
+  const payMeta = getPaymentLabel(order.paymentMethod);
 
   const netDelivery = Math.max(0, (order.deliveryFee || 0) - (order.deliveryDiscount || 0));
   const totalDiscounts = (order.discountAmount || 0) + (order.deliveryDiscount || 0);

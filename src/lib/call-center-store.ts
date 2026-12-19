@@ -734,3 +734,126 @@ export function useCallCenterStore() {
     markOrderCashed,
   };
 }
+
+export interface CallCenterPaymentMethod {
+  id: string;
+  ar: string;
+  en: string;
+  icon: string;
+  descriptionAr?: string;
+  descriptionEn?: string;
+  category?: string;
+}
+
+const DEFAULT_CC_PAYMENT_METHODS: CallCenterPaymentMethod[] = [
+  { id: "cash", ar: "نقداً (كاش)", en: "Cash", icon: "💵", category: "cash" },
+  { id: "card", ar: "فيزا / شبكة", en: "Card POS", icon: "💳", category: "card" },
+  { id: "visa_bank_misr", ar: "فيزا بنك مصر", en: "Visa Bank Misr", icon: "🏦", category: "card" },
+  { id: "visa_talabat", ar: "فيزا طلبات", en: "Visa Talabat", icon: "🛵", category: "card" },
+  { id: "wallet", ar: "إنستاباي / محفظة", en: "InstaPay / Wallet", icon: "📱", category: "wallet" },
+  { id: "credit", ar: "آجل / حساب عميل", en: "On Account", icon: "🏢", category: "credit" },
+];
+
+let ccPaymentMethodsCache: CallCenterPaymentMethod[] = DEFAULT_CC_PAYMENT_METHODS;
+let ccPaymentMethodsFetched = false;
+const ccPaymentListeners = new Set<() => void>();
+
+function notifyPaymentMethods() {
+  ccPaymentListeners.forEach((fn) => fn());
+}
+
+function readCachedPaymentMethods(): CallCenterPaymentMethod[] | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem("wazeer_pos_payment_methods");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) return null;
+    return parsed.map((r: any) => ({
+      id: String(r.id),
+      ar: String(r.name?.ar || r.name_ar || r.ar || r.id),
+      en: String(r.name?.en || r.name_en || r.en || r.name?.ar || r.name_ar || r.id),
+      icon: String(r.icon || "💳"),
+      descriptionAr: String(r.description?.ar || r.description_ar || ""),
+      descriptionEn: String(r.description?.en || r.description_en || ""),
+      category: String(r.category || "custom"),
+    }));
+  } catch {
+    return null;
+  }
+}
+
+async function fetchPaymentMethodsFromDb(): Promise<void> {
+  try {
+    const { data, error } = await (supabase as any)
+      .from("pos_payment_methods")
+      .select("id, name_ar, name_en, icon, description_ar, description_en, category, sort_order, created_at")
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true });
+
+    if (!error && Array.isArray(data) && data.length > 0) {
+      ccPaymentMethodsCache = data.map((r: any) => ({
+        id: String(r.id),
+        ar: String(r.name_ar || r.id),
+        en: String(r.name_en || r.name_ar || r.id),
+        icon: String(r.icon || "💳"),
+        descriptionAr: String(r.description_ar || ""),
+        descriptionEn: String(r.description_en || ""),
+        category: String(r.category || "custom"),
+      }));
+      ccPaymentMethodsFetched = true;
+      notifyPaymentMethods();
+      return;
+    }
+  } catch {
+    // Fallback below
+  }
+  const cached = readCachedPaymentMethods();
+  if (cached && cached.length > 0) {
+    ccPaymentMethodsCache = cached;
+    notifyPaymentMethods();
+  }
+}
+
+export function useCallCenterPaymentMethods() {
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    const listener = () => setTick((t) => t + 1);
+    ccPaymentListeners.add(listener);
+    if (!ccPaymentMethodsFetched) {
+      const cached = readCachedPaymentMethods();
+      if (cached && cached.length > 0) {
+        ccPaymentMethodsCache = cached;
+        setTick((t) => t + 1);
+      }
+      void fetchPaymentMethodsFromDb();
+    }
+    return () => {
+      ccPaymentListeners.delete(listener);
+    };
+  }, []);
+
+  const getPaymentLabel = useCallback(
+    (methodId?: string): { ar: string; en: string; icon: string } => {
+      const raw = String(methodId || "cash").trim();
+      const low = raw.toLowerCase();
+      const found = ccPaymentMethodsCache.find(
+        (m) => m.id.toLowerCase() === low || (low === "cod" && m.id === "cash") || (low === "visa" && m.id === "card")
+      );
+      if (found) return { ar: found.ar, en: found.en, icon: found.icon };
+      if (low === "cod" || low === "cash") return { ar: "نقداً (كاش)", en: "Cash", icon: "💵" };
+      if (low === "visa" || low === "card") return { ar: "فيزا / شبكة", en: "Card POS", icon: "💳" };
+      if (low === "bank_transfer") return { ar: "تحويل بنكي", en: "Bank Transfer", icon: "🏦" };
+      return { ar: raw, en: raw, icon: "💳" };
+    },
+    []
+  );
+
+  return {
+    paymentMethods: ccPaymentMethodsCache,
+    getPaymentLabel,
+    refreshPaymentMethods: fetchPaymentMethodsFromDb,
+  };
+}

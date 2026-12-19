@@ -32,6 +32,7 @@ import {
 import type { PartnerItem } from "@/lib/partners-store";
 import {
   computeOrderTotals,
+  useCallCenterPaymentMethods,
   type CallCenterOrder,
   type CallCenterOrderItem,
   type DeliveryZone,
@@ -59,13 +60,6 @@ interface Props {
   }) => Promise<void>;
 }
 
-const PAYMENT_OPTIONS = [
-  { id: "cash", ar: "الدفع عند الاستلام (كاش)", en: "Cash on Delivery (COD)" },
-  { id: "visa", ar: "دفع إلكتروني (فيزا / ماستر)", en: "Electronic Payment (Visa / Master)" },
-  { id: "credit", ar: "آجل (حساب عميل)", en: "Credit / Account" },
-  { id: "wallet", ar: "محفظة إلكترونية / إنستاباي", en: "Wallet / InstaPay" },
-];
-
 export function CallCenterOrderFormModal({
   asPage = false,
   editingOrder,
@@ -81,6 +75,7 @@ export function CallCenterOrderFormModal({
   onSubmit,
 }: Props) {
   const { pick, money, n, lang } = useI18n();
+  const { paymentMethods } = useCallCenterPaymentMethods();
   const isEdit = Boolean(editingOrder);
 
   // Customer & Phone lookup
@@ -920,29 +915,35 @@ export function CallCenterOrderFormModal({
               </div>
             </div>
 
-            {/* Payment Method Cards */}
+            {/* Payment Method Cards (Dynamic from pos_payment_methods) */}
             <div className="rounded-2xl border border-border/80 bg-card p-4 space-y-2.5 text-xs">
               <h3 className="text-xs font-black flex items-center gap-1.5">
                 <CreditCard className="w-4 h-4 text-primary" />
                 <span>{pick("طريقة الدفع *", "Payment Method *")}</span>
               </h3>
-              <div className="space-y-1.5">
-                {PAYMENT_OPTIONS.map((pm) => {
-                  const selected = paymentMethod === pm.id;
+              <div className="space-y-1.5 max-h-72 overflow-y-auto pe-0.5">
+                {paymentMethods.map((pm) => {
+                  const selected =
+                    paymentMethod === pm.id ||
+                    (paymentMethod === "cod" && pm.id === "cash") ||
+                    (paymentMethod === "visa" && pm.id === "card");
                   return (
                     <button
                       key={pm.id}
                       type="button"
                       onClick={() => setPaymentMethod(pm.id)}
-                      className={`w-full px-3 py-2.5 rounded-xl border text-start font-bold flex items-center justify-between transition cursor-pointer ${
+                      className={`w-full px-3 py-2.5 rounded-xl border text-start font-bold flex items-center justify-between gap-2 transition cursor-pointer ${
                         selected
                           ? "border-primary bg-primary/10 text-primary"
                           : "border-border/70 bg-background hover:bg-muted text-foreground"
                       }`}
                     >
-                      <span>{pick(pm.ar, pm.en)}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span className="text-sm shrink-0">{pm.icon}</span>
+                        <span className="truncate">{pick(pm.ar, pm.en)}</span>
+                      </span>
                       <span
-                        className={`size-4 rounded-full border-2 flex items-center justify-center ${
+                        className={`size-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
                           selected ? "border-primary" : "border-muted-foreground/40"
                         }`}
                       >
