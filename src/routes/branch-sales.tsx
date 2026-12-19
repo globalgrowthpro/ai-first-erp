@@ -410,6 +410,57 @@ function BranchSalesReportPage() {
     );
   }, [filteredOrders, fallbackShifts, branchMap, effectiveBranches, fromDate, toDate, timeFrom, timeTo]);
 
+  // Display rows: when specific branches are selected, ensure every selected branch appears dynamically
+  const displayBranchRows = useMemo<BranchSummaryRow[]>(() => {
+    if (effectiveBranches.length === 0) return branchRows;
+    const out = [...branchRows];
+    const hasBranch = (selId: string, selAr: string, selEn: string) => {
+      const idLow = selId.trim().toLowerCase();
+      const arNorm = normalizeBranchText(selAr);
+      const enNorm = normalizeBranchText(selEn);
+      return out.some((r) => {
+        const rIdLow = String(r.branchId || "").trim().toLowerCase();
+        return (
+          rIdLow === idLow ||
+          (Boolean(arNorm) && normalizeBranchText(r.branchNameAr) === arNorm) ||
+          (Boolean(enNorm) && normalizeBranchText(r.branchNameEn) === enNorm)
+        );
+      });
+    };
+
+    for (const sel of effectiveBranches) {
+      const selLow = sel.trim().toLowerCase();
+      const dbMatch = dbBranches.find(
+        (b) => b.code.toLowerCase() === selLow || b.id.toLowerCase() === selLow
+      );
+      const resolved = resolveBranchName(sel, branchMap);
+      const ar = dbMatch?.ar || resolved.ar || sel;
+      const en = dbMatch?.en || resolved.en || ar;
+      if (!hasBranch(sel, ar, en)) {
+        out.push({
+          branchId: dbMatch?.code || sel,
+          branchNameAr: ar,
+          branchNameEn: en,
+          ordersCount: 0,
+          cash: 0,
+          visa: 0,
+          talabat: 0,
+          wallet: 0,
+          bankTransfer: 0,
+          otherPayments: 0,
+          vat: 0,
+          netSales: 0,
+        });
+      }
+    }
+
+    return out.sort((a, b) =>
+      lang === "ar"
+        ? a.branchNameAr.localeCompare(b.branchNameAr, "ar")
+        : a.branchNameEn.localeCompare(b.branchNameEn, "en")
+    );
+  }, [branchRows, effectiveBranches, dbBranches, branchMap, lang]);
+
   const totals = useMemo(() => {
     return branchRows.reduce(
       (acc, r) => ({
@@ -437,7 +488,8 @@ function BranchSalesReportPage() {
     );
   }, [branchRows]);
 
-  // Dynamic branch options from live Supabase `branches` table + any branch found in live orders/shifts
+  // Dynamic branch options directly from live Supabase `branches` table
+  // (Only falls back to inventoryBranches/orders/shifts if Supabase `branches` hasn't returned rows)
   const branchFilterOptions = useMemo(() => {
     const byKey = new Map<string, { id: string; ar: string; en: string }>();
     const seenLabels = new Set<string>();
@@ -453,21 +505,28 @@ function BranchSalesReportPage() {
       seenLabels.add(labelKey);
     };
 
-    for (const b of dbBranches) {
-      addOption(b.code || b.id, b.ar, b.en);
+    if (dbBranches.length > 0) {
+      for (const b of dbBranches) {
+        addOption(b.code || b.id, b.ar, b.en);
+      }
+    } else {
+      for (const b of inventoryBranches) {
+        if (b.isActive === false) continue;
+        addOption(
+          b.code || b.id,
+          b.name?.ar || b.code || b.id,
+          b.name?.en || b.name?.ar || b.code || b.id
+        );
+      }
     }
 
-    for (const b of inventoryBranches) {
-      if (b.isActive === false) continue;
-      addOption(
-        b.code || b.id,
-        b.name?.ar || b.code || b.id,
-        b.name?.en || b.name?.ar || b.code || b.id
-      );
-    }
-
+    // Only append truly unknown branch IDs found in live orders/shifts
     for (const o of orders) {
       if (!o.branchId) continue;
+      const idLow = o.branchId.trim().toLowerCase();
+      if (dbBranches.some((b) => b.id.toLowerCase() === idLow || b.code.toLowerCase() === idLow)) {
+        continue;
+      }
       const resolved = resolveBranchName(o.branchId, branchMap);
       addOption(o.branchId, resolved.ar || o.branchName?.ar || o.branchId, resolved.en || o.branchName?.en || o.branchId);
     }
@@ -475,6 +534,10 @@ function BranchSalesReportPage() {
     for (const s of fallbackShifts) {
       const rawBr = String(s.branch_id || "").trim();
       if (!rawBr) continue;
+      const idLow = rawBr.toLowerCase();
+      if (dbBranches.some((b) => b.id.toLowerCase() === idLow || b.code.toLowerCase() === idLow)) {
+        continue;
+      }
       const resolved = resolveBranchName(rawBr, branchMap);
       addOption(rawBr, resolved.ar, resolved.en);
     }
@@ -497,21 +560,30 @@ function BranchSalesReportPage() {
 
   const effectiveBranchLabel = useMemo(() => {
     if (effectiveBranches.length === 0) return { ar: "الكل", en: "All" };
-    if (effectiveBranches.length > 1) {
+    const resolveOne = (id: string) => {
+      const opt = branchFilterOptions.find(
+        (b) => b.id.toLowerCase() === id.toLowerCase()
+      );
+      if (opt) return { ar: opt.ar, en: opt.en };
+      const resolved = resolveBranchName(id, branchMap);
       return {
-        ar: `${effectiveBranches.length} فروع محددة`,
-        en: `${effectiveBranches.length} branches selected`,
+        ar: resolved.ar || BRANCH_NAMES_MAP[id]?.ar || id,
+        en: resolved.en || BRANCH_NAMES_MAP[id]?.en || id,
+      };
+    };
+    if (effectiveBranches.length === 1) {
+      return resolveOne(effectiveBranches[0]);
+    }
+    const labels = effectiveBranches.map(resolveOne);
+    if (labels.length <= 3) {
+      return {
+        ar: labels.map((l) => l.ar).join("، "),
+        en: labels.map((l) => l.en).join(", "),
       };
     }
-    const single = effectiveBranches[0];
-    const opt = branchFilterOptions.find(
-      (b) => b.id.toLowerCase() === single.toLowerCase()
-    );
-    if (opt) return { ar: opt.ar, en: opt.en };
-    const resolved = resolveBranchName(single, branchMap);
     return {
-      ar: resolved.ar || BRANCH_NAMES_MAP[single]?.ar || single,
-      en: resolved.en || BRANCH_NAMES_MAP[single]?.en || single,
+      ar: `${labels.length} فروع محددة`,
+      en: `${labels.length} branches selected`,
     };
   }, [effectiveBranches, branchFilterOptions, branchMap]);
 
@@ -529,7 +601,7 @@ function BranchSalesReportPage() {
       pick("صافي المبيعات", "Net Sales"),
     ].join(",");
 
-    const rowsCsv = branchRows.map((r) =>
+    const rowsCsv = displayBranchRows.map((r) =>
       [
         `"${(lang === "ar" ? r.branchNameAr : r.branchNameEn).replace(/"/g, '""')}"`,
         r.ordersCount,
@@ -644,7 +716,9 @@ function BranchSalesReportPage() {
                   <span className="truncate">
                     {selectedBranches.length === 0
                       ? pick(`الكل (جميع الفروع - ${branchFilterOptions.length})`, `All Branches (${branchFilterOptions.length})`)
-                      : pick(effectiveBranchLabel.ar, effectiveBranchLabel.en)}
+                      : selectedBranches.length === 1
+                        ? pick(effectiveBranchLabel.ar, effectiveBranchLabel.en)
+                        : pick(`${selectedBranches.length} فروع محددة`, `${selectedBranches.length} branches selected`)}
                   </span>
                   <ChevronDown className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${branchMenuOpen ? "rotate-180" : ""}`} />
                 </button>
@@ -902,20 +976,20 @@ function BranchSalesReportPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/70">
-              {!mounted || (loading && branchRows.length === 0) ? (
+              {!mounted || (loading && displayBranchRows.length === 0) ? (
                 <tr>
                   <td colSpan={10} className="p-8 text-center text-muted-foreground font-bold">
                     {pick("جاري تحميل مبيعات الفروع من قاعدة البيانات...", "Loading branch sales from database...")}
                   </td>
                 </tr>
-              ) : branchRows.length === 0 ? (
+              ) : displayBranchRows.length === 0 ? (
                 <tr>
                   <td colSpan={10} className="p-8 text-center text-muted-foreground font-bold">
                     {pick("لا توجد مبيعات مسجلة في الفترة المحددة", "No sales found for the selected period")}
                   </td>
                 </tr>
               ) : (
-                branchRows.map((row) => (
+                displayBranchRows.map((row) => (
                   <tr key={row.branchId} className="hover:bg-muted/40 transition-colors">
                     <td className="p-2.5 font-bold text-foreground bg-amber-50/70 dark:bg-amber-950/20 border-e border-border/60 whitespace-nowrap">
                       {pick(row.branchNameAr, row.branchNameEn)}
