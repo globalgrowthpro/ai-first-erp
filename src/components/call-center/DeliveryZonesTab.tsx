@@ -545,10 +545,11 @@ export function DeliveryZonesTab({
 
       {/* Controls & Zones Table */}
       <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-xs space-y-4">
-        {/* Toolbar matching mockup: Search, Branch filter, Status filter, Reset | + Add, Edit, Transfer, More */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
-            <div className="relative flex-1 min-w-[200px] max-w-xs">
+        {/* Toolbar: Row 1 = Filters, Row 2 = Actions */}
+        <div className="space-y-2.5">
+          {/* Row 1: Search, Branch filter, Status filter, Reset */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[220px]">
               <Search className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <input
                 type="text"
@@ -571,7 +572,7 @@ export function DeliveryZonesTab({
                 setBranchFilter(e.target.value);
                 setPage(1);
               }}
-              className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold"
+              className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold whitespace-nowrap"
             >
               <option value="all">{pick("الفرع: الكل", "Branch: All")}</option>
               {branches.map((b) => (
@@ -587,7 +588,7 @@ export function DeliveryZonesTab({
                 setStatusFilter(e.target.value as any);
                 setPage(1);
               }}
-              className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold"
+              className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold whitespace-nowrap"
             >
               <option value="all">{pick("الحالة: الكل", "Status: All")}</option>
               <option value="active">{pick("مفعلة", "Active")}</option>
@@ -603,14 +604,15 @@ export function DeliveryZonesTab({
                 setSelectedIds([]);
                 setPage(1);
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 cursor-pointer transition-colors"
+              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 cursor-pointer transition-colors whitespace-nowrap shrink-0"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>{pick("إعادة تعيين", "Reset")}</span>
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          {/* Row 2: Actions */}
+          <div className="flex flex-wrap items-center justify-end gap-1.5 pt-2 border-t border-border/50">
             <input
               ref={fileInputRef}
               type="file"
