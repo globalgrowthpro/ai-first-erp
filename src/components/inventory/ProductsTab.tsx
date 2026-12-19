@@ -1545,7 +1545,10 @@ export function ProductsTab({
               </option>
             ))}
           </select>
+        </div>
 
+        {/* Row 2: Low Stock Toggle & Action Buttons */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/50">
           {/* Low stock toggle */}
           <button
             type="button"
