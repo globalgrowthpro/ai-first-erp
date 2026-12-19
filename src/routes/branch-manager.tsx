@@ -49,7 +49,7 @@ import { exportBranchReportToExcel } from "@/lib/branch-report-export";
 import { useInventoryStore } from "@/lib/inventory-store";
 import { useBranchInventoryStore } from "@/lib/branch-inventory-store";
 import { BranchInventoryPanel } from "@/components/branch/BranchInventoryPanel";
-import { useCallCenterStore } from "@/lib/call-center-store";
+import { useCallCenterStore, playCallCenterChime } from "@/lib/call-center-store";
 import { BranchCallCenterOrdersTab } from "@/components/call-center/BranchCallCenterOrdersTab";
 
 const BM_CAIRO_YMD_FMT = new Intl.DateTimeFormat("en-CA", {
@@ -273,7 +273,112 @@ function BranchManagerPage() {
     }
   };
   const [activeTab, setActiveTab] = useState<"report" | "day_closing_report" | "cashier_monthly" | "orders" | "shifts" | "daily_closing" | "branch_inventory" | "call_center_orders">("report");
-  const { orders: allCallCenterOrders } = useCallCenterStore();
+  const { orders: allCallCenterOrders, refresh: refreshCallCenter } = useCallCenterStore();
+
+  // Live Call Center notifications (Realtime + 10s fallback polling, sound chime, toast, header bell)
+  const seenCcOrdersRef = useRef<Map<string, string>>(new Map());
+  const ccBaselineReadyRef = useRef(false);
+
+  const notifyIncomingCcOrder = (
+    payload: {
+      id: string;
+      orderNumber: string;
+      branchId: string;
+      customerName: string;
+      totalAmount: number;
+      status: string;
+    },
+    isUpdate = false
+  ) => {
+    if (payload.status === "draft") return;
+    if (selectedBranchId !== "all" && payload.branchId !== selectedBranchId) return;
+
+    playCallCenterChime();
+
+    const titleAr = isUpdate
+      ? `تم تعديل أوردر كول سنتر #${payload.orderNumber}`
+      : `أوردر كول سنتر جديد #${payload.orderNumber}`;
+    const titleEn = isUpdate
+      ? `Call Center Order Updated #${payload.orderNumber}`
+      : `New Call Center Order #${payload.orderNumber}`;
+    const descAr = `${payload.customerName} — الإجمالي: ${money(payload.totalAmount)}`;
+    const descEn = `${payload.customerName} — Total: ${money(payload.totalAmount)}`;
+
+    toast.info(pick(titleAr, titleEn), {
+      description: pick(descAr, descEn),
+      duration: 8000,
+      action: {
+        label: pick("عرض الأوردر", "View Order"),
+        onClick: () => setActiveTab("call_center_orders"),
+      },
+    });
+
+    window.dispatchEvent(
+      new CustomEvent("hafez-system-notification", {
+        detail: {
+          id: `cc-${payload.id}-${isUpdate ? Date.now() : "new"}`,
+          title: { ar: titleAr, en: titleEn },
+          desc: { ar: descAr, en: descEn },
+          time: { ar: "الآن", en: "Just now" },
+          type: isUpdate ? "info" : "success",
+          read: false,
+        },
+      })
+    );
+  };
+
+  // Fallback polling every 10s in case Realtime socket drops or isn't enabled
+  useEffect(() => {
+    const id = setInterval(() => {
+      void refreshCallCenter();
+    }, 10000);
+    return () => clearInterval(id);
+  }, [refreshCallCenter]);
+
+  // Detect new / updated orders from store refreshes (covers both polling & Realtime)
+  useEffect(() => {
+    if (!ccBaselineReadyRef.current) {
+      allCallCenterOrders.forEach((o) => {
+        seenCcOrdersRef.current.set(o.id, o.updatedAt || o.createdAt);
+      });
+      if (allCallCenterOrders.length > 0) {
+        ccBaselineReadyRef.current = true;
+      }
+      return;
+    }
+
+    for (const o of allCallCenterOrders) {
+      const stamp = o.updatedAt || o.createdAt;
+      const prevStamp = seenCcOrdersRef.current.get(o.id);
+      if (!prevStamp) {
+        seenCcOrdersRef.current.set(o.id, stamp);
+        if (o.status === "new") {
+          notifyIncomingCcOrder(o, false);
+        }
+      } else if (prevStamp !== stamp) {
+        seenCcOrdersRef.current.set(o.id, stamp);
+      }
+    }
+  }, [allCallCenterOrders, selectedBranchId]);
+
+  // Instant Supabase Realtime event handler
+  useEffect(() => {
+    const onRealtimeOrder = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (!detail?.id) return;
+      const prevStamp = seenCcOrdersRef.current.get(detail.id);
+      const isInsert = detail.eventType === "INSERT" || !prevStamp;
+      seenCcOrdersRef.current.set(detail.id, detail.updatedAt || new Date().toISOString());
+      ccBaselineReadyRef.current = true;
+      if (isInsert && detail.status === "new") {
+        notifyIncomingCcOrder(detail, false);
+      } else if (detail.eventType === "UPDATE" && prevStamp && prevStamp !== detail.updatedAt) {
+        notifyIncomingCcOrder(detail, true);
+      }
+    };
+    window.addEventListener("call-center-order-event", onRealtimeOrder);
+    return () => window.removeEventListener("call-center-order-event", onRealtimeOrder);
+  }, [selectedBranchId]);
   const {
     products: invProducts,
     categories: invCategories,
