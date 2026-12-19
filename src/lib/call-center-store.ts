@@ -868,17 +868,19 @@ function readCachedPaymentMethods(): CallCenterPaymentMethod[] | null {
   }
 }
 
+let ccPaymentAuthBound = false;
+
 async function fetchPaymentMethodsFromDb(): Promise<void> {
   try {
     const { data, error } = await (supabase as any)
       .from("pos_payment_methods")
-      .select("id, name_ar, name_en, icon, description_ar, description_en, category, sort_order, created_at")
+      .select("id, name_ar, name_en, icon, badge_class, is_custom, description_ar, description_en, category, sort_order, created_at")
       .eq("is_active", true)
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true });
 
     if (!error && Array.isArray(data) && data.length > 0) {
-      ccPaymentMethodsCache = data.map((r: any) => ({
+      const mapped = data.map((r: any) => ({
         id: String(r.id),
         ar: String(r.name_ar || r.id),
         en: String(r.name_en || r.name_ar || r.id),
@@ -887,7 +889,50 @@ async function fetchPaymentMethodsFromDb(): Promise<void> {
         descriptionEn: String(r.description_en || ""),
         category: String(r.category || "custom"),
       }));
+      ccPaymentMethodsCache = mapped;
       ccPaymentMethodsFetched = true;
+      try {
+        localStorage.setItem(
+          "wazeer_pos_payment_methods",
+          JSON.stringify(
+            data.map((r: any) => ({
+              id: String(r.id),
+              name: { ar: String(r.name_ar || r.id), en: String(r.name_en || r.name_ar || r.id) },
+              icon: String(r.icon || "💳"),
+              badgeClass: String(r.badge_class || "bg-teal-500/15 border-teal-500/40 text-teal-700 dark:text-teal-300"),
+              category: String(r.category || "custom"),
+              description: { ar: String(r.description_ar || ""), en: String(r.description_en || "") },
+              isCustom: Boolean(r.is_custom),
+            }))
+          )
+        );
+      } catch {}
+      notifyPaymentMethods();
+      return;
+    }
+
+    // Fallback to company_settings.branding.posPaymentMethods (same as POS screen)
+    const { data: csRow } = (await supabase
+      .from("company_settings")
+      .select("branding")
+      .limit(1)
+      .maybeSingle()) as { data: any };
+    const cloudMethods = csRow?.branding?.posPaymentMethods;
+    if (Array.isArray(cloudMethods) && cloudMethods.length > 0) {
+      const mapped = cloudMethods.map((r: any) => ({
+        id: String(r.id),
+        ar: String(r.name?.ar || r.name_ar || r.ar || r.id),
+        en: String(r.name?.en || r.name_en || r.en || r.name?.ar || r.name_ar || r.id),
+        icon: String(r.icon || "💳"),
+        descriptionAr: String(r.description?.ar || r.description_ar || ""),
+        descriptionEn: String(r.description?.en || r.description_en || ""),
+        category: String(r.category || "custom"),
+      }));
+      ccPaymentMethodsCache = mapped;
+      ccPaymentMethodsFetched = true;
+      try {
+        localStorage.setItem("wazeer_pos_payment_methods", JSON.stringify(cloudMethods));
+      } catch {}
       notifyPaymentMethods();
       return;
     }
@@ -907,14 +952,44 @@ export function useCallCenterPaymentMethods() {
   useEffect(() => {
     const listener = () => setTick((t) => t + 1);
     ccPaymentListeners.add(listener);
-    if (!ccPaymentMethodsFetched) {
-      const cached = readCachedPaymentMethods();
-      if (cached && cached.length > 0) {
-        ccPaymentMethodsCache = cached;
-        setTick((t) => t + 1);
-      }
-      void fetchPaymentMethodsFromDb();
+
+    const cached = readCachedPaymentMethods();
+    if (cached && cached.length > 0) {
+      ccPaymentMethodsCache = cached;
+      setTick((t) => t + 1);
     }
+    void fetchPaymentMethodsFromDb();
+
+    if (!ccPaymentAuthBound && typeof window !== "undefined") {
+      ccPaymentAuthBound = true;
+      supabase.auth.onAuthStateChange((event) => {
+        if (event === "SIGNED_IN" || event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") {
+          void fetchPaymentMethodsFromDb();
+        }
+      });
+      try {
+        supabase
+          .channel("cc-payment-methods-live")
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "pos_payment_methods" },
+            () => {
+              void fetchPaymentMethodsFromDb();
+            }
+          )
+          .subscribe();
+      } catch {}
+      window.addEventListener("storage", (e) => {
+        if (e.key === "wazeer_pos_payment_methods") {
+          const updated = readCachedPaymentMethods();
+          if (updated && updated.length > 0) {
+            ccPaymentMethodsCache = updated;
+            notifyPaymentMethods();
+          }
+        }
+      });
+    }
+
     return () => {
       ccPaymentListeners.delete(listener);
     };
