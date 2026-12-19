@@ -187,7 +187,7 @@ export function PartnerFormModal({
                   if (code.startsWith("CUST-")) {
                     setCode(code.replace("CUST-", "SUPP-"));
                   }
-                  if (["hotels", "restaurants", "catering", "retail"].includes(group)) {
+                  if (["hotels", "restaurants", "catering", "retail", "company", "servicing_company", "other"].includes(group)) {
                     setGroup("raw_ingredients");
                   }
                 }}
@@ -233,6 +233,9 @@ export function PartnerFormModal({
                     <option value="restaurants">{pick("مطاعم وكافيهات (Restaurants)", "Restaurants & Cafes")}</option>
                     <option value="catering">{pick("تنظيم مناسبات وحفلات (Catering)", "Catering & Events")}</option>
                     <option value="retail">{pick("أفراد ومستهلك مباشر (Retail)", "Retail")}</option>
+                    <option value="company">{pick("شركة (Company)", "Company")}</option>
+                    <option value="servicing_company">{pick("شركة خدمات (Servicing Company)", "Servicing Company")}</option>
+                    <option value="other">{pick("أخرى (Other)", "Other")}</option>
                   </>
                 ) : (
                   <>

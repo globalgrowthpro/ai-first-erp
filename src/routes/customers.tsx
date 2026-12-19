@@ -83,7 +83,7 @@ function CustomersPage() {
   }, [partners]);
 
   const [activeFilter, setActiveFilter] = useState<
-    "all" | "hotels" | "restaurants" | "catering" | "retail" | "has_balance" | "inactive"
+    "all" | "hotels" | "restaurants" | "catering" | "retail" | "company" | "servicing_company" | "other" | "has_balance" | "inactive"
   >("all");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -144,6 +144,9 @@ function CustomersPage() {
       if (activeFilter === "restaurants" && c.group !== "restaurants") return false;
       if (activeFilter === "catering" && c.group !== "catering") return false;
       if (activeFilter === "retail" && c.group !== "retail") return false;
+      if (activeFilter === "company" && c.group !== "company") return false;
+      if (activeFilter === "servicing_company" && c.group !== "servicing_company") return false;
+      if (activeFilter === "other" && c.group !== "other") return false;
       if (activeFilter === "has_balance" && c.balance <= 0) return false;
       if (activeFilter === "inactive" && c.status !== "inactive") return false;
 
@@ -185,6 +188,12 @@ function CustomersPage() {
           ? "مطاعم وكافيهات"
           : c.group === "catering"
           ? "تنظيم مناسبات وحفلات"
+          : c.group === "company"
+          ? "شركة"
+          : c.group === "servicing_company"
+          ? "شركة خدمات"
+          : c.group === "other"
+          ? "أخرى"
           : "أفراد وتجزئة",
       "جهة الاتصال": c.contactPerson || "-",
       "الهاتف": c.phone,
@@ -368,6 +377,21 @@ function CustomersPage() {
               count: allCustomers.filter((c) => c.group === "retail").length,
             },
             {
+              id: "company",
+              label: pick("شركات", "Company"),
+              count: allCustomers.filter((c) => c.group === "company").length,
+            },
+            {
+              id: "servicing_company",
+              label: pick("شركات خدمات", "Servicing Company"),
+              count: allCustomers.filter((c) => c.group === "servicing_company").length,
+            },
+            {
+              id: "other",
+              label: pick("أخرى", "Other"),
+              count: allCustomers.filter((c) => c.group === "other").length,
+            },
+            {
               id: "has_balance",
               label: pick("أرصدة مستحقة للتحصيل", "Outstanding Balances"),
               count: allCustomers.filter((c) => c.balance > 0).length,
@@ -460,6 +484,12 @@ function CustomersPage() {
                 ? { label: pick("مطاعم وكافيهات", "Restaurants & Cafes"), class: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30" }
                 : c.group === "catering"
                 ? { label: pick("تنظيم مناسبات وحفلات", "Catering & Events"), class: "bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30" }
+                : c.group === "company"
+                ? { label: pick("شركة", "Company"), class: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30" }
+                : c.group === "servicing_company"
+                ? { label: pick("شركة خدمات", "Servicing Company"), class: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30" }
+                : c.group === "other"
+                ? { label: pick("أخرى", "Other"), class: "bg-zinc-500/15 text-zinc-700 dark:text-zinc-300 border-zinc-500/30" }
                 : { label: pick("أفراد وتجزئة", "Retail"), class: "bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30" };
 
             return (

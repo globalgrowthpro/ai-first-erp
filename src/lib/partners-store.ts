@@ -8,6 +8,9 @@ export type PartnerGroup =
   | "restaurants"
   | "catering"
   | "retail"
+  | "company"
+  | "servicing_company"
+  | "other"
   | "raw_ingredients"
   | "packaging"
   | "services";
