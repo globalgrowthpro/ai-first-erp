@@ -355,82 +355,81 @@ function CustomersPage() {
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-card p-3 rounded-2xl border border-border/80 shadow-xs">
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 max-w-full w-full sm:w-auto">
-          {[
-            { id: "all", label: pick("الكل", "All"), count: allCustomers.length },
-            {
-              id: "hotels",
-              label: pick("فنادق ومنتجعات", "Hotels & Resorts"),
-              count: allCustomers.filter((c) => c.group === "hotels").length,
-            },
-            {
-              id: "restaurants",
-              label: pick("مطاعم وكافيهات", "Restaurants & Cafes"),
-              count: allCustomers.filter((c) => c.group === "restaurants").length,
-            },
-            {
-              id: "catering",
-              label: pick("تنظيم حفلات وبوفيهات", "Catering & Events"),
-              count: allCustomers.filter((c) => c.group === "catering").length,
-            },
-            {
-              id: "retail",
-              label: pick("أفراد وتجزئة", "Retail"),
-              count: allCustomers.filter((c) => c.group === "retail").length,
-            },
-            {
-              id: "company",
-              label: pick("شركات", "Company"),
-              count: allCustomers.filter((c) => c.group === "company").length,
-            },
-            {
-              id: "servicing_company",
-              label: pick("شركات خدمات", "Servicing Company"),
-              count: allCustomers.filter((c) => c.group === "servicing_company").length,
-            },
-            {
-              id: "delivery_company",
-              label: pick("شركات توصيل", "Delivery Company"),
-              count: allCustomers.filter((c) => c.group === "delivery_company").length,
-            },
-            {
-              id: "other",
-              label: pick("أخرى", "Other"),
-              count: allCustomers.filter((c) => c.group === "other").length,
-            },
-            {
-              id: "has_balance",
-              label: pick("أرصدة مستحقة للتحصيل", "Outstanding Balances"),
-              count: allCustomers.filter((c) => c.balance > 0).length,
-            },
-            {
-              id: "inactive",
-              label: pick("حسابات مجمّدة", "Inactive"),
-              count: allCustomers.filter((c) => c.status === "inactive").length,
-            },
-          ].map((item) => (
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-card p-3 rounded-2xl border border-border/80 shadow-xs">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <select
+            value={activeFilter}
+            onChange={(e) => setActiveFilter(e.target.value as any)}
+            className="w-full sm:w-72 rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold text-foreground outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer"
+          >
+            {[
+              { id: "all", label: pick("الكل", "All"), count: allCustomers.length },
+              {
+                id: "hotels",
+                label: pick("فنادق ومنتجعات", "Hotels & Resorts"),
+                count: allCustomers.filter((c) => c.group === "hotels").length,
+              },
+              {
+                id: "restaurants",
+                label: pick("مطاعم وكافيهات", "Restaurants & Cafes"),
+                count: allCustomers.filter((c) => c.group === "restaurants").length,
+              },
+              {
+                id: "catering",
+                label: pick("تنظيم حفلات وبوفيهات", "Catering & Events"),
+                count: allCustomers.filter((c) => c.group === "catering").length,
+              },
+              {
+                id: "retail",
+                label: pick("أفراد وتجزئة", "Retail"),
+                count: allCustomers.filter((c) => c.group === "retail").length,
+              },
+              {
+                id: "company",
+                label: pick("شركات", "Company"),
+                count: allCustomers.filter((c) => c.group === "company").length,
+              },
+              {
+                id: "servicing_company",
+                label: pick("شركات خدمات", "Servicing Company"),
+                count: allCustomers.filter((c) => c.group === "servicing_company").length,
+              },
+              {
+                id: "delivery_company",
+                label: pick("شركات توصيل", "Delivery Company"),
+                count: allCustomers.filter((c) => c.group === "delivery_company").length,
+              },
+              {
+                id: "other",
+                label: pick("أخرى", "Other"),
+                count: allCustomers.filter((c) => c.group === "other").length,
+              },
+              {
+                id: "has_balance",
+                label: pick("أرصدة مستحقة للتحصيل", "Outstanding Balances"),
+                count: allCustomers.filter((c) => c.balance > 0).length,
+              },
+              {
+                id: "inactive",
+                label: pick("حسابات مجمّدة", "Inactive"),
+                count: allCustomers.filter((c) => c.status === "inactive").length,
+              },
+            ].map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label} ({item.count})
+              </option>
+            ))}
+          </select>
+
+          {activeFilter !== "all" && (
             <button
-              key={item.id}
-              onClick={() => setActiveFilter(item.id as any)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer ${
-                activeFilter === item.id
-                  ? "bg-primary text-primary-foreground shadow-sm scale-102"
-                  : "bg-secondary text-muted-foreground hover:text-foreground hover:bg-secondary/80"
-              }`}
+              type="button"
+              onClick={() => setActiveFilter("all")}
+              className="px-2.5 py-2 rounded-xl text-xs font-bold text-primary hover:bg-primary/10 transition whitespace-nowrap cursor-pointer shrink-0"
             >
-              <span>{item.label}</span>
-              <span
-                className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
-                  activeFilter === item.id
-                    ? "bg-primary-foreground/20 text-primary-foreground"
-                    : "bg-card text-foreground"
-                }`}
-              >
-                {item.count}
-              </span>
+              {pick("إعادة تعيين", "Reset")}
             </button>
-          ))}
+          )}
         </div>
 
         {/* Search Input */}
