@@ -252,12 +252,40 @@ function AuditPage() {
                     onClick={() => setSelectedEntryForPayload(entry)}
                     className="hover:bg-secondary/40 transition-colors cursor-pointer group"
                   >
-                    {/* Timestamp */}
+                    {/* Timestamp (Date on top, Time underneath) */}
                     <td className="p-3 font-mono text-muted-foreground whitespace-nowrap">
-                      <div>{entry.timestamp.split(" ")[1]}</div>
-                      <div className="text-[10px] text-muted-foreground/70">
-                        {entry.timestamp.split(" ")[0]}
-                      </div>
+                      {(() => {
+                        const raw = String(entry.timestamp || "");
+                        const d = new Date(raw.includes("T") ? raw : raw.replace(" ", "T"));
+                        if (!isNaN(d.getTime())) {
+                          const datePart = new Intl.DateTimeFormat("en-CA", {
+                            timeZone: "Africa/Cairo",
+                            year: "numeric",
+                            month: "2-digit",
+                            day: "2-digit",
+                          }).format(d);
+                          const timePart = new Intl.DateTimeFormat("en-US", {
+                            timeZone: "Africa/Cairo",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            second: "2-digit",
+                            hour12: true,
+                          }).format(d);
+                          return (
+                            <>
+                              <div className="font-bold text-foreground/90">{datePart}</div>
+                              <div className="text-[10px] text-muted-foreground/80">{timePart}</div>
+                            </>
+                          );
+                        }
+                        const [dateStr, timeStr] = raw.split(/[ T]/);
+                        return (
+                          <>
+                            <div className="font-bold text-foreground/90">{dateStr || raw}</div>
+                            {timeStr && <div className="text-[10px] text-muted-foreground/80">{timeStr.slice(0, 8)}</div>}
+                          </>
+                        );
+                      })()}
                     </td>
 
                     {/* User */}
