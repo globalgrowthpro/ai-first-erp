@@ -10,6 +10,7 @@ export type PartnerGroup =
   | "retail"
   | "company"
   | "servicing_company"
+  | "delivery_company"
   | "other"
   | "raw_ingredients"
   | "packaging"

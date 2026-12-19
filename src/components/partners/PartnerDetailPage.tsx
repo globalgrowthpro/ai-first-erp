@@ -94,6 +94,7 @@ export function PartnerDetailPage({
       retail: { ar: "سلاسل التجزئة والسوبرماركت", en: "Retail & Supermarkets" },
       company: { ar: "شركة", en: "Company" },
       servicing_company: { ar: "شركة خدمات", en: "Servicing Company" },
+      delivery_company: { ar: "شركة توصيل", en: "Delivery Company" },
       other: { ar: "أخرى", en: "Other" },
       raw_ingredients: { ar: "موردو الخامات ومستلزمات الحلويات", en: "Raw Ingredients & Dairy" },
       packaging: { ar: "موردو الكرتون ومواد التعبئة", en: "Packaging & Boxes" },

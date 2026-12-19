@@ -83,7 +83,7 @@ function CustomersPage() {
   }, [partners]);
 
   const [activeFilter, setActiveFilter] = useState<
-    "all" | "hotels" | "restaurants" | "catering" | "retail" | "company" | "servicing_company" | "other" | "has_balance" | "inactive"
+    "all" | "hotels" | "restaurants" | "catering" | "retail" | "company" | "servicing_company" | "delivery_company" | "other" | "has_balance" | "inactive"
   >("all");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -146,6 +146,7 @@ function CustomersPage() {
       if (activeFilter === "retail" && c.group !== "retail") return false;
       if (activeFilter === "company" && c.group !== "company") return false;
       if (activeFilter === "servicing_company" && c.group !== "servicing_company") return false;
+      if (activeFilter === "delivery_company" && c.group !== "delivery_company") return false;
       if (activeFilter === "other" && c.group !== "other") return false;
       if (activeFilter === "has_balance" && c.balance <= 0) return false;
       if (activeFilter === "inactive" && c.status !== "inactive") return false;
@@ -192,6 +193,8 @@ function CustomersPage() {
           ? "شركة"
           : c.group === "servicing_company"
           ? "شركة خدمات"
+          : c.group === "delivery_company"
+          ? "شركة توصيل"
           : c.group === "other"
           ? "أخرى"
           : "أفراد وتجزئة",
@@ -387,6 +390,11 @@ function CustomersPage() {
               count: allCustomers.filter((c) => c.group === "servicing_company").length,
             },
             {
+              id: "delivery_company",
+              label: pick("شركات توصيل", "Delivery Company"),
+              count: allCustomers.filter((c) => c.group === "delivery_company").length,
+            },
+            {
               id: "other",
               label: pick("أخرى", "Other"),
               count: allCustomers.filter((c) => c.group === "other").length,
@@ -488,6 +496,8 @@ function CustomersPage() {
                 ? { label: pick("شركة", "Company"), class: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30" }
                 : c.group === "servicing_company"
                 ? { label: pick("شركة خدمات", "Servicing Company"), class: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30" }
+                : c.group === "delivery_company"
+                ? { label: pick("شركة توصيل", "Delivery Company"), class: "bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30" }
                 : c.group === "other"
                 ? { label: pick("أخرى", "Other"), class: "bg-zinc-500/15 text-zinc-700 dark:text-zinc-300 border-zinc-500/30" }
                 : { label: pick("أفراد وتجزئة", "Retail"), class: "bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30" };
