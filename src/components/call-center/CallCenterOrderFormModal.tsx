@@ -16,13 +16,17 @@ import {
   CreditCard,
   StickyNote,
   Package,
+  ShoppingBag,
+  RotateCcw,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { Btn } from "@/components/kit";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import {
   getEffectiveProductBranchIds,
+  resolveProductImage,
   type Branch,
+  type InventoryCategory,
   type InventoryProduct,
 } from "@/lib/inventory-store";
 import type { PartnerItem } from "@/lib/partners-store";
@@ -39,6 +43,7 @@ interface Props {
   zones: DeliveryZone[];
   branches: Branch[];
   products: InventoryProduct[];
+  categories?: InventoryCategory[];
   customers: PartnerItem[];
   existingOrders: CallCenterOrder[];
   agentName: string;
@@ -67,6 +72,7 @@ export function CallCenterOrderFormModal({
   zones,
   branches,
   products,
+  categories = [],
   customers,
   existingOrders,
   agentName,
@@ -103,9 +109,10 @@ export function CallCenterOrderFormModal({
   );
   const [autoLinkedZone, setAutoLinkedZone] = useState(!isEdit);
 
-  // Items
+  // Items / Mini POS
   const [items, setItems] = useState<CallCenterOrderItem[]>(editingOrder?.items || []);
   const [prodQuery, setProdQuery] = useState("");
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>("all");
 
   // Discounts & Payment
   const [discountType, setDiscountType] = useState<"fixed" | "percent">(
@@ -181,8 +188,7 @@ export function CallCenterOrderFormModal({
     }
   };
 
-  const sellableProducts = useMemo(() => {
-    const q = prodQuery.trim().toLowerCase();
+  const branchSellableProducts = useMemo(() => {
     const activeBr = branches.find((b) => b.id === branchId);
     const activeBranchKeys = new Set<string>(
       [
@@ -191,27 +197,48 @@ export function CallCenterOrderFormModal({
         activeBr?.code ? String(activeBr.code).trim().toLowerCase() : "",
       ].filter(Boolean)
     );
-    return products
-      .filter((p) => !p.isRawMaterial && p.showOnPos !== false)
-      .filter((p) => {
-        const prodBranches = getEffectiveProductBranchIds(p);
-        // If product is assigned to All Branches (empty), show in all branches;
-        // otherwise only show when the selected branch is in its assigned branches.
-        if (prodBranches.length > 0 && activeBranchKeys.size > 0) {
-          if (!prodBranches.some((br) => activeBranchKeys.has(br))) return false;
-        }
-        return true;
-      })
-      .filter((p) => {
-        if (!q) return true;
-        return (
-          p.name.ar.toLowerCase().includes(q) ||
-          p.name.en.toLowerCase().includes(q) ||
-          p.sku.toLowerCase().includes(q)
-        );
-      })
-      .slice(0, 12);
-  }, [products, prodQuery, branchId, branches]);
+    return products.filter((p) => {
+      if (p.isRawMaterial || p.showOnPos === false) return false;
+      const prodBranches = getEffectiveProductBranchIds(p);
+      // If product is assigned to All Branches (empty), show in all branches;
+      // otherwise only show when the selected branch is in its assigned branches.
+      if (prodBranches.length > 0 && activeBranchKeys.size > 0) {
+        if (!prodBranches.some((br) => activeBranchKeys.has(br))) return false;
+      }
+      return true;
+    });
+  }, [products, branchId, branches]);
+
+  const availableCategories = useMemo(() => {
+    const countByCat = new Map<string, number>();
+    for (const p of branchSellableProducts) {
+      if (p.categoryId) {
+        countByCat.set(p.categoryId, (countByCat.get(p.categoryId) || 0) + 1);
+      }
+    }
+    return categories
+      .filter((c) => (countByCat.get(c.id) || 0) > 0)
+      .map((c) => ({ ...c, count: countByCat.get(c.id) || 0 }));
+  }, [branchSellableProducts, categories]);
+
+  const sellableProducts = useMemo(() => {
+    const q = prodQuery.trim().toLowerCase();
+    return branchSellableProducts.filter((p) => {
+      if (selectedCategoryId !== "all" && p.categoryId !== selectedCategoryId) return false;
+      if (!q) return true;
+      return (
+        p.name.ar.toLowerCase().includes(q) ||
+        p.name.en.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q)
+      );
+    });
+  }, [branchSellableProducts, prodQuery, selectedCategoryId]);
+
+  const cartQtyByProductId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const it of items) map.set(it.productId, it.qty);
+    return map;
+  }, [items]);
 
   const addProduct = (p: InventoryProduct) => {
     setItems((prev) => {
@@ -238,7 +265,6 @@ export function CallCenterOrderFormModal({
         },
       ];
     });
-    setProdQuery("");
   };
 
   const updateItemQty = (productId: string, nextQty: number) => {
@@ -536,52 +562,193 @@ export function CallCenterOrderFormModal({
               </div>
             </div>
 
-            {/* 4. Products & Discounts Card */}
-            <div className="rounded-2xl border border-border/80 bg-card p-4 space-y-3 text-xs">
-              <h3 className="text-xs font-black flex items-center gap-1.5 text-foreground">
-                <Package className="w-4 h-4 text-primary" />
-                <span>{pick("المنتجات والخصومات", "Products & Discounts")}</span>
-              </h3>
+            {/* 4. Mini POS Products Catalog & Discounts Card */}
+            <div className="rounded-2xl border border-border/80 bg-card p-4 space-y-3.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-black flex items-center gap-1.5 text-foreground">
+                  <ShoppingBag className="w-4 h-4 text-primary" />
+                  <span>{pick("المنتجات (نقطة بيع مصغرة)", "Products (Mini POS)")}</span>
+                </h3>
+                <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary font-mono font-bold text-[10px]">
+                  {pick(
+                    `${n(sellableProducts.length)} صنف متاح`,
+                    `${n(sellableProducts.length)} items available`
+                  )}
+                </span>
+              </div>
 
-              {/* Product Search & Quick Add */}
+              {/* Search Bar */}
               <div className="relative">
                 <Search className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <input
                   type="text"
                   value={prodQuery}
                   onChange={(e) => setProdQuery(e.target.value)}
-                  placeholder={pick("ابحث عن منتج بالاسم أو الكود لإضافته...", "Search product by name or SKU to add...")}
-                  className="w-full ps-9 pe-3 py-2 rounded-xl border border-border bg-background text-xs"
+                  placeholder={pick(
+                    "ابحث عن منتج بالاسم أو الكود لإضافته...",
+                    "Search product by name or SKU to add..."
+                  )}
+                  className="w-full ps-9 pe-9 py-2 rounded-xl border border-border bg-background text-xs outline-none focus:ring-2 focus:ring-primary/25"
                 />
-                {prodQuery.trim().length > 0 && (
-                  <div className="absolute z-30 top-full mt-1 start-0 end-0 rounded-xl border border-border bg-card shadow-xl max-h-52 overflow-y-auto p-1 space-y-0.5">
-                    {sellableProducts.map((p) => (
+                {prodQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setProdQuery("")}
+                    className="absolute end-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-muted text-muted-foreground cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {/* Category Filter Pills */}
+              {availableCategories.length > 0 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategoryId("all")}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap border transition cursor-pointer ${
+                      selectedCategoryId === "all"
+                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                        : "bg-background text-muted-foreground border-border hover:bg-muted hover:text-foreground"
+                    }`}
+                  >
+                    {pick("الكل", "All")} ({n(branchSellableProducts.length)})
+                  </button>
+                  {availableCategories.map((cat) => {
+                    const active = selectedCategoryId === cat.id;
+                    return (
                       <button
-                        key={p.id}
+                        key={cat.id}
                         type="button"
-                        onClick={() => addProduct(p)}
-                        className="w-full px-3 py-2 rounded-lg hover:bg-muted flex items-center justify-between text-xs cursor-pointer"
+                        onClick={() => setSelectedCategoryId(cat.id)}
+                        className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap border transition cursor-pointer ${
+                          active
+                            ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                            : "bg-background text-muted-foreground border-border hover:bg-muted hover:text-foreground"
+                        }`}
                       >
-                        <span className="font-bold">
-                          <span className="font-mono text-[10px] text-muted-foreground me-1.5">{p.sku}</span>
-                          {pick(p.name.ar, p.name.en)}
-                        </span>
-                        <span className="font-mono font-black text-primary">
-                          {money(p.sellingPrice || p.costPrice || 0)}
-                        </span>
+                        {pick(cat.name.ar, cat.name.en)} ({n(cat.count)})
                       </button>
-                    ))}
-                    {sellableProducts.length === 0 && (
-                      <div className="p-3 text-center text-muted-foreground">
-                        {pick("لا توجد منتجات مطابقة", "No matching products")}
-                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Mini POS Product Cards Grid */}
+              <div className="rounded-xl border border-border/70 bg-muted/20 p-2.5 max-h-[340px] overflow-y-auto">
+                {sellableProducts.length > 0 ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                    {sellableProducts.map((p) => {
+                      const inCartQty = cartQtyByProductId.get(p.id) || 0;
+                      const price = Number(p.sellingPrice || p.costPrice || 0);
+                      return (
+                        <div
+                          key={p.id}
+                          onClick={() => addProduct(p)}
+                          className={`group rounded-xl border bg-card p-2 flex flex-col justify-between gap-2 transition cursor-pointer select-none ${
+                            inCartQty > 0
+                              ? "border-primary ring-2 ring-primary/20 shadow-sm"
+                              : "border-border/70 hover:border-primary/50 hover:shadow-sm"
+                          }`}
+                        >
+                          <div className="relative w-full aspect-4/3 rounded-lg overflow-hidden bg-muted/50 border border-border/40">
+                            <img
+                              src={resolveProductImage(p)}
+                              alt={pick(p.name.ar, p.name.en)}
+                              loading="lazy"
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                              onError={(e) => {
+                                (e.currentTarget as HTMLImageElement).src = "/products/rice-pistachio.jpg";
+                              }}
+                            />
+                            {inCartQty > 0 && (
+                              <span className="absolute top-1.5 end-1.5 min-w-[22px] h-[22px] px-1.5 rounded-full bg-primary text-primary-foreground font-mono font-black text-[11px] flex items-center justify-center shadow">
+                                ×{n(inCartQty)}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="space-y-1">
+                            <div className="font-bold text-[11px] text-foreground line-clamp-2 leading-snug min-h-[2.2em]">
+                              {pick(p.name.ar, p.name.en)}
+                            </div>
+                            <div className="text-[10px] font-mono text-muted-foreground truncate">
+                              {p.sku}
+                            </div>
+                            <div className="flex items-center justify-between gap-1 pt-0.5">
+                              <span className="font-mono font-black text-primary text-xs">
+                                {money(price)}
+                              </span>
+                              {inCartQty > 0 ? (
+                                <div
+                                  className="inline-flex items-center gap-0.5 rounded-lg border border-primary/40 bg-primary/10 px-0.5 py-0.5"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => updateItemQty(p.id, inCartQty - 1)}
+                                    className="size-5 rounded flex items-center justify-center hover:bg-primary/20 text-primary cursor-pointer"
+                                  >
+                                    <Minus className="w-3 h-3" />
+                                  </button>
+                                  <span className="px-1 font-mono font-black text-[11px] text-primary">
+                                    {n(inCartQty)}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => updateItemQty(p.id, inCartQty + 1)}
+                                    className="size-5 rounded flex items-center justify-center hover:bg-primary/20 text-primary cursor-pointer"
+                                  >
+                                    <Plus className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              ) : (
+                                <span className="size-6 rounded-lg bg-primary text-primary-foreground flex items-center justify-center group-hover:scale-105 transition-transform">
+                                  <Plus className="w-3.5 h-3.5" />
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="p-8 text-center space-y-2 text-muted-foreground">
+                    <Package className="w-8 h-8 mx-auto opacity-35" />
+                    <div className="font-bold text-xs text-foreground">
+                      {prodQuery.trim() || selectedCategoryId !== "all"
+                        ? pick("لا توجد منتجات مطابقة للبحث أو التصنيف", "No products match your search or category")
+                        : pick(
+                            "لا توجد منتجات متاحة لهذا الفرع حالياً",
+                            "No sellable products available for this branch"
+                          )}
+                    </div>
+                    {(prodQuery.trim() || selectedCategoryId !== "all") && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProdQuery("");
+                          setSelectedCategoryId("all");
+                        }}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-muted text-xs font-bold text-primary cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        {pick("إعادة تعيين البحث", "Reset Filters")}
+                      </button>
                     )}
                   </div>
                 )}
               </div>
 
               {/* Selected Items Table */}
-              <div className="rounded-xl border border-border/70 overflow-hidden">
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center justify-between text-[11px] font-black text-muted-foreground">
+                  <span>{pick("المنتجات المضافة للأوردر", "Selected Order Items")}</span>
+                  <span className="font-mono">{n(items.reduce((s, i) => s + i.qty, 0))} {pick("قطعة", "pcs")}</span>
+                </div>
+                <div className="rounded-xl border border-border/70 overflow-hidden">
                 <table className="w-full text-xs">
                   <thead className="bg-muted/40 text-muted-foreground border-b border-border">
                     <tr>
@@ -636,12 +803,13 @@ export function CallCenterOrderFormModal({
                     {items.length === 0 && (
                       <tr>
                         <td colSpan={6} className="p-6 text-center text-muted-foreground">
-                          {pick("ابحث بالأعلى لإضافة منتجات للأوردر", "Search above to add products to this order")}
+                          {pick("اضغط على أي منتج بالأعلى لإضافته للأوردر", "Click any product above to add it to this order")}
                         </td>
                       </tr>
                     )}
                   </tbody>
                 </table>
+                </div>
               </div>
 
               {/* Order Discount + Delivery Discount Controls */}

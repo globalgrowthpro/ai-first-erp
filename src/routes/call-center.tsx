@@ -53,7 +53,7 @@ type CallCenterScreen =
 function CallCenterPage() {
   const { pick, n } = useI18n();
   const { currentUser } = useAuthStore();
-  const { branches, products } = useInventoryStore();
+  const { branches, products, categories } = useInventoryStore();
   const { partners } = usePartnersStore();
   const {
     zones,
@@ -338,6 +338,7 @@ function CallCenterPage() {
           zones={zones}
           branches={branches}
           products={products}
+          categories={categories}
           customers={customers}
           existingOrders={orders}
           agentName={actorName}
