@@ -284,11 +284,12 @@ function BranchSalesReportPage() {
         const orderEnNorm = normalizeBranchText(orderResolved.en || o.branchName?.en);
         const matched = targets.some((t) => {
           const matchesId =
-            bId === t.eff ||
-            bId.includes(t.eff) ||
-            t.eff.includes(bId) ||
-            (Boolean(t.dbCode) && (bId === t.dbCode || bId.includes(t.dbCode))) ||
-            (Boolean(t.dbUuid) && bId === t.dbUuid);
+            Boolean(bId) &&
+            (bId === t.eff ||
+              bId.includes(t.eff) ||
+              t.eff.includes(bId) ||
+              (Boolean(t.dbCode) && (bId === t.dbCode || bId.includes(t.dbCode))) ||
+              (Boolean(t.dbUuid) && bId === t.dbUuid));
           const matchesName =
             (Boolean(t.arNorm) && orderArNorm === t.arNorm) ||
             (Boolean(t.enNorm) && orderEnNorm === t.enNorm);
@@ -354,11 +355,13 @@ function BranchSalesReportPage() {
       if (effectiveBranches.length > 0) {
         const matched = effectiveBranches.some((effRaw) => {
           const eff = effRaw.toLowerCase();
+          const rawLower = rawBr.toLowerCase();
           const targetResolved = resolveBranchName(effRaw, branchMap);
           const matchesId =
-            rawBr.toLowerCase() === eff ||
-            rawBr.toLowerCase().includes(eff) ||
-            eff.includes(rawBr.toLowerCase()) ||
+            (Boolean(rawLower) &&
+              (rawLower === eff ||
+                rawLower.includes(eff) ||
+                eff.includes(rawLower))) ||
             String(s.shift_number || "").toLowerCase().includes(eff);
           const matchesName =
             resolved.ar === targetResolved.ar || resolved.en === targetResolved.en;
