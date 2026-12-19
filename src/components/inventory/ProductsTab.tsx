@@ -4367,39 +4367,78 @@ export function ProductsTab({
                   </button>
                 </div>
 
-                {/* Existing Client Price Rows */}
-                {quickVipEntries.length > 0 && (
-                  <div className="space-y-1.5 pt-1 max-h-48 overflow-y-auto">
-                    {quickVipEntries.map((row, idx) => (
-                      <div
-                        key={`${row.clientKey}-${idx}`}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-2.5 py-1.5"
-                      >
-                        <span className="font-bold truncate flex-1">{row.clientKey}</span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={row.price}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setQuickVipEntries((prev) =>
-                              prev.map((x, i) => (i === idx ? { ...x, price: val } : x))
+                {/* Existing Client Price List (resolved to real client names) */}
+                {quickVipEntries.length > 0 ? (
+                  <div className="rounded-xl border border-border bg-background overflow-hidden">
+                    <div className="max-h-52 overflow-y-auto">
+                      <table className="w-full text-xs">
+                        <thead className="bg-muted/50 text-muted-foreground border-b border-border sticky top-0">
+                          <tr>
+                            <th className="p-2 text-center w-8">#</th>
+                            <th className="p-2 text-start">{pick("اسم العميل", "Client Name")}</th>
+                            <th className="p-2 text-center w-28">{pick("سعر VIP (ج.م)", "VIP Price")}</th>
+                            <th className="p-2 text-center w-12">{pick("حذف", "Del")}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border/50">
+                          {quickVipEntries.map((row, idx) => {
+                            const keyLow = String(row.clientKey || "").trim().toLowerCase();
+                            const matchedClient = allClientOptions.find(
+                              (c) =>
+                                String(c.id || "").trim().toLowerCase() === keyLow ||
+                                String(c.name || "").trim().toLowerCase() === keyLow ||
+                                (c.nameEn && String(c.nameEn).trim().toLowerCase() === keyLow)
                             );
-                          }}
-                          className="w-24 rounded border border-border bg-background px-2 py-0.5 font-mono font-bold text-center"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setQuickVipEntries((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                          className="p-1 text-rose-600 hover:bg-rose-500/10 rounded cursor-pointer"
-                        >
-                          <Trash2 className="size-3.5" />
-                        </button>
-                      </div>
-                    ))}
+                            const displayName = matchedClient
+                              ? pick(matchedClient.name, matchedClient.nameEn || matchedClient.name)
+                              : row.clientKey;
+                            return (
+                              <tr key={`${row.clientKey}-${idx}`} className="hover:bg-muted/30">
+                                <td className="p-2 text-center font-mono text-muted-foreground">
+                                  {idx + 1}
+                                </td>
+                                <td className="p-2 font-bold text-foreground">
+                                  {displayName}
+                                </td>
+                                <td className="p-2 text-center">
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="any"
+                                    value={row.price}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setQuickVipEntries((prev) =>
+                                        prev.map((x, i) => (i === idx ? { ...x, price: val } : x))
+                                      );
+                                    }}
+                                    className="w-24 rounded-lg border border-border bg-background px-2 py-1 font-mono font-bold text-center"
+                                  />
+                                </td>
+                                <td className="p-2 text-center">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setQuickVipEntries((prev) => prev.filter((_, i) => i !== idx))
+                                    }
+                                    className="p-1 text-rose-600 hover:bg-rose-500/10 rounded cursor-pointer"
+                                  >
+                                    <Trash2 className="size-3.5" />
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-dashed border-border bg-background/60 p-3 text-center text-[11px] text-muted-foreground">
+                    {pick(
+                      "لا توجد أسعار مخصصة لعملاء بعد — اختر عميلاً وأضف سعره بالأعلى",
+                      "No client-specific prices yet — select a client and add a price above"
+                    )}
                   </div>
                 )}
               </div>
