@@ -1030,30 +1030,80 @@ function ReportsHubPage() {
 
       {/* 6. TAB 4: EXECUTIVE AI BRIEFING & CEO REPORT */}
       {activeTab === "executive" && (() => {
-        const livePosTotal = posOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
-        const liveSalesTotal = salesDocuments.reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
-        const liveRevenue = livePosTotal + liveSalesTotal;
-        const liveInvoicesCount = posOrders.length + salesDocuments.length;
-        const liveAvgTicket = liveInvoicesCount > 0 ? Math.round(liveRevenue / liveInvoicesCount) : 0;
+        // Real business-day window (09:00 AM → 05:00 AM next day in Africa/Cairo)
+        const now = new Date();
+        const cairoParts = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Africa/Cairo",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          hour12: false,
+        }).formatToParts(now);
+        const getPart = (t: string) => cairoParts.find((p) => p.type === t)?.value || "00";
+        const cairoHour = Number(getPart("hour"));
+        const baseDate = new Date(
+          Number(getPart("year")),
+          Number(getPart("month")) - 1,
+          Number(getPart("day")) - (cairoHour < 5 ? 1 : 0)
+        );
+        const pad2 = (v: number) => String(v).padStart(2, "0");
+        const bDayStr = `${baseDate.getFullYear()}-${pad2(baseDate.getMonth() + 1)}-${pad2(baseDate.getDate())}`;
+        const nextDay = new Date(baseDate.getTime() + 86400000);
+        const nextDayStr = `${nextDay.getFullYear()}-${pad2(nextDay.getMonth() + 1)}-${pad2(nextDay.getDate())}`;
+        const dayStartMs = new Date(`${bDayStr}T09:00:00+02:00`).getTime();
+        const dayEndMs = new Date(`${nextDayStr}T05:00:00+02:00`).getTime();
+
+        const isInTodayWindow = (rawDate?: string) => {
+          if (!rawDate) return false;
+          const t = new Date(rawDate).getTime();
+          return !isNaN(t) && t >= dayStartMs && t <= dayEndMs;
+        };
+
+        const todayPosOrders = posOrders.filter((o) =>
+          isInTodayWindow(o.createdAt || (o as any).created_at)
+        );
+        const todaySalesDocs = salesDocuments.filter((d) =>
+          isInTodayWindow(d.date || (d as any).createdAt || (d as any).created_at)
+        );
+        const todayPosTotal = todayPosOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+        const todaySalesTotal = todaySalesDocs.reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+        const todayRevenue = todayPosTotal + todaySalesTotal;
+        const todayInvoicesCount = todayPosOrders.length + todaySalesDocs.length;
+        const todayAvgTicket = todayInvoicesCount > 0 ? Math.round(todayRevenue / todayInvoicesCount) : 0;
+
+        const allTimePosTotal = posOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+        const allTimeSalesTotal = salesDocuments.reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+        const allTimeRevenue = allTimePosTotal + allTimeSalesTotal;
 
         const livePurchasesTotal = purchasesDocuments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-        const liveStockVal = inventoryProducts.reduce((sum, p) => sum + (Number(p.costPrice || 50) * 25), 0);
-        const liveCashBal = accounts.filter(a => a.code.startsWith("111") || a.code.startsWith("112")).reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
+        const liveStockVal = inventoryProducts.reduce(
+          (sum, p) => sum + Math.max(0, Number(p.qty) || 0) * Math.max(0, Number(p.costPrice) || 0),
+          0
+        );
+        const lowStockCount = inventoryProducts.filter(
+          (p) => (Number(p.qty) || 0) > 0 && (Number(p.qty) || 0) <= (Number(p.minStock) || 0)
+        ).length;
+        const outOfStockCount = inventoryProducts.filter((p) => (Number(p.qty) || 0) <= 0).length;
+
+        const liveCashBal = accounts
+          .filter((a) => a.code.startsWith("111") || a.code.startsWith("112"))
+          .reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
         const liveReceivables = salesDocuments.reduce((sum, d) => sum + (Number(d.balance) || 0), 0);
         const livePayables = purchasesDocuments.reduce((sum, p) => sum + (Number(p.balance) || 0), 0);
 
         const dynamicExecutiveInsights = [
           {
-            ar: `إجمالي تدفق الإيرادات المسجل عبر منافذ البيع وفواتير العملاء يبلغ ${money(liveRevenue)} مع ثبات نسبي في حجم الطلبات.`,
-            en: `Total operational revenue across retail and client invoices stands at ${money(liveRevenue)} with steady order flow.`,
+            ar: `مبيعات يوم العمل الحالي (${bDayStr} من 9:00 ص إلى 5:00 ص) تبلغ ${money(todayRevenue)} عبر ${n(todayInvoicesCount)} طلب/فاتورة (إجمالي السجل التاريخي: ${money(allTimeRevenue)}).`,
+            en: `Current business day (${bDayStr} 9:00 AM–5:00 AM) sales stand at ${money(todayRevenue)} across ${n(todayInvoicesCount)} orders/invoices (All-time: ${money(allTimeRevenue)}).`,
           },
           {
             ar: `رصيد الذمم المدينة القابلة للتحصيل يبلغ ${money(liveReceivables)}، بينما تقدر التزامات الموردين بـ ${money(livePayables)}.`,
             en: `Outstanding customer receivables stand at ${money(liveReceivables)}, with vendor payables at ${money(livePayables)}.`,
           },
           {
-            ar: `تقييم المخزون المتاح عبر المستودعات المركزية ومخزن الخامات يقدر بـ ${money(liveStockVal)} بعدد ${inventoryProducts.length} صنف.`,
-            en: `Warehouse merchandise valuation stands at ${money(liveStockVal)} encompassing ${inventoryProducts.length} registered SKUs.`,
+            ar: `التقييم الفعلي للمخزون (الكمية × التكلفة) يبلغ ${money(liveStockVal)} عبر ${n(inventoryProducts.length)} صنف مسجل.`,
+            en: `Actual stock valuation (Qty × Cost) stands at ${money(liveStockVal)} across ${n(inventoryProducts.length)} registered SKUs.`,
           },
         ];
 
@@ -1062,9 +1112,13 @@ function ReportsHubPage() {
             ar: `مستحقات عملاء غير مسددة بقيمة ${money(liveReceivables)} تتطلب اتخاذ إجراءات التحصيل`,
             en: `Uncollected customer balance of ${money(liveReceivables)} requires collection follow-up`,
           }] : []),
-          ...(inventoryProducts.length > 0 ? [{
-            ar: `مراقبة مستمرة لمستويات أمان الخامات في مستودع المطبخ المركزي`,
-            en: `Continuous safety stock monitoring active at central confectionery kitchen`,
+          ...(outOfStockCount > 0 ? [{
+            ar: `يوجد ${n(outOfStockCount)} صنف نفد رصيده بالكامل (0) ويحتاج توريد أو تصنيع عاجل`,
+            en: `${n(outOfStockCount)} item(s) are completely out of stock (0) and require replenishment`,
+          }] : []),
+          ...(lowStockCount > 0 ? [{
+            ar: `يوجد ${n(lowStockCount)} صنف وصل للحد الأدنى للأمان ويحتاج إعادة طلب`,
+            en: `${n(lowStockCount)} item(s) are at or below minimum safety stock`,
           }] : []),
         ];
 
@@ -1075,10 +1129,11 @@ function ReportsHubPage() {
               <Block
                 title={lang === "ar" ? "المبيعات ونقاط البيع" : "Sales & POS"}
                 rows={[
-                  [lang === "ar" ? "إجمالي مبيعات اليوم" : "Today Sales", money(liveRevenue)],
-                  [lang === "ar" ? "الفواتير والطلبات" : "Invoices & Orders", n(liveInvoicesCount)],
-                  [lang === "ar" ? "طلبات الكاشير" : "POS Orders", n(posOrders.length)],
-                  [lang === "ar" ? "متوسط الفاتورة" : "Average Ticket", money(liveAvgTicket)],
+                  [lang === "ar" ? `مبيعات اليوم (9ص–5ص)` : "Today Sales (9AM–5AM)", money(todayRevenue)],
+                  [lang === "ar" ? "طلبات وفواتير اليوم" : "Today Orders & Invoices", n(todayInvoicesCount)],
+                  [lang === "ar" ? "طلبات الكاشير اليوم" : "Today POS Orders", n(todayPosOrders.length)],
+                  [lang === "ar" ? "متوسط الفاتورة اليوم" : "Today Avg Ticket", money(todayAvgTicket)],
+                  [lang === "ar" ? "إجمالي المبيعات التراكمي" : "All-Time Sales", money(allTimeRevenue)],
                 ]}
               />
               <Block
@@ -1092,15 +1147,15 @@ function ReportsHubPage() {
               <Block
                 title={lang === "ar" ? "المخزون والمستودعات" : "Stock Valuation"}
                 rows={[
-                  [lang === "ar" ? "القيمة الإجمالية للمخزون" : "Stock Valuation", money(liveStockVal)],
+                  [lang === "ar" ? "القيمة الفعلية للمخزون" : "Actual Stock Valuation", money(liveStockVal)],
                   [lang === "ar" ? "إجمالي الأصناف المسجلة" : "Catalog Items", n(inventoryProducts.length)],
-                  [lang === "ar" ? "حالة الأرصدة المخزنية" : "Stock Status", lang === "ar" ? "نشطة ومحدثة" : "Live & Synchronized"],
+                  [lang === "ar" ? "أصناف ناقصة / نافدة" : "Low / Out of Stock", `${n(lowStockCount)} / ${n(outOfStockCount)}`],
                 ]}
               />
               <Block
                 title={lang === "ar" ? "المالية والسيولة" : "Cash & Balances"}
                 rows={[
-                  [lang === "ar" ? "النقدية والسيولة المتاحة" : "Cash & Bank Balance", money(liveCashBal > 0 ? liveCashBal : livePosTotal)],
+                  [lang === "ar" ? "النقدية والسيولة المتاحة" : "Cash & Bank Balance", money(liveCashBal)],
                   [lang === "ar" ? "مستحقات العملاء" : "Receivables", money(liveReceivables)],
                   [lang === "ar" ? "مستحقات الموردين" : "Payables", money(livePayables)],
                 ]}
