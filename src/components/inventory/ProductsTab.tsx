@@ -21,6 +21,7 @@ import {
   ChefHat,
   ChevronDown,
   Sparkles,
+  Star,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { safeDownloadWorkbook, generateProductsBlankTemplate } from "@/lib/excel-utils";
@@ -152,6 +153,13 @@ export function ProductsTab({
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<InventoryProduct | null>(null);
   const [deleteCandidate, setDeleteCandidate] = useState<InventoryProduct | null>(null);
+  const [vipModalProduct, setVipModalProduct] = useState<InventoryProduct | null>(null);
+  const [quickVipPrice, setQuickVipPrice] = useState<string>("");
+  const [quickVipEntries, setQuickVipEntries] = useState<{ clientKey: string; price: string }[]>([]);
+  const [quickVipNewClient, setQuickVipNewClient] = useState<string>("");
+  const [quickVipNewPrice, setQuickVipNewPrice] = useState<string>("");
+  const [quickVipValidUntil, setQuickVipValidUntil] = useState<string>("");
+  const [quickVipSaving, setQuickVipSaving] = useState(false);
   const [isImportDropdownOpen, setIsImportDropdownOpen] = useState(false);
   const importDropdownRef = useRef<HTMLDivElement | null>(null);
 
@@ -641,6 +649,61 @@ export function ProductsTab({
     }
 
     setIsFormModalOpen(true);
+  };
+
+  const openQuickVipModal = (p: InventoryProduct) => {
+    setVipModalProduct(p);
+    setQuickVipPrice(p.vipPrice && p.vipPrice > 0 ? String(p.vipPrice) : "");
+    const parsedEntries = (p.vipClientIds || [])
+      .map((raw) => parseVipClientEntry(raw))
+      .filter((e) => e.clientKey && e.clientKey !== "ALL_VIP")
+      .map((e) => ({
+        clientKey: e.clientKey,
+        price: e.price && e.price > 0 ? String(e.price) : String(p.vipPrice || ""),
+      }));
+    setQuickVipEntries(parsedEntries);
+    setQuickVipNewClient("");
+    setQuickVipNewPrice(p.sellingPrice ? String(p.sellingPrice) : "");
+    setQuickVipValidUntil(p.vipValidUntil || "");
+  };
+
+  const handleSaveQuickVip = async () => {
+    if (!vipModalProduct) return;
+    setQuickVipSaving(true);
+    try {
+      const defPriceNum = Number(quickVipPrice);
+      const formattedEntries: string[] = [];
+      for (const row of quickVipEntries) {
+        const key = row.clientKey.trim();
+        const pr = Number(row.price);
+        if (!key) continue;
+        if (!isNaN(pr) && pr > 0) {
+          formattedEntries.push(formatVipClientEntry(key, Math.round(pr * 100) / 100));
+        } else {
+          formattedEntries.push(key);
+        }
+      }
+      if (!isNaN(defPriceNum) && defPriceNum > 0 && formattedEntries.length === 0) {
+        formattedEntries.push("ALL_VIP");
+      }
+      await onUpdateProduct(vipModalProduct.id, {
+        vipPrice: !isNaN(defPriceNum) && defPriceNum > 0 ? Math.round(defPriceNum * 100) / 100 : undefined,
+        vipClientIds: formattedEntries,
+        vipValidUntil: quickVipValidUntil || undefined,
+      });
+      toast.success(
+        pick(
+          `تم حفظ أسعار VIP للصنف "${vipModalProduct.name.ar}"`,
+          `VIP prices saved for "${vipModalProduct.name.en}"`
+        )
+      );
+      setVipModalProduct(null);
+    } catch (err) {
+      console.error("Quick VIP save failed:", err);
+      toast.error(pick("تعذر حفظ أسعار VIP", "Failed to save VIP prices"));
+    } finally {
+      setQuickVipSaving(false);
+    }
   };
 
   const openEditModalWithComponents = (p: InventoryProduct) => {
@@ -1803,6 +1866,19 @@ export function ProductsTab({
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
+                        onClick={() => openQuickVipModal(p)}
+                        className={cn(
+                          "p-1.5 rounded-lg border cursor-pointer",
+                          hasAnyVipPricing(p)
+                            ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                            : "border-border bg-card text-muted-foreground hover:text-amber-600 hover:border-amber-400"
+                        )}
+                        title={pick("إضافة سعر VIP / عملاء", "Add VIP Price / Clients")}
+                      >
+                        <Star className={cn("size-3.5", hasAnyVipPricing(p) && "fill-amber-500 text-amber-500")} />
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => openEditModalWithComponents(p)}
                         className="p-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20 cursor-pointer"
                         title={pick("إدارة المكونات (Recipe)", "Manage Recipe")}
@@ -2558,6 +2634,19 @@ export function ProductsTab({
                           </div>
                         ) : (
                           <>
+                        <button
+                          type="button"
+                          onClick={() => openQuickVipModal(p)}
+                          className={cn(
+                            "rounded-lg border p-1 transition-colors shadow-xs cursor-pointer",
+                            hasAnyVipPricing(p)
+                              ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500 hover:text-white"
+                              : "border-border bg-card text-muted-foreground hover:bg-amber-50 dark:hover:bg-amber-950/40 hover:text-amber-600 hover:border-amber-400"
+                          )}
+                          title={pick("إضافة / تعديل سعر VIP والعملاء", "Add / Edit VIP Price & Clients")}
+                        >
+                          <Star className={cn("size-3.5", hasAnyVipPricing(p) && "fill-amber-500 text-amber-500")} />
+                        </button>
                         <button
                           type="button"
                           onClick={() => openEditModalWithComponents(p)}
@@ -4174,6 +4263,178 @@ export function ProductsTab({
                 : pick(`تطبيق على ${selectedProductIds.length} صنف`, `Apply to ${selectedProductIds.length} Products`)}
             </Btn>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Quick VIP Price & Clients Dialog */}
+      <Dialog open={Boolean(vipModalProduct)} onOpenChange={(open) => !open && setVipModalProduct(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base font-black">
+              <Star className="size-4 text-amber-500 fill-amber-500" />
+              <span>
+                {pick("أسعار VIP والعملاء المخصصين", "VIP Price & Clients")}
+              </span>
+            </DialogTitle>
+          </DialogHeader>
+
+          {vipModalProduct && (
+            <div className="space-y-4 text-xs">
+              <div className="rounded-xl bg-muted/50 border border-border/70 px-3 py-2 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-black text-foreground truncate">
+                    {pick(vipModalProduct.name.ar, vipModalProduct.name.en)}
+                  </div>
+                  <div className="text-[10px] font-mono text-muted-foreground">
+                    {vipModalProduct.sku}
+                  </div>
+                </div>
+                <span className="font-mono font-bold text-muted-foreground shrink-0">
+                  {pick("السعر العادي:", "Normal:")} {money(vipModalProduct.sellingPrice)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">
+                    {pick("سعر VIP افتراضي (ج.م)", "Default VIP Price (EGP)")}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={quickVipPrice}
+                    onChange={(e) => setQuickVipPrice(e.target.value)}
+                    placeholder={pick("مثال: 50", "e.g. 50")}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">
+                    {pick("ساري حتى تاريخ (اختياري)", "Valid Until (Optional)")}
+                  </label>
+                  <input
+                    type="date"
+                    value={quickVipValidUntil}
+                    onChange={(e) => setQuickVipValidUntil(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono"
+                  />
+                </div>
+              </div>
+
+              {/* Add Client-Specific VIP Price */}
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2.5">
+                <div className="font-black text-amber-800 dark:text-amber-200">
+                  {pick("إضافة سعر مخصص لعميل", "Add Client-Specific Price")}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={quickVipNewClient}
+                    onChange={(e) => setQuickVipNewClient(e.target.value)}
+                    className="flex-1 min-w-[160px] rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold"
+                  >
+                    <option value="">{pick("اختر العميل...", "Select client...")}</option>
+                    {allClientOptions.map((c) => (
+                      <option key={c.id} value={c.name}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={quickVipNewPrice}
+                    onChange={(e) => setQuickVipNewPrice(e.target.value)}
+                    placeholder={pick("السعر", "Price")}
+                    className="w-24 rounded-lg border border-border bg-background px-2.5 py-1.5 font-mono font-bold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const key = quickVipNewClient.trim();
+                      if (!key) return;
+                      setQuickVipEntries((prev) => {
+                        const filtered = prev.filter((x) => x.clientKey !== key);
+                        return [...filtered, { clientKey: key, price: quickVipNewPrice }];
+                      });
+                      setQuickVipNewClient("");
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-black text-xs inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="size-3.5" />
+                    {pick("إضافة", "Add")}
+                  </button>
+                </div>
+
+                {/* Existing Client Price Rows */}
+                {quickVipEntries.length > 0 && (
+                  <div className="space-y-1.5 pt-1 max-h-48 overflow-y-auto">
+                    {quickVipEntries.map((row, idx) => (
+                      <div
+                        key={`${row.clientKey}-${idx}`}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-2.5 py-1.5"
+                      >
+                        <span className="font-bold truncate flex-1">{row.clientKey}</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={row.price}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setQuickVipEntries((prev) =>
+                              prev.map((x, i) => (i === idx ? { ...x, price: val } : x))
+                            );
+                          }}
+                          className="w-24 rounded border border-border bg-background px-2 py-0.5 font-mono font-bold text-center"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setQuickVipEntries((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="p-1 text-rose-600 hover:bg-rose-500/10 rounded cursor-pointer"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/70">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickVipPrice("");
+                    setQuickVipEntries([]);
+                    setQuickVipValidUntil("");
+                  }}
+                  className="text-xs font-bold text-rose-600 hover:underline cursor-pointer"
+                >
+                  {pick("مسح كل أسعار VIP", "Clear all VIP prices")}
+                </button>
+                <div className="flex items-center gap-2">
+                  <Btn
+                    variant="outline"
+                    onClick={() => setVipModalProduct(null)}
+                    disabled={quickVipSaving}
+                  >
+                    {t("cancel")}
+                  </Btn>
+                  <Btn
+                    variant="solid"
+                    onClick={() => void handleSaveQuickVip()}
+                    disabled={quickVipSaving}
+                  >
+                    {quickVipSaving ? pick("جاري الحفظ...", "Saving...") : pick("حفظ أسعار VIP", "Save VIP Prices")}
+                  </Btn>
+                </div>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>
