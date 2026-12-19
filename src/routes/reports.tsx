@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { TabOverflowBar } from "@/components/ui/TabOverflowBar";
 import {
   Download,
   Sparkles,
@@ -588,33 +589,23 @@ function ReportsHubPage() {
       {/* 3. TAB 1: REPORTS CATALOG */}
       {activeTab === "catalog" && (
         <div className="space-y-6">
-          {/* Category Filter Pills */}
-          <div className="flex flex-wrap items-center gap-2">
-            {[
-              { id: "all", label: { ar: "جميع التقارير", en: "All Reports" } },
-              { id: "sales", label: { ar: "المبيعات والفواتير", en: "Sales & Invoices" } },
-              { id: "pos", label: { ar: "نقاط البيع والفروع", en: "Retail POS" } },
-              { id: "purchases", label: { ar: "المشتريات والتوريد", en: "Procurement" } },
-              { id: "inventory", label: { ar: "المخزون ونواقص الخامات", en: "Inventory" } },
-              { id: "manufacturing", label: { ar: "الإنتاج وسحب الخامات", en: "Manufacturing & Work Orders" } },
-              { id: "financial", label: { ar: "الدفتر العام والمالية", en: "General Ledger" } },
-              { id: "partners", label: { ar: "العملاء والموردون", en: "Partners" } },
-              { id: "hr", label: { ar: "الرواتب والقوى البشرية", en: "HR & Payroll" } },
-            ].map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setCatalogCategory(cat.id as any)}
-                className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all shadow-xs ${
-                  catalogCategory === cat.id
-                    ? "bg-[#064e3b] text-white shadow-md ring-1 ring-emerald-600/40 dark:bg-[#064e3b] dark:text-emerald-50"
-                    : "bg-secondary text-muted-foreground hover:bg-secondary/80 hover:text-foreground"
-                }`}
-              >
-                {lang === "ar" ? cat.label.ar : cat.label.en}
-              </button>
-            ))}
-          </div>
+          {/* Category Filter Tabs (first 4 inline, rest in dropdown) */}
+          <TabOverflowBar
+            maxVisible={4}
+            activeId={catalogCategory}
+            onSelect={(id) => setCatalogCategory(id as any)}
+            items={[
+              { id: "all", label: lang === "ar" ? "جميع التقارير" : "All Reports" },
+              { id: "sales", label: lang === "ar" ? "المبيعات والفواتير" : "Sales & Invoices" },
+              { id: "pos", label: lang === "ar" ? "نقاط البيع والفروع" : "Retail POS" },
+              { id: "purchases", label: lang === "ar" ? "المشتريات والتوريد" : "Procurement" },
+              { id: "inventory", label: lang === "ar" ? "المخزون ونواقص الخامات" : "Inventory" },
+              { id: "manufacturing", label: lang === "ar" ? "الإنتاج وسحب الخامات" : "Manufacturing & Work Orders" },
+              { id: "financial", label: lang === "ar" ? "الدفتر العام والمالية" : "General Ledger" },
+              { id: "partners", label: lang === "ar" ? "العملاء والموردون" : "Partners" },
+              { id: "hr", label: lang === "ar" ? "الرواتب والقوى البشرية" : "HR & Payroll" },
+            ]}
+          />
 
           {/* Standard Reports Grid */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
