@@ -1436,7 +1436,14 @@ export function useInventoryStore() {
   const upsertProductInternal = useCallback(async (prod: Omit<InventoryProduct, "id">, skipRefresh = false) => {
     const resolvedCategoryId = resolveValidCategoryId(prod.categoryId);
     const resolvedUnitId = resolveValidUnitId(prod.unitId);
-    const resolvedBranchId = isValidUuid(prod.branchId) ? prod.branchId! : null;
+    const resolvedBranchIds = Array.isArray(prod.branchIds)
+      ? prod.branchIds
+          .map((b) => String(b || "").trim())
+          .filter((b) => Boolean(b) && b.toLowerCase() !== "all" && isValidUuid(b))
+      : isValidUuid(prod.branchId)
+        ? [prod.branchId!]
+        : [];
+    const resolvedBranchId = resolvedBranchIds.length > 0 ? resolvedBranchIds[0] : (isValidUuid(prod.branchId) ? prod.branchId! : null);
     const resolvedImage =
       prod.image && !prod.image.includes("images.unsplash.com") ? prod.image : resolveProductImage(prod);
     const resolvedShowOnPos =
@@ -1473,6 +1480,7 @@ export function useInventoryStore() {
       image_url: resolvedImage || null,
       product_group: prod.group || null,
       branch_id: resolvedBranchId,
+      branch_ids: resolvedBranchIds,
       show_on_pos: resolvedShowOnPos,
       ...(prod.vipPrice !== undefined ? { vip_price: prod.vipPrice && prod.vipPrice > 0 ? prod.vipPrice : null } : {}),
       ...(prod.vipClientIds !== undefined ? { vip_client_ids: prod.vipClientIds } : {}),
@@ -1595,8 +1603,11 @@ export function useInventoryStore() {
     if (updates.branchIds !== undefined) {
       const cleanIds = updates.branchIds.filter((b) => isValidUuid(b));
       dbUpdate.branch_id = cleanIds.length > 0 ? cleanIds[0] : null;
+      dbUpdate.branch_ids = cleanIds;
     } else if (updates.branchId !== undefined) {
-      dbUpdate.branch_id = isValidUuid(updates.branchId) ? updates.branchId : null;
+      const single = isValidUuid(updates.branchId) ? updates.branchId : null;
+      dbUpdate.branch_id = single;
+      dbUpdate.branch_ids = single ? [single] : [];
     }
     if (updates.showOnPos !== undefined) dbUpdate.show_on_pos = updates.showOnPos;
     if (updates.vipPrice !== undefined) dbUpdate.vip_price = updates.vipPrice && updates.vipPrice > 0 ? updates.vipPrice : null;

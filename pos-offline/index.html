@@ -5722,7 +5722,7 @@
         }
 
         let [prodRes, catRes, stockRes, whRes, discRes, bomRes, bomLinesRes, csRes] = await Promise.all([
-          fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,reorder_level,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat,vip_price,vip_client_ids,vip_valid_until&order=name_ar&limit=5000", { headers, cache: "no-store" }).catch(() => null),
+          fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,reorder_level,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,branch_ids,product_group,vat,vip_price,vip_client_ids,vip_valid_until&order=name_ar&limit=5000", { headers, cache: "no-store" }).catch(() => null),
           fetch(SUPABASE_CONFIG.url + "/rest/v1/categories?select=id,code,name_ar,name_en&order=name_ar&limit=1000", { headers, cache: "no-store" }).catch(() => null),
           fetch(SUPABASE_CONFIG.url + "/rest/v1/stock_levels?select=product_id,warehouse_id,quantity&limit=10000", { headers, cache: "no-store" }).catch(() => null),
           fetch(SUPABASE_CONFIG.url + "/rest/v1/warehouses?select=id,code,name_ar,name_en&limit=1000", { headers, cache: "no-store" }).catch(() => null),
@@ -5738,7 +5738,7 @@
           if (refreshed) {
             headers = makeHdrs(refreshed);
             [prodRes, catRes, stockRes, whRes, discRes, bomRes, bomLinesRes, csRes] = await Promise.all([
-              fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,reorder_level,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,product_group,vat,vip_price,vip_client_ids,vip_valid_until&order=name_ar&limit=5000", { headers, cache: "no-store" }).catch(() => null),
+              fetch(SUPABASE_CONFIG.url + "/rest/v1/products?select=id,sku,name_ar,name_en,sale_price,cost_price,reorder_level,category_id,image_url,is_raw_material,is_active,show_on_pos,branch_id,branch_ids,product_group,vat,vip_price,vip_client_ids,vip_valid_until&order=name_ar&limit=5000", { headers, cache: "no-store" }).catch(() => null),
               fetch(SUPABASE_CONFIG.url + "/rest/v1/categories?select=id,code,name_ar,name_en&order=name_ar&limit=1000", { headers, cache: "no-store" }).catch(() => null),
               fetch(SUPABASE_CONFIG.url + "/rest/v1/stock_levels?select=product_id,warehouse_id,quantity&limit=10000", { headers, cache: "no-store" }).catch(() => null),
               fetch(SUPABASE_CONFIG.url + "/rest/v1/warehouses?select=id,code,name_ar,name_en&limit=1000", { headers, cache: "no-store" }).catch(() => null),
