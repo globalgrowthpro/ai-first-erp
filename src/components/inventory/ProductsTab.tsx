@@ -22,6 +22,7 @@ import {
   ChevronDown,
   Sparkles,
   Star,
+  DollarSign,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { safeDownloadWorkbook, generateProductsBlankTemplate } from "@/lib/excel-utils";
@@ -53,6 +54,7 @@ import {
   getEffectiveProductBranchIds,
 } from "@/lib/inventory-store";
 import { usePartnersStore } from "@/lib/partners-store";
+import { PriceExcelImportModal, type PriceImportMode } from "@/components/inventory/PriceExcelImportModal";
 
 interface ProductsTabProps {
   products: InventoryProduct[];
@@ -155,6 +157,8 @@ export function ProductsTab({
   const [editingProduct, setEditingProduct] = useState<InventoryProduct | null>(null);
   const [deleteCandidate, setDeleteCandidate] = useState<InventoryProduct | null>(null);
   const [vipModalProduct, setVipModalProduct] = useState<InventoryProduct | null>(null);
+  const [priceImportModalOpen, setPriceImportModalOpen] = useState(false);
+  const [priceImportMode, setPriceImportMode] = useState<PriceImportMode>("price");
   const [quickVipPrice, setQuickVipPrice] = useState<string>("");
   const [quickVipEntries, setQuickVipEntries] = useState<{ clientKey: string; price: string }[]>([]);
   const [quickVipNewClient, setQuickVipNewClient] = useState<string>("");
@@ -1676,6 +1680,60 @@ export function ProductsTab({
                           {pick(
                             "رفع ملفك المكتمل واستيراد الأصناف مع التحقق والمعاينة قبل الحفظ",
                             "Upload your filled Excel file with validation & preview"
+                          )}
+                        </p>
+                      </div>
+                    </button>
+
+                    <div className="h-px bg-border/50 my-1" />
+
+                    {/* Option: Price Only Excel Update */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsImportDropdownOpen(false);
+                        setPriceImportMode("price");
+                        setPriceImportModalOpen(true);
+                      }}
+                      className="w-full flex items-start gap-2.5 p-2 rounded-lg hover:bg-blue-500/10 transition-colors text-start cursor-pointer group"
+                    >
+                      <div className="size-8 rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
+                        <DollarSign className="size-4" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-xs font-bold text-foreground">
+                          {pick("تحديث الأسعار فقط (SKU + Price)", "Update Prices Only (SKU + Price)")}
+                        </div>
+                        <p className="text-[10px] text-muted-foreground mt-0.5 leading-tight">
+                          {pick(
+                            "تحديث سعر البيع فقط دون لمس الفروع أو المخزون أو الأسماء",
+                            "Updates sale price only — never touches branches, stock, or names"
+                          )}
+                        </p>
+                      </div>
+                    </button>
+
+                    {/* Option: VIP Price Excel Update */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsImportDropdownOpen(false);
+                        setPriceImportMode("vip");
+                        setPriceImportModalOpen(true);
+                      }}
+                      className="w-full flex items-start gap-2.5 p-2 rounded-lg hover:bg-amber-500/10 transition-colors text-start cursor-pointer group"
+                    >
+                      <div className="size-8 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
+                        <Star className="size-4" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-xs font-bold text-foreground">
+                          {pick("تحديث أسعار VIP (SKU + VIP + Client)", "Update VIP Prices (SKU + VIP + Client)")}
+                        </div>
+                        <p className="text-[10px] text-muted-foreground mt-0.5 leading-tight">
+                          {pick(
+                            "رفع ملف يحتوي على SKU و Price و VIP Price و Client مع معاينة قبل الحفظ",
+                            "Upload SKU, Price, VIP Price & Client with preview before saving"
                           )}
                         </p>
                       </div>
@@ -4503,6 +4561,15 @@ export function ProductsTab({
           )}
         </DialogContent>
       </Dialog>
+
+      <PriceExcelImportModal
+        open={priceImportModalOpen}
+        initialMode={priceImportMode}
+        products={products}
+        clients={allClientOptions}
+        onClose={() => setPriceImportModalOpen(false)}
+        onUpdateProduct={onUpdateProduct}
+      />
     </div>
   );
 }
