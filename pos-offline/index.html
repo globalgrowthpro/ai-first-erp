@@ -5788,7 +5788,10 @@
             (cloudCategories || []).forEach(c => { catDict[c.id] = c; });
 
             const branchId = typeof resolveBranchId === "function" ? resolveBranchId() : "korba";
-            const matchedBranchObj = typeof matchBranchFromList === "function" ? matchBranchFromList(currentBranchName || branchId) : null;
+            const matchedBranchObj =
+              typeof matchBranchFromList === "function"
+                ? (matchBranchFromList(currentBranchName) || matchBranchFromList(branchId))
+                : null;
             const branchUuid = matchedBranchObj && matchedBranchObj.id ? matchedBranchObj.id : null;
             const branchWhIds = new Set(
               (cloudWarehouses || [])
@@ -5858,6 +5861,8 @@
                     .map(x => String(x || "").trim().toLowerCase())
                     .filter(x => x && x !== "all");
                 if (assignedList.length === 0) return true;
+                const onlyUuids = assignedList.every(b => /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(b));
+                if (onlyUuids && !branchUuidLow) return true;
                 return assignedList.some(b => activeBranchKeys.has(b));
               })
               .map(p => {

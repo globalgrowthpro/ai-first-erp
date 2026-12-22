@@ -1506,12 +1506,21 @@ export function PosPage() {
     // POS items: only show_on_pos enabled, non-raw-material products
     // Strict Branch filter: if a product is linked to one or more specific branches,
     // ONLY show it in those branches' POS and NEVER in any other branch!
+    const hasResolvedDbBranchUuid = Boolean(
+      matchedDbBranch?.id ||
+      (activeBranch?.id && /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(activeBranch.id)))
+    );
     const sellable = inventoryProducts.filter((p) => {
       if (p.isRawMaterial) return false;
       // showOnPos defaults to true when undefined (backward compat with older seed data)
       if (p.showOnPos === false) return false;
       const prodBranches = getEffectiveProductBranchIds(p);
       if (prodBranches.length > 0) {
+        // Avoid falsely hiding UUID-assigned products while dbBranches is still loading
+        const onlyUuids = prodBranches.every((br) => /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(br));
+        if (onlyUuids && !hasResolvedDbBranchUuid && dbBranches.length === 0) {
+          return true;
+        }
         if (!prodBranches.some((br) => activeBranchKeys.has(br))) return false;
       }
       return true;

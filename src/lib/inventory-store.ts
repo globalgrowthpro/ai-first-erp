@@ -901,6 +901,86 @@ function notify() {
   });
 }
 
+const BRANCH_ASSIGNMENTS_CACHE_KEY = "wazeer_erp_product_branch_assignments_v1";
+
+function readCachedBranchAssignments(): Record<string, string[]> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(BRANCH_ASSIGNMENTS_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed as Record<string, string[]>;
+      }
+    }
+  } catch {}
+  return {};
+}
+
+function writeCachedBranchAssignments(map: Record<string, string[]>) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(BRANCH_ASSIGNMENTS_CACHE_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+// Serialized write queue so rapid / bulk product edits never race and overwrite each other
+let branchAssignmentsQueue: Promise<void> = Promise.resolve();
+const pendingBranchAssignmentPatches = new Map<string, string[] | null>();
+
+function queueBranchAssignmentSync(skuKey: string, cleanIds: string[]): Promise<void> {
+  const key = skuKey.trim().toUpperCase();
+  if (!key) return Promise.resolve();
+
+  // Immediately update local cache & pending patch map
+  const cached = readCachedBranchAssignments();
+  if (cleanIds.length > 0) {
+    cached[key] = cleanIds;
+    pendingBranchAssignmentPatches.set(key, cleanIds);
+  } else {
+    delete cached[key];
+    pendingBranchAssignmentPatches.set(key, null);
+  }
+  writeCachedBranchAssignments(cached);
+
+  branchAssignmentsQueue = branchAssignmentsQueue.then(async () => {
+    try {
+      const { data: csRow, error: csErr } = (await supabase
+        .from("company_settings")
+        .select("id, branding")
+        .limit(1)
+        .maybeSingle()) as { data: any; error: any };
+      if (csErr || !csRow?.id) return;
+
+      const branding = csRow.branding || {};
+      const nextMap: Record<string, string[]> = { ...(branding.productBranchAssignments || {}) };
+
+      // Apply all pending patches collected before this write so nothing is lost
+      for (const [patchSku, patchIds] of pendingBranchAssignmentPatches.entries()) {
+        if (patchIds && patchIds.length > 0) {
+          nextMap[patchSku] = patchIds;
+        } else {
+          delete nextMap[patchSku];
+        }
+      }
+
+      const { error: updErr } = await supabase
+        .from("company_settings")
+        .update({ branding: { ...branding, productBranchAssignments: nextMap } } as any)
+        .eq("id", csRow.id);
+
+      if (!updErr) {
+        pendingBranchAssignmentPatches.clear();
+        writeCachedBranchAssignments(nextMap);
+      }
+    } catch (err) {
+      console.warn("Serialized multi-branch assignment sync warning:", err);
+    }
+  });
+
+  return branchAssignmentsQueue;
+}
+
 // Fetch all live records directly from Supabase Database
 export async function fetchDatabaseState() {
   try {
@@ -915,8 +995,21 @@ export async function fetchDatabaseState() {
       supabase.from("stock_moves").select("*", { count: "exact" }).order("moved_at", { ascending: false }).limit(1000),
       supabase.from("company_settings").select("branding").limit(1).maybeSingle(),
     ]);
-    const multiBranchMap: Record<string, string[]> =
-      ((csRes?.data as any)?.branding?.productBranchAssignments as Record<string, string[]>) || {};
+    const liveBranchMap = (csRes?.data as any)?.branding?.productBranchAssignments as Record<string, string[]> | undefined;
+    const multiBranchMap: Record<string, string[]> = (() => {
+      if (!csRes?.error && liveBranchMap && typeof liveBranchMap === "object" && Object.keys(liveBranchMap).length > 0) {
+        const merged: Record<string, string[]> = { ...liveBranchMap };
+        // Preserve any in-flight optimistic edits not yet flushed to Supabase
+        for (const [patchSku, patchIds] of pendingBranchAssignmentPatches.entries()) {
+          if (patchIds && patchIds.length > 0) merged[patchSku] = patchIds;
+          else delete merged[patchSku];
+        }
+        writeCachedBranchAssignments(merged);
+        return merged;
+      }
+      // Fallback to cached map if company_settings timed out / failed / blocked by RLS
+      return readCachedBranchAssignments();
+    })();
 
     if (branchRes.data) {
       dbBranches = branchRes.data.map((b: any) => ({
@@ -1445,39 +1538,18 @@ export function useInventoryStore() {
     saveVatRule(prod.sku, finalVat);
     if (savedRow?.id) saveVatRule(savedRow.id, finalVat);
 
-    // Sync multi-branch assignments into company_settings.branding.productBranchAssignments
+    // Sync multi-branch assignments into company_settings.branding.productBranchAssignments (serialized queue)
     if (prod.branchIds !== undefined || prod.branchId !== undefined) {
-      try {
-        const skuKey = String(prod.sku || "").trim().toUpperCase();
-        if (skuKey) {
-          const cleanIds = Array.isArray(prod.branchIds)
-            ? prod.branchIds
-                .map((b) => String(b || "").trim())
-                .filter((b) => Boolean(b) && b.toLowerCase() !== "all" && isValidUuid(b))
-            : resolvedBranchId
-              ? [resolvedBranchId]
-              : [];
-          const { data: csRow } = (await supabase
-            .from("company_settings")
-            .select("id, branding")
-            .limit(1)
-            .maybeSingle()) as { data: any };
-          if (csRow?.id) {
-            const branding = csRow.branding || {};
-            const map = { ...(branding.productBranchAssignments || {}) };
-            if (cleanIds.length > 0) {
-              map[skuKey] = cleanIds;
-            } else {
-              delete map[skuKey];
-            }
-            await supabase
-              .from("company_settings")
-              .update({ branding: { ...branding, productBranchAssignments: map } } as any)
-              .eq("id", csRow.id);
-          }
-        }
-      } catch (err) {
-        console.warn("upsertProduct multi-branch sync warning:", err);
+      const skuKey = String(prod.sku || "").trim().toUpperCase();
+      if (skuKey) {
+        const cleanIds = Array.isArray(prod.branchIds)
+          ? prod.branchIds
+              .map((b) => String(b || "").trim())
+              .filter((b) => Boolean(b) && b.toLowerCase() !== "all" && isValidUuid(b))
+          : resolvedBranchId
+            ? [resolvedBranchId]
+            : [];
+        await queueBranchAssignmentSync(skuKey, cleanIds);
       }
     }
 
@@ -1554,38 +1626,17 @@ export function useInventoryStore() {
     dbProducts = dbProducts.map((p) => (p.id === id ? { ...p, ...normalizedUpdates } : p));
     notify();
 
-    // Persist multi-branch assignments into company_settings.branding.productBranchAssignments
+    // Persist multi-branch assignments into company_settings.branding.productBranchAssignments (serialized queue)
     if (updates.branchIds !== undefined || updates.branchId !== undefined) {
-      try {
-        const skuKey = String(updates.sku || prevProd?.sku || "").trim().toUpperCase();
-        if (skuKey) {
-          const { data: csRow } = (await supabase
-            .from("company_settings")
-            .select("id, branding")
-            .limit(1)
-            .maybeSingle()) as { data: any };
-          if (csRow?.id) {
-            const branding = csRow.branding || {};
-            const map = { ...(branding.productBranchAssignments || {}) };
-            const finalList =
-              cleanBranchIds !== undefined
-                ? cleanBranchIds
-                : updates.branchId && isValidUuid(updates.branchId)
-                  ? [updates.branchId]
-                  : [];
-            if (finalList.length > 0) {
-              map[skuKey] = finalList;
-            } else {
-              delete map[skuKey];
-            }
-            await supabase
-              .from("company_settings")
-              .update({ branding: { ...branding, productBranchAssignments: map } } as any)
-              .eq("id", csRow.id);
-          }
-        }
-      } catch (err) {
-        console.warn("Multi-branch assignment sync warning:", err);
+      const skuKey = String(updates.sku || prevProd?.sku || "").trim().toUpperCase();
+      if (skuKey) {
+        const finalList =
+          cleanBranchIds !== undefined
+            ? cleanBranchIds
+            : updates.branchId && isValidUuid(updates.branchId)
+              ? [updates.branchId]
+              : [];
+        await queueBranchAssignmentSync(skuKey, finalList);
       }
     }
 
