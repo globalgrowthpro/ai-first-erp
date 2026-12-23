@@ -10196,12 +10196,16 @@
           }
         }
 
-        // Cache and apply per-branch receipt logos (falls back to company logo when empty)
+        // Cache and apply per-branch receipt logos & custom text (falls back to company defaults when empty)
         try {
           const cloudBrLogos = (cs.branding && cs.branding.branchLogos && typeof cs.branding.branchLogos === "object")
             ? cs.branding.branchLogos
             : {};
           localStorage.setItem("wazeer_pos_branch_logos_v1", JSON.stringify(cloudBrLogos));
+          const cloudBrBranding = (cs.branding && cs.branding.branchReceiptBranding && typeof cs.branding.branchReceiptBranding === "object")
+            ? cs.branding.branchReceiptBranding
+            : {};
+          localStorage.setItem("wazeer_pos_branch_branding_v1", JSON.stringify(cloudBrBranding));
         } catch (e) {}
         if (typeof applyReceiptBranchLogo === "function") applyReceiptBranchLogo();
       };
@@ -10230,13 +10234,16 @@
       try {
         const img = document.getElementById("rcpt-branch-logo");
         const container = document.getElementById("rcpt-logo-container");
-        if (!img || !container) return;
-
         let branchLogos = {};
+        let branchBranding = {};
         let companyLogo = "wazeer-logo.png";
+        let defaultNameAr = "";
+        let defaultNameEn = "";
         try {
           const cachedCs = JSON.parse(localStorage.getItem("wazeer_pos_company_settings") || "null");
           if (cachedCs) {
+            defaultNameAr = cachedCs.name_ar || "";
+            defaultNameEn = cachedCs.name_en || "";
             if (cachedCs.logo_url && String(cachedCs.logo_url).trim()) {
               const raw = String(cachedCs.logo_url).trim();
               companyLogo = (raw.startsWith("data:") || raw.startsWith("http://") || raw.startsWith("https://"))
@@ -10245,6 +10252,9 @@
             }
             if (cachedCs.branding && cachedCs.branding.branchLogos && typeof cachedCs.branding.branchLogos === "object") {
               branchLogos = { ...cachedCs.branding.branchLogos };
+            }
+            if (cachedCs.branding && cachedCs.branding.branchReceiptBranding && typeof cachedCs.branding.branchReceiptBranding === "object") {
+              branchBranding = { ...cachedCs.branding.branchReceiptBranding };
             }
           }
         } catch (e) {}
@@ -10256,6 +10266,13 @@
           }
         } catch (e) {}
 
+        try {
+          const cachedBrBranding = JSON.parse(localStorage.getItem("wazeer_pos_branch_branding_v1") || "null");
+          if (cachedBrBranding && typeof cachedBrBranding === "object") {
+            branchBranding = { ...branchBranding, ...cachedBrBranding };
+          }
+        } catch (e) {}
+
         const keys = [
           typeof currentBranchId !== "undefined" ? currentBranchId : "",
           typeof currentBranchCode !== "undefined" ? currentBranchCode : "",
@@ -10264,24 +10281,45 @@
         ].map((k) => String(k || "").trim().toLowerCase()).filter(Boolean);
 
         let customLogo = "";
+        let customBrand = null;
         for (const k of keys) {
-          if (branchLogos[k] && String(branchLogos[k]).trim()) {
+          if (!customLogo && branchLogos[k] && String(branchLogos[k]).trim()) {
             customLogo = String(branchLogos[k]).trim();
-            break;
+          }
+          if (!customBrand && branchBranding[k] && typeof branchBranding[k] === "object") {
+            customBrand = branchBranding[k];
           }
         }
 
-        const finalLogo = customLogo || companyLogo;
-        if (!finalLogo) {
-          container.style.display = "none";
-          return;
+        const finalLogo = (customBrand && customBrand.logoUrl && String(customBrand.logoUrl).trim()) || customLogo || companyLogo;
+        if (img && container) {
+          if (!finalLogo) {
+            container.style.display = "none";
+          } else {
+            container.style.display = "";
+            img.onerror = function() {
+              this.onerror = null;
+              this.src = companyLogo || "wazeer-logo.png";
+            };
+            img.src = finalLogo;
+          }
         }
-        container.style.display = "";
-        img.onerror = function() {
-          this.onerror = null;
-          this.src = companyLogo || "wazeer-logo.png";
-        };
-        img.src = finalLogo;
+
+        // Apply custom branch receipt name & subtitle text (fallback to company defaults)
+        const bt = document.getElementById("rcpt-brand-title");
+        const csEl = document.getElementById("rcpt-company-sub");
+        const brEl = document.getElementById("rcpt-branch-name");
+        if (bt) {
+          const nextTitle = (customBrand && customBrand.nameAr) || defaultNameAr;
+          if (nextTitle) bt.textContent = nextTitle;
+        }
+        if (csEl) {
+          const nextSub = (customBrand && customBrand.nameEn) || defaultNameEn;
+          if (nextSub) csEl.textContent = nextSub;
+        }
+        if (brEl && customBrand && customBrand.branchSubtitle) {
+          brEl.textContent = customBrand.branchSubtitle;
+        }
       } catch (e) {}
     }
 

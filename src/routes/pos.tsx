@@ -90,10 +90,12 @@ import { formatOrderDateTimeEnglish } from "@/lib/pos-orders-store";
 import { useDiscountsStore } from "@/lib/discounts-store";
 import {
   BRANCH_LOGOS_UPDATED_EVENT,
-  fetchBranchLogos,
+  fetchBranchReceiptData,
   readCachedBranchLogos,
-  resolveBranchReceiptLogo,
+  readCachedBranchReceiptBranding,
+  resolveBranchReceiptBranding,
   type BranchLogoMap,
+  type BranchReceiptBrandingMap,
 } from "@/lib/branch-logos";
 import { usePosBusinessDayStore } from "@/lib/pos-business-day-store";
 import { useBranchInventoryStore } from "@/lib/branch-inventory-store";
@@ -1908,18 +1910,25 @@ export function PosPage() {
   // Receipt Modal
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [branchLogos, setBranchLogos] = useState<BranchLogoMap>(() => readCachedBranchLogos());
+  const [branchBranding, setBranchBranding] = useState<BranchReceiptBrandingMap>(() =>
+    readCachedBranchReceiptBranding()
+  );
 
   useEffect(() => {
     let active = true;
-    fetchBranchLogos().then((map) => {
-      if (active) setBranchLogos(map);
+    fetchBranchReceiptData().then(({ logos, branding }) => {
+      if (!active) return;
+      setBranchLogos(logos);
+      setBranchBranding(branding);
     });
     const onUpdate = (e: Event) => {
-      const detail = (e as CustomEvent<BranchLogoMap>).detail;
-      if (detail && typeof detail === "object") {
-        setBranchLogos(detail);
+      const detail = (e as CustomEvent<{ logos?: BranchLogoMap; branding?: BranchReceiptBrandingMap }>).detail;
+      if (detail && detail.logos) {
+        setBranchLogos(detail.logos);
+        if (detail.branding) setBranchBranding(detail.branding);
       } else {
         setBranchLogos(readCachedBranchLogos());
+        setBranchBranding(readCachedBranchReceiptBranding());
       }
     };
     window.addEventListener(BRANCH_LOGOS_UPDATED_EVENT, onUpdate);
@@ -4553,50 +4562,59 @@ export function PosPage() {
             {/* Authentic 80mm Xprinter Receipt Content */}
             <div id="printable-receipt" className="flex-1 overflow-y-auto p-3.5 font-sans font-bold text-black bg-white select-text space-y-2.5 text-xs leading-relaxed">
               {/* Receipt Header */}
-              <div className="text-center space-y-1.5 border-b border-dashed border-zinc-400 pb-3">
-                {(() => {
-                  const matchedRcptDbBranch = dbBranches.find(
-                    (b: any) =>
-                      b.id === lastCompletedOrder.branch.id ||
-                      b.code?.toLowerCase() === lastCompletedOrder.branch.id?.toLowerCase() ||
-                      b.name_ar?.trim() === lastCompletedOrder.branch.ar?.trim()
-                  );
-                  const { logoUrl: effectiveReceiptLogo } = resolveBranchReceiptLogo(
-                    [
-                      lastCompletedOrder.branch.id,
-                      matchedRcptDbBranch?.id,
-                      matchedRcptDbBranch?.code,
-                    ],
-                    branchLogos,
-                    settings.logoUrl
-                  );
-                  if (!effectiveReceiptLogo) return null;
-                  return (
-                    <div className="flex justify-center mb-1">
-                      <img
-                        src={effectiveReceiptLogo}
-                        alt={lang === "ar" ? settings.nameAr : settings.nameEn}
-                        className="h-12 w-auto max-w-[160px] object-contain"
-                      />
-                    </div>
-                  );
-                })()}
-                <h2 className="text-base font-black tracking-tight font-sans">
-                  {settings.nameAr || "شركة وزير الحلو للحلويات والمواد الغذائية"}
-                </h2>
-                <p className="text-[11px] font-sans font-bold">
-                  {settings.nameEn || "Wazeer El-Helw Pastry & Desserts"}
-                </p>
-                <p className="text-[10px]">
-                  {pick(lastCompletedOrder.branch.ar, lastCompletedOrder.branch.en)}
-                </p>
-                <p className="text-[10px] font-mono">
-                  Tel: {lastCompletedOrder.branch.phone || settings.phone || "+20 100 112 0000"}
-                </p>
-                <p className="text-[9px] text-zinc-700">
-                  ب.ض: {settings.taxNumber || "492-810-332"} • س.ت: {settings.commercialRegister || "89412"}
-                </p>
-              </div>
+              {(() => {
+                const matchedRcptDbBranch = dbBranches.find(
+                  (b: any) =>
+                    b.id === lastCompletedOrder.branch.id ||
+                    b.code?.toLowerCase() === lastCompletedOrder.branch.id?.toLowerCase() ||
+                    b.name_ar?.trim() === lastCompletedOrder.branch.ar?.trim()
+                );
+                const rcptBrand = resolveBranchReceiptBranding(
+                  [
+                    lastCompletedOrder.branch.id,
+                    matchedRcptDbBranch?.id,
+                    matchedRcptDbBranch?.code,
+                  ],
+                  branchLogos,
+                  branchBranding,
+                  {
+                    logoUrl: settings.logoUrl,
+                    nameAr: settings.nameAr || "شركة وزير الحلو للحلويات والمواد الغذائية",
+                    nameEn: settings.nameEn || "Wazeer El-Helw Pastry & Desserts",
+                    branchSubtitle: pick(lastCompletedOrder.branch.ar, lastCompletedOrder.branch.en),
+                    phone: lastCompletedOrder.branch.phone || settings.phone || "+20 100 112 0000",
+                    footerText: "",
+                  }
+                );
+                return (
+                  <div className="text-center space-y-1.5 border-b border-dashed border-zinc-400 pb-3">
+                    {rcptBrand.logoUrl && (
+                      <div className="flex justify-center mb-1">
+                        <img
+                          src={rcptBrand.logoUrl}
+                          alt={rcptBrand.nameAr}
+                          className="h-12 w-auto max-w-[160px] object-contain"
+                        />
+                      </div>
+                    )}
+                    <h2 className="text-base font-black tracking-tight font-sans">
+                      {rcptBrand.nameAr}
+                    </h2>
+                    <p className="text-[11px] font-sans font-bold">
+                      {rcptBrand.nameEn}
+                    </p>
+                    <p className="text-[10px]">
+                      {rcptBrand.branchSubtitle}
+                    </p>
+                    <p className="text-[10px] font-mono">
+                      Tel: {rcptBrand.phone}
+                    </p>
+                    <p className="text-[9px] text-zinc-700">
+                      ب.ض: {settings.taxNumber || "492-810-332"} • س.ت: {settings.commercialRegister || "89412"}
+                    </p>
+                  </div>
+                );
+              })()}
 
               {/* Order Meta */}
               <div className="text-[10px] space-y-0.5 border-b border-dashed border-zinc-400 pb-2">
@@ -4756,7 +4774,25 @@ export function PosPage() {
                 </div>
                 <div className="space-y-0.5">
                   <p className="text-[10px] font-sans font-black">
-                    شكراً لزيارتكم — وزير الحلو أصل الطعم الملكي!
+                    {(() => {
+                      const matchedRcptDbBranch = dbBranches.find(
+                        (b: any) =>
+                          b.id === lastCompletedOrder.branch.id ||
+                          b.code?.toLowerCase() === lastCompletedOrder.branch.id?.toLowerCase() ||
+                          b.name_ar?.trim() === lastCompletedOrder.branch.ar?.trim()
+                      );
+                      const { footerText } = resolveBranchReceiptBranding(
+                        [
+                          lastCompletedOrder.branch.id,
+                          matchedRcptDbBranch?.id,
+                          matchedRcptDbBranch?.code,
+                        ],
+                        branchLogos,
+                        branchBranding,
+                        { footerText: "شكراً لزيارتكم — وزير الحلو أصل الطعم الملكي!" }
+                      );
+                      return footerText;
+                    })()}
                   </p>
                   <p className="text-[9px] text-zinc-600 font-mono">
                     *** فاتورة ضريبية إلكترونية معتمدة (ETA E-Receipt) ***
