@@ -104,6 +104,12 @@ export function canAccessPage(user: RbacUserLike, path: string): boolean {
   }
   if (isAdmin) return true;
 
+  // Branch Managers must NOT access the full multi-branch Call Center workspace (/call-center).
+  // They only get their branch-scoped incoming orders screen (/branch-call-center-orders).
+  if (normalizedPath === "/call-center" && user.role === "branch_manager") {
+    return false;
+  }
+
   const pages = getEffectiveAllowedPages(user);
   if (pages.includes("*")) return true;
 

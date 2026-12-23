@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   Headphones,
   Plus,
@@ -53,7 +53,15 @@ type CallCenterScreen =
 
 function CallCenterPage() {
   const { pick, n } = useI18n();
+  const navigate = useNavigate();
   const { currentUser } = useAuthStore();
+
+  // Branch managers only get their own branch orders screen, never the all-branches Call Center
+  useEffect(() => {
+    if (currentUser.role === "branch_manager") {
+      void navigate({ to: "/branch-call-center-orders", replace: true });
+    }
+  }, [currentUser.role, navigate]);
   const { branches, products, categories } = useInventoryStore();
   const { partners } = usePartnersStore();
   const {
