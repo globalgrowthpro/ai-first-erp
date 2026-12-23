@@ -452,9 +452,11 @@ export function DeliveryZonesTab({
     const d = new Date(iso);
     if (isNaN(d.getTime())) return { date: "—", time: "" };
     const date = d.toISOString().slice(0, 10);
-    const time = d.toLocaleTimeString(lang === "ar" ? "ar-EG" : "en-US", {
+    const time = d.toLocaleTimeString("en-US", {
+      timeZone: "Africa/Cairo",
       hour: "2-digit",
       minute: "2-digit",
+      hour12: true,
     });
     return { date, time };
   };

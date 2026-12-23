@@ -175,7 +175,15 @@ export function CallCenterDashboardTab({
   const handleExportExcel = () => {
     const rows = tableOrders.map((o) => ({
       [pick("رقم الأوردر", "Order #")]: o.orderNumber,
-      [pick("الوقت", "Time")]: new Date(o.createdAt).toLocaleString(),
+      [pick("الوقت", "Time")]: new Date(o.createdAt).toLocaleString("en-US", {
+        timeZone: "Africa/Cairo",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      }),
       [pick("العميل", "Customer")]: o.customerName,
       [pick("الهاتف", "Phone")]: o.phonePrimary,
       [pick("الفرع", "Branch")]: pick(o.branchNameAr, o.branchNameEn),
@@ -538,8 +546,13 @@ export function CallCenterDashboardTab({
                         #{ord.orderNumber}
                       </button>
                     </td>
-                    <td className="p-3 font-mono text-muted-foreground whitespace-nowrap">
-                      {new Date(ord.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    <td className="p-3 font-mono text-muted-foreground whitespace-nowrap" dir="ltr">
+                      {new Date(ord.createdAt).toLocaleTimeString("en-US", {
+                        timeZone: "Africa/Cairo",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        hour12: true,
+                      })}
                     </td>
                     <td className="p-3 font-bold text-foreground">{ord.customerName}</td>
                     <td className="p-3 font-mono">
