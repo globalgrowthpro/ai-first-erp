@@ -53,6 +53,10 @@ import { BranchInventoryPanel } from "@/components/branch/BranchInventoryPanel";
 import { useCallCenterStore, playCallCenterChime, orderMatchesBranch } from "@/lib/call-center-store";
 import { BranchCallCenterOrdersTab } from "@/components/call-center/BranchCallCenterOrdersTab";
 import { BranchDriversTab } from "@/components/call-center/BranchDriversTab";
+import {
+  IncomingOrderPopupModal,
+  type IncomingCcOrderAlert,
+} from "@/components/call-center/IncomingOrderPopupModal";
 import { TabOverflowBar } from "@/components/ui/TabOverflowBar";
 
 const BM_CAIRO_YMD_FMT = new Intl.DateTimeFormat("en-CA", {
@@ -287,9 +291,10 @@ function BranchManagerPage() {
     refreshStockMoves,
   } = useInventoryStore();
 
-  // Live Call Center notifications (Realtime + 10s fallback polling, sound chime, toast, header bell)
+  // Live Call Center notifications (Realtime + 10s fallback polling, sound chime, toast, header bell, popup modal)
   const seenCcOrdersRef = useRef<Map<string, string>>(new Map());
   const ccBaselineReadyRef = useRef(false);
+  const [incomingCcAlert, setIncomingCcAlert] = useState<IncomingCcOrderAlert | null>(null);
 
   const notifyIncomingCcOrder = (
     payload: {
@@ -297,6 +302,11 @@ function BranchManagerPage() {
       orderNumber: string;
       branchId: string;
       customerName: string;
+      phonePrimary?: string;
+      zoneNameAr?: string;
+      zoneNameEn?: string;
+      address?: string;
+      items?: any[];
       totalAmount: number;
       status: string;
     },
@@ -306,6 +316,18 @@ function BranchManagerPage() {
     if (!orderMatchesBranch(payload, selectedBranchId, invBranches)) return;
 
     playCallCenterChime();
+    setIncomingCcAlert({
+      id: payload.id,
+      orderNumber: payload.orderNumber,
+      branchId: payload.branchId,
+      customerName: payload.customerName,
+      phonePrimary: payload.phonePrimary,
+      zoneName: pick(payload.zoneNameAr || "", payload.zoneNameEn || "") || undefined,
+      address: payload.address,
+      totalAmount: payload.totalAmount,
+      itemsCount: Array.isArray(payload.items) ? payload.items.length : undefined,
+      isUpdate,
+    });
 
     const titleAr = isUpdate
       ? `تم تعديل أوردر كول سنتر #${payload.orderNumber}`
@@ -2496,6 +2518,15 @@ function BranchManagerPage() {
           </div>,
           document.body
         )}
+
+      <IncomingOrderPopupModal
+        order={incomingCcAlert}
+        onDismiss={() => setIncomingCcAlert(null)}
+        onViewOrder={() => {
+          setIncomingCcAlert(null);
+          setActiveTab("call_center_orders");
+        }}
+      />
     </div>
   );
 }

@@ -90,6 +90,15 @@ import { formatOrderDateTimeEnglish } from "@/lib/pos-orders-store";
 import { useDiscountsStore } from "@/lib/discounts-store";
 import { usePosBusinessDayStore } from "@/lib/pos-business-day-store";
 import { useBranchInventoryStore } from "@/lib/branch-inventory-store";
+import {
+  useCallCenterStore,
+  orderMatchesBranch,
+  playCallCenterChime,
+} from "@/lib/call-center-store";
+import {
+  IncomingOrderPopupModal,
+  type IncomingCcOrderAlert,
+} from "@/components/call-center/IncomingOrderPopupModal";
 
 export const Route = createFileRoute("/pos")({
   head: () => ({
@@ -1755,6 +1764,122 @@ export function PosPage() {
   const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null);
   const canManagePaymentMethods =
     currentUser.role === "admin" || currentUser.role === "manager";
+
+  // Live Call Center incoming order alerts on POS (sound + header bell + toast + popup modal)
+  const { orders: ccOrders, refresh: refreshCcOrders } = useCallCenterStore();
+  const [incomingCcAlert, setIncomingCcAlert] = useState<IncomingCcOrderAlert | null>(null);
+  const seenCcPosRef = useRef<Map<string, string>>(new Map());
+  const ccPosBaselineReadyRef = useRef(false);
+
+  const notifyPosCcOrder = useCallback(
+    (
+      payload: {
+        id: string;
+        orderNumber: string;
+        branchId: string;
+        customerName: string;
+        phonePrimary?: string;
+        zoneNameAr?: string;
+        zoneNameEn?: string;
+        address?: string;
+        items?: any[];
+        totalAmount: number;
+        status: string;
+      },
+      isUpdate = false
+    ) => {
+      if (payload.status === "draft") return;
+      const targetBr = activeBranch?.id || selectedBranch?.id || "all";
+      if (!orderMatchesBranch(payload, targetBr, dbBranches)) return;
+
+      playCallCenterChime();
+      setIncomingCcAlert({
+        id: payload.id,
+        orderNumber: payload.orderNumber,
+        branchId: payload.branchId,
+        customerName: payload.customerName,
+        phonePrimary: payload.phonePrimary,
+        zoneName: pick(payload.zoneNameAr || "", payload.zoneNameEn || "") || undefined,
+        address: payload.address,
+        totalAmount: payload.totalAmount,
+        itemsCount: Array.isArray(payload.items) ? payload.items.length : undefined,
+        isUpdate,
+      });
+
+      const titleAr = isUpdate
+        ? `تعديل أوردر كول سنتر #${payload.orderNumber}`
+        : `أوردر كول سنتر جديد #${payload.orderNumber}`;
+      const titleEn = isUpdate
+        ? `Call Center Order Updated #${payload.orderNumber}`
+        : `New Call Center Order #${payload.orderNumber}`;
+      const descAr = `${payload.customerName} — الإجمالي: ${money(payload.totalAmount)}`;
+      const descEn = `${payload.customerName} — Total: ${money(payload.totalAmount)}`;
+
+      toast.info(pick(titleAr, titleEn), {
+        description: pick(descAr, descEn),
+        duration: 8000,
+      });
+
+      window.dispatchEvent(
+        new CustomEvent("hafez-system-notification", {
+          detail: {
+            id: `cc-pos-${payload.id}-${isUpdate ? Date.now() : "new"}`,
+            title: { ar: titleAr, en: titleEn },
+            desc: { ar: descAr, en: descEn },
+            time: { ar: "الآن", en: "Just now" },
+            type: isUpdate ? "info" : "success",
+            read: false,
+          },
+        })
+      );
+    },
+    [activeBranch?.id, selectedBranch?.id, dbBranches, pick, money]
+  );
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      void refreshCcOrders();
+    }, 10000);
+    return () => clearInterval(id);
+  }, [refreshCcOrders]);
+
+  useEffect(() => {
+    if (!ccPosBaselineReadyRef.current) {
+      ccOrders.forEach((o) => {
+        seenCcPosRef.current.set(o.id, o.updatedAt || o.createdAt);
+      });
+      if (ccOrders.length > 0) ccPosBaselineReadyRef.current = true;
+      return;
+    }
+    for (const o of ccOrders) {
+      const stamp = o.updatedAt || o.createdAt;
+      const prevStamp = seenCcPosRef.current.get(o.id);
+      if (!prevStamp) {
+        seenCcPosRef.current.set(o.id, stamp);
+        if (o.status === "new") notifyPosCcOrder(o, false);
+      } else if (prevStamp !== stamp) {
+        seenCcPosRef.current.set(o.id, stamp);
+      }
+    }
+  }, [ccOrders, notifyPosCcOrder]);
+
+  useEffect(() => {
+    const onRealtimeOrder = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (!detail?.id) return;
+      const prevStamp = seenCcPosRef.current.get(detail.id);
+      const isInsert = detail.eventType === "INSERT" || !prevStamp;
+      seenCcPosRef.current.set(detail.id, detail.updatedAt || new Date().toISOString());
+      ccPosBaselineReadyRef.current = true;
+      if (isInsert && detail.status === "new") {
+        notifyPosCcOrder(detail, false);
+      } else if (detail.eventType === "UPDATE" && prevStamp && prevStamp !== detail.updatedAt) {
+        notifyPosCcOrder(detail, true);
+      }
+    };
+    window.addEventListener("call-center-order-event", onRealtimeOrder);
+    return () => window.removeEventListener("call-center-order-event", onRealtimeOrder);
+  }, [notifyPosCcOrder]);
   const [newPaymentForm, setNewPaymentForm] = useState<{
     nameAr: string;
     nameEn: string;
@@ -5976,6 +6101,15 @@ export function PosPage() {
           </div>
         </div>
       )}
+
+      <IncomingOrderPopupModal
+        order={incomingCcAlert}
+        onDismiss={() => setIncomingCcAlert(null)}
+        onViewOrder={() => {
+          setIncomingCcAlert(null);
+          window.open("/branch-manager", "_blank");
+        }}
+      />
     </div>
   );
 }
