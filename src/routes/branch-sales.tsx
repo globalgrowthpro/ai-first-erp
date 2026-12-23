@@ -78,13 +78,14 @@ function classifyBranchSalePayment(
 ): "cash" | "visa" | "talabat" | "wallet" | "bankTransfer" | "otherPayments" {
   const pm = String(paymentMethod || "").toLowerCase().trim();
   const plat = String(orderPlatform || "").toLowerCase().trim();
-  if (pm === "talabat" || pm === "talabat_app" || pm === "visa_talabat" || plat === "talabat") return "talabat";
+  if (pm === "talabat" || pm === "talabat_app" || pm === "visa_talabat") return "talabat";
   if (pm === "cash" || pm === "كاش" || pm === "نقدي") return "cash";
   if (pm === "card" || pm === "visa" || pm === "visa_bank_misr" || pm === "mastercard" || pm === "valu" || pm === "pos_card") {
     return "visa";
   }
   if (pm === "bank_transfer") return "bankTransfer";
   if (pm === "wallet" || pm === "instapay" || pm === "fawry") return "wallet";
+  if (plat === "talabat") return "talabat";
   return "otherPayments";
 }
 

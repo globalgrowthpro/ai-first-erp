@@ -6946,33 +6946,35 @@
               } catch (e) {}
             }
 
-            // 3. Update or create open shift in pos_shifts
-            try {
-              const cashInc = payMethod === "cash" ? orderTotal : 0;
-              const cardInc = (payMethod === "card" || payMethod === "valu") ? orderTotal : 0;
-              const walletInc = (payMethod === "wallet" || payMethod === "fawry") ? orderTotal : 0;
+            // 3. Update or create open shift in pos_shifts (serialized to prevent concurrent under-counting)
+            window.__offlineShiftSyncQueue = (window.__offlineShiftSyncQueue || Promise.resolve()).then(async () => {
+              try {
+                const buckets = classifyOfflineShiftBuckets(payMethod, orderTotal, order.splitCashAmount, order.splitCardAmount);
+                const cashInc = buckets.cash;
+                const cardInc = buckets.card;
+                const walletInc = buckets.wallet;
 
-              const shiftRes = await fetch(
-                `${SUPABASE_CONFIG.url}/rest/v1/pos_shifts?branch_id=eq.${encodeURIComponent(branchId)}&cashier_id=eq.${encodeURIComponent(cashierId)}&status=eq.open&select=id,total_sales,cash_sales,card_sales,wallet_sales,orders_count&limit=1`,
-                { headers }
-              );
-              const existingShifts = shiftRes.ok ? await shiftRes.json() : [];
-              const existingShift = Array.isArray(existingShifts) ? existingShifts[0] : null;
+                const shiftRes = await fetch(
+                  `${SUPABASE_CONFIG.url}/rest/v1/pos_shifts?branch_id=eq.${encodeURIComponent(branchId)}&cashier_id=eq.${encodeURIComponent(cashierId)}&status=eq.open&select=id,total_sales,cash_sales,card_sales,wallet_sales,orders_count&limit=1`,
+                  { headers }
+                );
+                const existingShifts = shiftRes.ok ? await shiftRes.json() : [];
+                const existingShift = Array.isArray(existingShifts) ? existingShifts[0] : null;
 
-              if (existingShift && existingShift.id) {
-                await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_shifts?id=eq.${existingShift.id}`, {
-                  method: "PATCH",
-                  headers,
-                  body: JSON.stringify({
-                    total_sales: Number(existingShift.total_sales || 0) + orderTotal,
-                    cash_sales: Number(existingShift.cash_sales || 0) + cashInc,
-                    card_sales: Number(existingShift.card_sales || 0) + cardInc,
-                    wallet_sales: Number(existingShift.wallet_sales || 0) + walletInc,
-                    orders_count: Number(existingShift.orders_count || 0) + 1,
-                    updated_at: new Date().toISOString()
-                  })
-                });
-              } else {
+                if (existingShift && existingShift.id) {
+                  await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_shifts?id=eq.${existingShift.id}`, {
+                    method: "PATCH",
+                    headers,
+                    body: JSON.stringify({
+                      total_sales: Number(existingShift.total_sales || 0) + orderTotal,
+                      cash_sales: Number(existingShift.cash_sales || 0) + cashInc,
+                      card_sales: Number(existingShift.card_sales || 0) + cardInc,
+                      wallet_sales: Number(existingShift.wallet_sales || 0) + walletInc,
+                      orders_count: Number(existingShift.orders_count || 0) + 1,
+                      updated_at: new Date().toISOString()
+                    })
+                  });
+                } else {
                 const localShift = typeof getActiveOfflineShift === "function" ? getActiveOfflineShift() : null;
                 const shiftNum = (localShift && localShift.branchId === branchId && localShift.shiftNumber)
                   ? localShift.shiftNumber
@@ -6996,9 +6998,11 @@
                   })
                 });
               }
-            } catch (shiftErr) {
-              console.warn("Shift sync notice:", shiftErr);
-            }
+              } catch (shiftErr) {
+                console.warn("Shift sync notice:", shiftErr);
+              }
+            });
+            await window.__offlineShiftSyncQueue;
           }
 
           order.isSynced = true;
@@ -8054,6 +8058,38 @@
       return method;
     }
 
+    function classifyOfflineShiftBuckets(method, total, splitCash, splitCard) {
+      const t = Number(total) || 0;
+      const pm = String(normalizePaymentMethod(method) || "").toLowerCase().trim();
+      if (pm === "cash" || pm === "كاش" || pm === "نقدي") {
+        return { cash: t, card: 0, wallet: 0 };
+      }
+      if (
+        pm === "card" ||
+        pm === "visa" ||
+        pm === "visa_bank_misr" ||
+        pm === "visa_talabat" ||
+        pm === "mastercard" ||
+        pm === "valu" ||
+        pm === "pos_card"
+      ) {
+        return { cash: 0, card: t, wallet: 0 };
+      }
+      if (pm === "wallet" || pm === "instapay" || pm === "fawry" || pm === "bank_transfer") {
+        return { cash: 0, card: 0, wallet: t };
+      }
+      if (pm === "split") {
+        const sc = Number(splitCash);
+        const sk = Number(splitCard);
+        if (Number.isFinite(sc) && Number.isFinite(sk) && (sc > 0 || sk > 0)) {
+          return { cash: sc, card: sk, wallet: 0 };
+        }
+        const half = Math.round((t / 2) * 100) / 100;
+        return { cash: half, card: Math.round((t - half) * 100) / 100, wallet: 0 };
+      }
+      return { cash: 0, card: 0, wallet: 0 };
+    }
+
     function getPaymentMethodBadgeLabel(method) {
       const pm = normalizePaymentMethod(method);
       if (pm === "cash") return "كاش 💵";
@@ -8351,7 +8387,7 @@
     }
 
     function canManageOfflinePaymentMethods() {
-      const c = typeof currentCashier !== "undefined" ? currentCashier : null;
+      const c = typeof activeCashier !== "undefined" ? activeCashier : null;
       if (!c) return false;
       const roleStr = String(c.role || c.roleCode || "").toLowerCase();
       const userStr = String(c.username || c.email || "").toLowerCase();
@@ -9750,11 +9786,11 @@
       let totalSales = 0, cashSales = 0, cardSales = 0, walletSales = 0;
       for (const o of shiftOrders) {
         const t = Number(o.total) || 0;
-        const pm = normalizePaymentMethod(o.payMethod);
+        const b = classifyOfflineShiftBuckets(o.payMethod, t, o.splitCashAmount, o.splitCardAmount);
         totalSales += t;
-        if (pm === "cash") cashSales += t;
-        else if (pm === "card" || pm === "valu") cardSales += t;
-        else if (pm === "wallet" || pm === "fawry") walletSales += t;
+        cashSales += b.cash;
+        cardSales += b.card;
+        walletSales += b.wallet;
       }
       return { ordersCount: shiftOrders.length, totalSales, cashSales, cardSales, walletSales };
     }

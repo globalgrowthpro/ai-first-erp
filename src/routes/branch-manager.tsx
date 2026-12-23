@@ -637,13 +637,30 @@ function BranchManagerPage() {
       });
       if (shiftOrders.length === 0) return s;
       const cashSales = shiftOrders
-        .filter((o) => o.paymentMethod === "cash")
+        .filter((o) => {
+          const pm = String(o.paymentMethod || "").toLowerCase().trim();
+          return pm === "cash" || pm === "كاش" || pm === "نقدي";
+        })
         .reduce((acc, o) => acc + (Number(o.total) || 0), 0);
       const cardSales = shiftOrders
-        .filter((o) => o.paymentMethod === "card")
+        .filter((o) => {
+          const pm = String(o.paymentMethod || "").toLowerCase().trim();
+          return (
+            pm === "card" ||
+            pm === "visa" ||
+            pm === "visa_bank_misr" ||
+            pm === "visa_talabat" ||
+            pm === "mastercard" ||
+            pm === "valu" ||
+            pm === "pos_card"
+          );
+        })
         .reduce((acc, o) => acc + (Number(o.total) || 0), 0);
       const walletSales = shiftOrders
-        .filter((o) => o.paymentMethod === "wallet")
+        .filter((o) => {
+          const pm = String(o.paymentMethod || "").toLowerCase().trim();
+          return pm === "wallet" || pm === "instapay" || pm === "fawry" || pm === "bank_transfer";
+        })
         .reduce((acc, o) => acc + (Number(o.total) || 0), 0);
       const totalSales = shiftOrders.reduce((acc, o) => acc + (Number(o.total) || 0), 0);
       return {
