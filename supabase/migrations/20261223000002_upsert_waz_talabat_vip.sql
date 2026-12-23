@@ -3,7 +3,7 @@
 -- - Existing products (matched by SKU or exact Arabic name):
 --     * Keeps existing regular sale_price UNCHANGED.
 --     * Sets vip_price and merges "طلبات::<vip_price>" (plus Talabat customer UUID
---       if present in public.customers) into vip_client_ids, preserving other VIP clients.
+--       if present in public.partners) into vip_client_ids, preserving other VIP clients.
 -- - Missing products:
 --     * Inserts them with sale_price (falls back to vip_price when col O is blank
 --       for WAZ-0114..WAZ-0123), vip_price, and Talabat VIP entry.
@@ -172,12 +172,13 @@ VALUES
   ('WAZ-0122', 'كيكة السحاب شوكليت', 'Chocolate Cloud Cake', 'منتجات الوزير', 'أختراع وزير', NULL, 130.00),
   ('WAZ-0123', 'كيكة السحاب بستاشيو', 'Pistachio Cloud Cake', 'منتجات الوزير', 'أختراع وزير', NULL, 155.00);
 
--- 5. Resolve Talabat customer ID if present in public.customers
+-- 5. Resolve Talabat customer ID if present in public.partners
 CREATE TEMP TABLE tmp_talabat_ref AS
 SELECT id::text AS customer_id
-FROM public.customers
-WHERE trim(name_ar) ILIKE '%طلبات%'
-   OR lower(trim(COALESCE(name_en, ''))) ILIKE '%talabat%'
+FROM public.partners
+WHERE (trim(name_ar) ILIKE '%طلبات%'
+   OR lower(trim(COALESCE(name_en, ''))) ILIKE '%talabat%')
+  AND type::text IN ('customer', 'both')
 ORDER BY created_at ASC
 LIMIT 1;
 
@@ -281,8 +282,8 @@ WHERE NOT EXISTS (
 COMMIT;
 
 -- 8. Verification queries (run after COMMIT)
-SELECT id, name_ar, name_en
-FROM public.customers
+SELECT id, type, name_ar, name_en
+FROM public.partners
 WHERE trim(name_ar) ILIKE '%طلبات%'
    OR lower(trim(COALESCE(name_en, ''))) ILIKE '%talabat%';
 
