@@ -1331,17 +1331,58 @@ export function ProductsTab({
 
         const getVipClientsExportLabel = (clientIds?: string[]) => {
           if (!clientIds || clientIds.length === 0) return "-";
-          if (clientIds.includes("all")) {
-            return pick("⭐ جميع عملاء VIP المسجلين", "⭐ All VIP Clients");
-          }
           return clientIds
-            .map((cid) => {
-              const partner = partners.find((p) => p.id === cid || p.name.ar === cid);
-              if (partner) return pick(partner.name.ar, partner.name.en);
-              return cid;
+            .map((raw) => {
+              const parsed = parseVipClientEntry(raw);
+              const cid = parsed.clientKey;
+              if (!cid) return "";
+              let label = cid;
+              if (cid === "ALL_VIP" || cid.toLowerCase() === "all") {
+                label = pick("جميع عملاء VIP", "All VIP Clients");
+              } else {
+                const partner = partners.find(
+                  (pt) => pt.id === cid || pt.name.ar === cid || pt.name.en === cid
+                );
+                if (partner) label = pick(partner.name.ar, partner.name.en);
+              }
+              return parsed.customPrice && parsed.customPrice > 0
+                ? `${label} (${parsed.customPrice})`
+                : label;
             })
+            .filter(Boolean)
             .join("، ");
         };
+
+        const effBranchIds = getEffectiveProductBranchIds(p);
+        const resolvedBranchObjects = effBranchIds.map((bid) =>
+          branches.find(
+            (b) =>
+              String(b.id).trim().toLowerCase() === bid ||
+              (b.code && String(b.code).trim().toLowerCase() === bid)
+          )
+        );
+        const branchNamesLabel =
+          effBranchIds.length === 0
+            ? pick("كل الفروع", "All Branches")
+            : effBranchIds
+                .map((bid, idx) => {
+                  const br = resolvedBranchObjects[idx];
+                  if (br) return pick(br.name.ar, br.name.en);
+                  const matchedWh = warehouses.find((w) => String(w.id).trim().toLowerCase() === bid);
+                  if (matchedWh) return pick(matchedWh.name.ar, matchedWh.name.en);
+                  return bid;
+                })
+                .join("، ");
+        const branchCodesLabel =
+          effBranchIds.length === 0
+            ? "ALL"
+            : effBranchIds
+                .map((bid, idx) => resolvedBranchObjects[idx]?.code || resolvedBranchObjects[idx]?.id || bid)
+                .join(", ");
+
+        const vatNum = p.vat !== undefined ? Number(p.vat) : 14;
+        const saleNum = Number(p.sellingPrice || 0);
+        const costNum = Number(p.costPrice || 0);
 
         return {
           [pick("كود الصنف (SKU)", "SKU")]: p.sku,
@@ -1350,7 +1391,10 @@ export function ProductsTab({
           [pick("طبيعة الصنف / النوع الفني", "Technical Type")]: techTypeLabel,
           [pick("المجموعة (Group)", "Group")]: p.group || "-",
           [pick("التصنيف", "Category")]: cat ? pick(cat.name.ar, cat.name.en) : "-",
-          [pick("المخزن / الفرع", "Warehouse / Branch")]: wh ? pick(wh.name.ar, wh.name.en) : "-",
+          [pick("الفروع المرتبطة", "Assigned Branches")]: branchNamesLabel,
+          [pick("عدد الفروع", "Branches Count")]: effBranchIds.length === 0 ? pick("الكل", "All") : effBranchIds.length,
+          [pick("أكواد الفروع", "Branch Codes")]: branchCodesLabel,
+          [pick("المخزن", "Warehouse")]: wh ? pick(wh.name.ar, wh.name.en) : "-",
           [pick("الرصيد الفعلي", "Current Stock")]: currentStockVal,
           [pick("وحدة القياس", "Unit")]: unit ? pick(unit.name.ar, unit.name.en) : "-",
           [pick("الكمية القابلة للتجميع بالفرع", "Branch Buildable Qty")]: buildableInfo,
@@ -1361,17 +1405,18 @@ export function ProductsTab({
               : p.qty <= p.minStock
                 ? pick("نواقص (أقل من حد الأمان)", "Low Stock")
                 : pick("متوفر بشكل كافي", "In Stock"),
-          [pick("سعر التكلفة (ج.م)", "Cost Price (EGP)")]: p.costPrice || 0,
-          [pick("سعر البيع (ج.م)", "Selling Price (EGP)")]: p.sellingPrice || 0,
-          [pick("ضريبة القيمة المضافة (ج.م)", "VAT (EGP)")]: p.vat !== undefined ? Number(p.vat) : 14,
-          [pick("السعر شامل الضريبة (ج.م)", "Price Incl. VAT (EGP)")]: (p.sellingPrice || 0) + (p.vat !== undefined ? Number(p.vat) : 14),
+          [pick("سعر التكلفة (ج.م)", "Cost Price (EGP)")]: costNum,
+          [pick("سعر البيع (ج.م)", "Selling Price (EGP)")]: saleNum,
+          [pick("الضريبة المضافة (ج.م)", "VAT (EGP)")]: vatNum,
+          [pick("السعر شامل الضريبة (ج.م)", "Price Incl. VAT (EGP)")]: Math.round((saleNum + vatNum) * 100) / 100,
           [pick("سعر العميل المميز (VIP)", "VIP Price (EGP)")]: p.vipPrice ? Number(p.vipPrice) : "-",
-          [pick("العملاء المستحقين لـ VIP", "VIP Eligible Clients")]: getVipClientsExportLabel(p.vipClientIds),
+          [pick("العملاء المستحقين لـ VIP والأسعار", "VIP Clients & Prices")]: getVipClientsExportLabel(p.vipClientIds),
           [pick("تاريخ سريان سعر VIP", "VIP Valid Until")]: p.vipValidUntil || "-",
           [pick("هامش الربح (%)", "Margin (%)")]: `${profitMargin}%`,
           [pick("إجمالي القيمة المخزنية (ج.م)", "Total Value (EGP)")]: totalValue,
           [pick("عرض في كاشير POS", "Show on POS")]:
             p.showOnPos !== false ? pick("نعم", "Yes") : pick("لا", "No"),
+          [pick("رابط الصورة", "Image URL")]: p.image || "",
         };
       });
 
