@@ -135,6 +135,7 @@ export function CallCenterDashboardTab({
       map.set(o.branchId, cur);
     });
     return Array.from(map.values())
+      .filter((b) => b.count > 0)
       .sort((a, b) => b.sales - a.sales || b.count - a.count)
       .slice(0, 8);
   }, [orders, branches]);
@@ -303,6 +304,11 @@ export function CallCenterDashboardTab({
             )}
           </div>
 
+          {branchPerf.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border/70 bg-muted/20 p-6 text-center text-xs font-bold text-muted-foreground">
+              {pick("لا توجد فروع بها أوردرات حالياً", "No branches with orders yet")}
+            </div>
+          ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
             {branchPerf.map((b) => {
               const isSelected = selectedBranchFilter === b.id;
@@ -340,6 +346,7 @@ export function CallCenterDashboardTab({
               );
             })}
           </div>
+          )}
         </div>
 
         {/* Status Distribution Donut */}
