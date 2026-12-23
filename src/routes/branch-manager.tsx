@@ -279,7 +279,32 @@ function BranchManagerPage() {
       }
     }
   };
-  const [activeTab, setActiveTab] = useState<"report" | "day_closing_report" | "cashier_monthly" | "orders" | "shifts" | "daily_closing" | "branch_inventory" | "call_center_orders" | "drivers">("report");
+  const [activeTab, setActiveTab] = useState<"report" | "day_closing_report" | "cashier_monthly" | "orders" | "shifts" | "daily_closing" | "branch_inventory" | "call_center_orders" | "drivers">(() => {
+    if (typeof window !== "undefined") {
+      const tab = new URLSearchParams(window.location.search).get("tab");
+      if (
+        tab === "call_center_orders" ||
+        tab === "drivers" ||
+        tab === "branch_inventory" ||
+        tab === "daily_closing" ||
+        tab === "shifts" ||
+        tab === "orders" ||
+        tab === "cashier_monthly" ||
+        tab === "day_closing_report"
+      ) {
+        return tab;
+      }
+    }
+    return "report";
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (tab === "call_center_orders") {
+      setActiveTab("call_center_orders");
+    }
+  }, [typeof window !== "undefined" ? window.location.search : ""]);
   const { orders: allCallCenterOrders, refresh: refreshCallCenter } = useCallCenterStore();
 
   const {

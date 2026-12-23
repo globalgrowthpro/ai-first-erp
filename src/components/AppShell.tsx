@@ -49,6 +49,8 @@ import { useSidebarVisible } from "@/lib/ui-prefs";
 import { useCompanySettings } from "@/lib/settings-store";
 import { useAuthStore, type AppUser } from "@/lib/auth-store";
 import { useHelpdeskStore } from "@/lib/helpdesk-store";
+import { useCallCenterStore, orderMatchesBranch } from "@/lib/call-center-store";
+import { useInventoryStore } from "@/lib/inventory-store";
 import { useOnlinePresence } from "@/lib/presence-store";
 import { OnlineUsersModal } from "@/components/presence/OnlineUsersModal";
 import { LoginOverlay } from "@/components/auth/LoginOverlay";
@@ -155,13 +157,15 @@ function NavList({
   label,
   currentUser,
   activeTicketsCount,
+  newCcOrdersCount,
 }: {
   items: typeof allNavItems;
   label: string;
   currentUser: AppUser;
   activeTicketsCount: number;
+  newCcOrdersCount: number;
 }) {
-  const { t } = useI18n();
+  const { t, pick } = useI18n();
   const [collapsed, setCollapsed] = useState(false);
 
   const visibleItems = items.filter((item) => canAccessPage(currentUser, item.to));
@@ -204,9 +208,36 @@ function NavList({
                     {activeTicketsCount}
                   </span>
                 )}
+                {to === "/branch-manager" && newCcOrdersCount > 0 && (
+                  <span className="px-1.5 py-0.2 text-[10px] font-mono font-bold rounded-full bg-rose-500 text-white shadow-xs shrink-0 animate-pulse">
+                    {newCcOrdersCount}
+                  </span>
+                )}
               </Link>
             );
           })}
+          {visibleItems.some((i) => i.to === "/branch-manager") && (
+            <Link
+              to="/branch-manager"
+              search={{ tab: "call_center_orders" } as any}
+              className="group flex items-center justify-between rounded-lg ps-6 pe-2.5 py-1.5 text-[11px] font-bold text-ink-foreground/80 transition-colors hover:bg-ink-foreground/10 hover:text-ink-foreground"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Headphones className="size-3.5 shrink-0 text-rose-400" />
+                <span className="truncate">{pick("أوردرات الكول سنتر", "Call Center Orders")}</span>
+              </div>
+              <span
+                className={cn(
+                  "px-1.5 py-0.2 text-[10px] font-mono font-bold rounded-full shrink-0",
+                  newCcOrdersCount > 0
+                    ? "bg-rose-500 text-white shadow-xs animate-pulse"
+                    : "bg-ink-foreground/15 text-ink-foreground/70"
+                )}
+              >
+                {newCcOrdersCount}
+              </span>
+            </Link>
+          )}
         </nav>
       )}
     </div>
@@ -234,6 +265,15 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { tickets: helpdeskTickets } = useHelpdeskStore();
   const activeTicketsCount = helpdeskTickets.filter(
     (tk) => tk.status === "open" || tk.status === "in_progress"
+  ).length;
+  const { orders: ccOrders } = useCallCenterStore();
+  const { branches: invBranches } = useInventoryStore();
+  const userCcBranch =
+    currentUser.role === "admin"
+      ? "all"
+      : currentUser.branch || currentUser.branchCode || currentUser.helpdeskBranch || "all";
+  const newCcOrdersCount = ccOrders.filter(
+    (o) => o.status === "new" && orderMatchesBranch(o, userCcBranch, invBranches)
   ).length;
   const [isOnlineModalOpen, setIsOnlineModalOpen] = useState(false);
 
@@ -422,6 +462,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 label={pick(group.label.ar, group.label.en)}
                 currentUser={currentUser}
                 activeTicketsCount={activeTicketsCount}
+                newCcOrdersCount={newCcOrdersCount}
               />
             ))}
           </div>
