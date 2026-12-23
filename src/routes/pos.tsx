@@ -1753,6 +1753,8 @@ export function PosPage() {
   // Add / Edit Payment Method Modal State
   const [showAddPaymentModal, setShowAddPaymentModal] = useState(false);
   const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null);
+  const canManagePaymentMethods =
+    currentUser.role === "admin" || currentUser.role === "manager";
   const [newPaymentForm, setNewPaymentForm] = useState<{
     nameAr: string;
     nameEn: string;
@@ -1984,12 +1986,14 @@ export function PosPage() {
   };
 
   const openAddPaymentModal = () => {
+    if (!canManagePaymentMethods) return;
     setEditingPaymentId(null);
     setNewPaymentForm({ nameAr: "", nameEn: "", icon: "💳", descriptionAr: "", category: "custom" });
     setShowAddPaymentModal(true);
   };
 
   const openEditPaymentModal = (pm: PosPaymentMethodConfig) => {
+    if (!canManagePaymentMethods) return;
     setEditingPaymentId(pm.id);
     setNewPaymentForm({
       nameAr: pm.name.ar || "",
@@ -2003,6 +2007,7 @@ export function PosPage() {
 
   // Handler for adding or updating a payment method
   const handleAddCustomPaymentMethod = () => {
+    if (!canManagePaymentMethods) return;
     if (!newPaymentForm.nameAr.trim()) {
       toast.error(lang === "ar" ? "يرجى كتابة اسم طريقة الدفع" : "Please enter payment method name");
       return;
@@ -2069,6 +2074,10 @@ export function PosPage() {
   };
 
   const handleDeletePaymentMethod = (id: string) => {
+    if (!canManagePaymentMethods) {
+      toast.error(lang === "ar" ? "غير مسموح للكاشير بحذف طرق الدفع" : "Cashiers cannot delete payment methods");
+      return;
+    }
     if (id === "cash") {
       toast.error(lang === "ar" ? "لا يمكن حذف طريقة الدفع النقدي الأساسية" : "Cannot delete core Cash method");
       return;
@@ -2082,6 +2091,10 @@ export function PosPage() {
   };
 
   const handleResetDefaultPaymentMethods = () => {
+    if (!canManagePaymentMethods) {
+      toast.error(lang === "ar" ? "غير مسموح للكاشير بإعادة ضبط طرق الدفع" : "Cashiers cannot reset payment methods");
+      return;
+    }
     persistPaymentMethods(DEFAULT_PAYMENT_METHODS);
     setPaymentMethod("cash");
     toast.success(lang === "ar" ? "تمت استعادة طرق الدفع الافتراضية" : "Default payment methods restored");
@@ -3998,25 +4011,27 @@ export function PosPage() {
                   <label className="text-xs font-bold uppercase text-muted-foreground">
                     {lang === "ar" ? "طريقة الدفع:" : "Payment Method:"}
                   </label>
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={handleResetDefaultPaymentMethods}
-                      className="flex items-center gap-1 text-[11px] font-bold text-muted-foreground hover:text-foreground cursor-pointer"
-                      title={lang === "ar" ? "استعادة طرق الدفع الافتراضية" : "Restore default methods"}
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>{lang === "ar" ? "استعادة الافتراضي" : "Reset"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={openAddPaymentModal}
-                      className="flex items-center gap-1 text-[11px] font-bold text-primary hover:underline cursor-pointer"
-                    >
-                      <PlusCircle className="w-3.5 h-3.5" />
-                      <span>{lang === "ar" ? "إضافة طريقة دفع جديدة" : "Add Payment Method"}</span>
-                    </button>
-                  </div>
+                  {canManagePaymentMethods && (
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={handleResetDefaultPaymentMethods}
+                        className="flex items-center gap-1 text-[11px] font-bold text-muted-foreground hover:text-foreground cursor-pointer"
+                        title={lang === "ar" ? "استعادة طرق الدفع الافتراضية" : "Restore default methods"}
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>{lang === "ar" ? "استعادة الافتراضي" : "Reset"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={openAddPaymentModal}
+                        className="flex items-center gap-1 text-[11px] font-bold text-primary hover:underline cursor-pointer"
+                      >
+                        <PlusCircle className="w-3.5 h-3.5" />
+                        <span>{lang === "ar" ? "إضافة طريقة دفع جديدة" : "Add Payment Method"}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-4 sm:grid-cols-4 gap-2">
@@ -4051,17 +4066,19 @@ export function PosPage() {
                             </span>
                           )}
                         </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openEditPaymentModal(pm);
-                          }}
-                          title={lang === "ar" ? "تعديل طريقة الدفع" : "Edit Payment Method"}
-                          className="absolute top-1.5 end-1.5 w-6 h-6 rounded-lg bg-background/90 border border-border/70 text-muted-foreground hover:text-primary hover:border-primary flex items-center justify-center opacity-70 group-hover:opacity-100 transition-opacity shadow-2xs cursor-pointer"
-                        >
-                          <Pencil className="w-3 h-3" />
-                        </button>
+                        {canManagePaymentMethods && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEditPaymentModal(pm);
+                            }}
+                            title={lang === "ar" ? "تعديل طريقة الدفع" : "Edit Payment Method"}
+                            className="absolute top-1.5 end-1.5 w-6 h-6 rounded-lg bg-background/90 border border-border/70 text-muted-foreground hover:text-primary hover:border-primary flex items-center justify-center opacity-70 group-hover:opacity-100 transition-opacity shadow-2xs cursor-pointer"
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </button>
+                        )}
                       </div>
                     );
                   })}

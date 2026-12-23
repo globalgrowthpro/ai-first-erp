@@ -1032,8 +1032,8 @@
       <div class="bg-[#0f2744] text-white p-4 flex items-center justify-between shrink-0">
         <h3 class="font-bold text-sm" data-i18n="morePayTitle">طرق الدفع (إدارة واختيار)</h3>
         <div class="flex items-center gap-2">
-          <button type="button" onclick="openOfflinePayForm(null)" class="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold cursor-pointer">+ إضافة</button>
-          <button type="button" onclick="resetOfflinePaymentMethods()" class="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold cursor-pointer" title="استعادة الافتراضي">↺</button>
+          <button id="offline-pay-add-btn" type="button" onclick="openOfflinePayForm(null)" class="hidden px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold cursor-pointer">+ إضافة</button>
+          <button id="offline-pay-reset-btn" type="button" onclick="resetOfflinePaymentMethods()" class="hidden px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold cursor-pointer" title="استعادة الافتراضي">↺</button>
           <button type="button" onclick="closeMorePaymentsModal()" class="size-7 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center text-xs font-bold cursor-pointer">✕</button>
         </div>
       </div>
@@ -8350,7 +8350,27 @@
       });
     }
 
+    function canManageOfflinePaymentMethods() {
+      const c = typeof currentCashier !== "undefined" ? currentCashier : null;
+      if (!c) return false;
+      const roleStr = String(c.role || c.roleCode || "").toLowerCase();
+      const userStr = String(c.username || c.email || "").toLowerCase();
+      if (roleStr.includes("cashier") || roleStr.includes("كاشير")) return false;
+      return (
+        roleStr.includes("admin") ||
+        roleStr.includes("manager") ||
+        roleStr.includes("مدير") ||
+        roleStr.includes("مشرف") ||
+        roleStr.includes("مالك") ||
+        userStr.includes("admin")
+      );
+    }
+
     function openOfflinePayForm(editId) {
+      if (!canManageOfflinePaymentMethods()) {
+        showToast("⛔ غير مسموح للكاشير بإضافة أو تعديل طرق الدفع", "warning");
+        return;
+      }
       editingOfflinePayId = editId || null;
       const form = document.getElementById("offline-pay-form");
       const title = document.getElementById("offline-pay-form-title");
@@ -8379,6 +8399,10 @@
     }
 
     function saveOfflinePayMethod() {
+      if (!canManageOfflinePaymentMethods()) {
+        showToast("⛔ غير مسموح للكاشير بتعديل طرق الدفع", "warning");
+        return;
+      }
       const arVal = (document.getElementById("offline-pay-name-ar")?.value || "").trim();
       const enVal = (document.getElementById("offline-pay-name-en")?.value || "").trim() || arVal;
       if (!arVal) {
@@ -8407,6 +8431,10 @@
     }
 
     function deleteOfflinePayMethod(id) {
+      if (!canManageOfflinePaymentMethods()) {
+        showToast("⛔ غير مسموح للكاشير بحذف طرق الدفع", "warning");
+        return;
+      }
       if (id === "cash") {
         showToast("⚠️ لا يمكن حذف الكاش الأساسي", "warning");
         return;
@@ -8420,6 +8448,10 @@
     }
 
     function resetOfflinePaymentMethods() {
+      if (!canManageOfflinePaymentMethods()) {
+        showToast("⛔ غير مسموح للكاشير بإعادة ضبط طرق الدفع", "warning");
+        return;
+      }
       try { localStorage.removeItem("wazeer_pos_payment_methods"); } catch (e) {}
       closeOfflinePayForm();
       renderQuickPaymentBar();
@@ -8430,6 +8462,10 @@
     function renderMorePaymentsList() {
       const listEl = document.getElementById("more-payment-list");
       if (!listEl) return;
+      const canManage = canManageOfflinePaymentMethods();
+      document.getElementById("offline-pay-add-btn")?.classList.toggle("hidden", !canManage);
+      document.getElementById("offline-pay-reset-btn")?.classList.toggle("hidden", !canManage);
+      if (!canManage) closeOfflinePayForm();
       const isAr = (typeof currentLanguage !== "undefined" ? currentLanguage : "ar") === "ar";
       const methods = getPosPaymentMethods();
       const activeNorm = normalizePaymentMethod(typeof paymentMethod !== "undefined" ? paymentMethod : "cash");
@@ -8441,8 +8477,8 @@
             <span>${pm.icon} ${label}</span>
             <span class="text-[10px] font-mono text-slate-400">${pm.id}</span>
           </button>
-          <button type="button" onclick="openOfflinePayForm('${pm.id}')" class="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 cursor-pointer" title="تعديل">✏️</button>
-          ${pm.id !== "cash" ? `<button type="button" onclick="deleteOfflinePayMethod('${pm.id}')" class="p-2 rounded-xl border border-rose-200 hover:bg-rose-50 text-rose-600 cursor-pointer" title="حذف">🗑️</button>` : ""}
+          ${canManage ? `<button type="button" onclick="openOfflinePayForm('${pm.id}')" class="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 cursor-pointer" title="تعديل">✏️</button>` : ""}
+          ${canManage && pm.id !== "cash" ? `<button type="button" onclick="deleteOfflinePayMethod('${pm.id}')" class="p-2 rounded-xl border border-rose-200 hover:bg-rose-50 text-rose-600 cursor-pointer" title="حذف">🗑️</button>` : ""}
         </div>`;
       }).join("");
     }
