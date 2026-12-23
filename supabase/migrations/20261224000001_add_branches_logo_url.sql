@@ -6,13 +6,12 @@
 --      directly to PostgreSQL without loosening admin-only RLS on company_settings.
 -- ==============================================================================
 
-ALTER TABLE public.branches
-  ADD COLUMN IF NOT EXISTS logo_url text DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS receipt_name_ar text DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS receipt_name_en text DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS receipt_subtitle text DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS receipt_phone text DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS receipt_footer_text text DEFAULT NULL;
+ALTER TABLE public.branches ADD COLUMN IF NOT EXISTS logo_url text DEFAULT NULL;
+ALTER TABLE public.branches ADD COLUMN IF NOT EXISTS receipt_name_ar text DEFAULT NULL;
+ALTER TABLE public.branches ADD COLUMN IF NOT EXISTS receipt_name_en text DEFAULT NULL;
+ALTER TABLE public.branches ADD COLUMN IF NOT EXISTS receipt_subtitle text DEFAULT NULL;
+ALTER TABLE public.branches ADD COLUMN IF NOT EXISTS receipt_phone text DEFAULT NULL;
+ALTER TABLE public.branches ADD COLUMN IF NOT EXISTS receipt_footer_text text DEFAULT NULL;
 
 COMMENT ON COLUMN public.branches.logo_url IS 'Custom receipt logo URL/data-URI for this branch; falls back to company_settings.logo_url when empty';
 COMMENT ON COLUMN public.branches.receipt_name_ar IS 'Optional custom Arabic brand/company name on this branch POS receipt';
