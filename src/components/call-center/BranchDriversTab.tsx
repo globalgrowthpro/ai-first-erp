@@ -21,6 +21,7 @@ import {
   useCallCenterStore,
   useDeliveryDrivers,
   resolveDriverBranch,
+  orderMatchesBranch,
   type DeliveryDriver,
 } from "@/lib/call-center-store";
 import type { Branch } from "@/lib/inventory-store";
@@ -133,7 +134,7 @@ export function BranchDriversTab({ branchId, branchName, branches, actorName }: 
     >();
     for (const o of orders) {
       if (!o.driverName) continue;
-      if (branchId !== "all" && o.branchId !== branchId) continue;
+      if (!orderMatchesBranch(o, branchId, effectiveBranches)) continue;
       const key = o.driverName.trim().toLowerCase();
       if (!map.has(key)) {
         map.set(key, { onRoad: 0, delivered: 0, uncashedCount: 0, uncashedAmount: 0, uncashedIds: [] });
@@ -150,7 +151,7 @@ export function BranchDriversTab({ branchId, branchName, branches, actorName }: 
       }
     }
     return map;
-  }, [orders, branchId]);
+  }, [orders, branchId, effectiveBranches]);
 
   const totalOnRoad = Array.from(driverStatsMap.values()).reduce((s, v) => s + v.onRoad, 0);
   const totalUncashed = Array.from(driverStatsMap.values()).reduce((s, v) => s + v.uncashedAmount, 0);

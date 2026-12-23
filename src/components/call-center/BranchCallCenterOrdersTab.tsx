@@ -34,6 +34,7 @@ import {
   useCallCenterPaymentMethods,
   useDeliveryDrivers,
   resolveDriverBranch,
+  orderMatchesBranch,
   type CallCenterOrder,
   type CallCenterOrderStatus,
 } from "@/lib/call-center-store";
@@ -98,9 +99,9 @@ export function BranchCallCenterOrdersTab({
   const branchOrders = useMemo(
     () =>
       orders.filter(
-        (o) => (branchId === "all" || o.branchId === branchId) && o.status !== "draft"
+        (o) => orderMatchesBranch(o, branchId, branches) && o.status !== "draft"
       ),
-    [orders, branchId]
+    [orders, branchId, branches]
   );
 
   const counts = useMemo(() => {

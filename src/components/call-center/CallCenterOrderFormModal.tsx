@@ -155,7 +155,8 @@ export function CallCenterOrderFormModal({
         const z = zones.find((x) => x.id === prevOrder.zoneId);
         if (z) {
           setZoneId(z.id);
-          setBranchId(z.branchId);
+          const resolvedBr = resolveZoneBranch(z, branches);
+          setBranchId(resolvedBr?.id || z.branchId);
           setDeliveryFee(z.deliveryFee);
           setAutoLinkedZone(true);
         }

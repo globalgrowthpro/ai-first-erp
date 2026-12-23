@@ -1571,6 +1571,52 @@ export function resolveDriverBranch<
   );
 }
 
+/**
+ * Matches a Call Center order against a target branch selector (which may be a
+ * branch code like "korba", a Supabase UUID, or "all").
+ */
+export function orderMatchesBranch<
+  T extends { id: string; code?: string | null; name: { ar: string; en: string } }
+>(
+  order: { branchId?: string | null; branchNameAr?: string | null; branchNameEn?: string | null },
+  targetBranchId: string,
+  branches: T[] = []
+): boolean {
+  const target = String(targetBranchId || "").trim().toLowerCase();
+  if (!target || target === "all") return true;
+
+  const orderBr = String(order.branchId || "").trim().toLowerCase();
+  if (orderBr && orderBr === target) return true;
+
+  const targetBrObj = branches.find(
+    (b) =>
+      String(b.id || "").trim().toLowerCase() === target ||
+      String(b.code || "").trim().toLowerCase() === target
+  );
+  if (targetBrObj) {
+    const tId = String(targetBrObj.id || "").trim().toLowerCase();
+    const tCode = String(targetBrObj.code || "").trim().toLowerCase();
+    if (orderBr && (orderBr === tId || (tCode && orderBr === tCode))) return true;
+  }
+
+  const orderResolved = resolveZoneBranch(
+    {
+      branchId: order.branchId || "",
+      branchNameAr: order.branchNameAr || "",
+      branchNameEn: order.branchNameEn || "",
+    },
+    branches
+  );
+  if (orderResolved) {
+    const oId = String(orderResolved.id || "").trim().toLowerCase();
+    const oCode = String(orderResolved.code || "").trim().toLowerCase();
+    if (oId === target || (oCode && oCode === target)) return true;
+    if (targetBrObj && oId === String(targetBrObj.id || "").trim().toLowerCase()) return true;
+  }
+
+  return false;
+}
+
 export function useDeliveryDrivers() {
   const [, setTick] = useState(0);
 

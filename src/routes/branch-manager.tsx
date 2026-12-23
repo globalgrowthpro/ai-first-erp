@@ -50,7 +50,7 @@ import { exportBranchReportToExcel } from "@/lib/branch-report-export";
 import { useInventoryStore } from "@/lib/inventory-store";
 import { useBranchInventoryStore } from "@/lib/branch-inventory-store";
 import { BranchInventoryPanel } from "@/components/branch/BranchInventoryPanel";
-import { useCallCenterStore, playCallCenterChime } from "@/lib/call-center-store";
+import { useCallCenterStore, playCallCenterChime, orderMatchesBranch } from "@/lib/call-center-store";
 import { BranchCallCenterOrdersTab } from "@/components/call-center/BranchCallCenterOrdersTab";
 import { BranchDriversTab } from "@/components/call-center/BranchDriversTab";
 import { TabOverflowBar } from "@/components/ui/TabOverflowBar";
@@ -278,6 +278,15 @@ function BranchManagerPage() {
   const [activeTab, setActiveTab] = useState<"report" | "day_closing_report" | "cashier_monthly" | "orders" | "shifts" | "daily_closing" | "branch_inventory" | "call_center_orders" | "drivers">("report");
   const { orders: allCallCenterOrders, refresh: refreshCallCenter } = useCallCenterStore();
 
+  const {
+    products: invProducts,
+    categories: invCategories,
+    warehouses: invWarehouses,
+    branches: invBranches,
+    recordStockMove,
+    refreshStockMoves,
+  } = useInventoryStore();
+
   // Live Call Center notifications (Realtime + 10s fallback polling, sound chime, toast, header bell)
   const seenCcOrdersRef = useRef<Map<string, string>>(new Map());
   const ccBaselineReadyRef = useRef(false);
@@ -294,7 +303,7 @@ function BranchManagerPage() {
     isUpdate = false
   ) => {
     if (payload.status === "draft") return;
-    if (selectedBranchId !== "all" && payload.branchId !== selectedBranchId) return;
+    if (!orderMatchesBranch(payload, selectedBranchId, invBranches)) return;
 
     playCallCenterChime();
 
@@ -362,7 +371,7 @@ function BranchManagerPage() {
         seenCcOrdersRef.current.set(o.id, stamp);
       }
     }
-  }, [allCallCenterOrders, selectedBranchId]);
+  }, [allCallCenterOrders, selectedBranchId, invBranches]);
 
   // Instant Supabase Realtime event handler
   useEffect(() => {
@@ -381,15 +390,7 @@ function BranchManagerPage() {
     };
     window.addEventListener("call-center-order-event", onRealtimeOrder);
     return () => window.removeEventListener("call-center-order-event", onRealtimeOrder);
-  }, [selectedBranchId]);
-  const {
-    products: invProducts,
-    categories: invCategories,
-    warehouses: invWarehouses,
-    branches: invBranches,
-    recordStockMove,
-    refreshStockMoves,
-  } = useInventoryStore();
+  }, [selectedBranchId, invBranches]);
   const { requests: allBranchInvRequests } = useBranchInventoryStore();
   const [viewingOrder, setViewingOrder] = useState<AdminPosOrder | null>(null);
 
@@ -1481,7 +1482,7 @@ function BranchManagerPage() {
             label: pick("أوردرات الكول سنتر", "Call Center Orders"),
             badge: (() => {
               const newCnt = allCallCenterOrders.filter(
-                (o) => o.branchId === selectedBranchId && o.status === "new"
+                (o) => orderMatchesBranch(o, selectedBranchId, invBranches) && o.status === "new"
               ).length;
               return newCnt > 0
                 ? pick(`${n(newCnt)} جديد`, `${n(newCnt)} new`)
