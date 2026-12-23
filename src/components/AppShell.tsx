@@ -87,6 +87,7 @@ const NAV_ICON_MAP: Record<string, any> = {
   "/reports": BarChart3,
   "/branch-sales": Store,
   "/branch-manager": UserCheck,
+  "/branch-call-center-orders": Headphones,
   "/branches-users": Users,
   "/audit": ScrollText,
   "/todo": CheckSquare,
@@ -213,31 +214,21 @@ function NavList({
                     {newCcOrdersCount}
                   </span>
                 )}
+                {to === "/branch-call-center-orders" && (
+                  <span
+                    className={cn(
+                      "px-1.5 py-0.2 text-[10px] font-mono font-bold rounded-full shrink-0",
+                      newCcOrdersCount > 0
+                        ? "bg-rose-500 text-white shadow-xs animate-pulse"
+                        : "bg-ink-foreground/15 text-ink-foreground/70"
+                    )}
+                  >
+                    {newCcOrdersCount}
+                  </span>
+                )}
               </Link>
             );
           })}
-          {visibleItems.some((i) => i.to === "/branch-manager") && (
-            <Link
-              to="/branch-manager"
-              search={{ tab: "call_center_orders" } as any}
-              className="group flex items-center justify-between rounded-lg ps-6 pe-2.5 py-1.5 text-[11px] font-bold text-ink-foreground/80 transition-colors hover:bg-ink-foreground/10 hover:text-ink-foreground"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <Headphones className="size-3.5 shrink-0 text-rose-400" />
-                <span className="truncate">{pick("أوردرات الكول سنتر", "Call Center Orders")}</span>
-              </div>
-              <span
-                className={cn(
-                  "px-1.5 py-0.2 text-[10px] font-mono font-bold rounded-full shrink-0",
-                  newCcOrdersCount > 0
-                    ? "bg-rose-500 text-white shadow-xs animate-pulse"
-                    : "bg-ink-foreground/15 text-ink-foreground/70"
-                )}
-              >
-                {newCcOrdersCount}
-              </span>
-            </Link>
-          )}
         </nav>
       )}
     </div>

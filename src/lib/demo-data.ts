@@ -1524,6 +1524,7 @@ const EXTRA_SYSTEM_PAGES: SystemPage[] = [
   { id: "page-sales-analysis", path: "/sales-analysis", name: { ar: "تحليل المبيعات التفصيلي", en: "Sales Analysis" }, badge: { ar: "تحليل", en: "BI" } },
   { id: "page-branch-sales", path: "/branch-sales", name: { ar: "مبيعات الفروع الحية", en: "Branch Live Sales" }, badge: { ar: "فروع", en: "POS" } },
   { id: "page-branch-manager", path: "/branch-manager", name: { ar: "لوحة مدير الفرع", en: "Branch Manager Panel" }, badge: { ar: "فروع", en: "Branch" } },
+  { id: "page-branch-cc-orders", path: "/branch-call-center-orders", name: { ar: "أوردرات الكول سنتر للفرع", en: "Branch Call Center Orders" }, badge: { ar: "فروع", en: "Orders" } },
   { id: "page-pos-shifts", path: "/pos-shifts", name: { ar: "ورديات الكاشير والصندوق", en: "POS Shifts & Cashiers" }, badge: { ar: "نقاط بيع", en: "POS" } },
   { id: "page-branches-users", path: "/branches-users", name: { ar: "تعيين مديري وطاقم الفروع", en: "Branch Staff Assignment" }, badge: { ar: "إدارة", en: "Admin" } },
 ];

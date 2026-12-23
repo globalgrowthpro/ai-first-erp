@@ -38,6 +38,7 @@ export const dict: Dict = {
   nav_reports: { ar: "التقارير", en: "Reports" },
   nav_branch_sales: { ar: "مبيعات الفروع", en: "Branch Sales" },
   nav_branch_manager: { ar: "لوحة مدير الفرع", en: "Branch Manager" },
+  nav_branch_cc_orders: { ar: "أوردرات الكول سنتر للفرع", en: "Branch Call Center Orders" },
   nav_branches_users: { ar: "تعيين مديري وطاقم الفروع", en: "Branch Users" },
   nav_audit: { ar: "سجل التدقيق", en: "Audit Log" },
   nav_todo: { ar: "المهام والالتزامات", en: "Tasks" },

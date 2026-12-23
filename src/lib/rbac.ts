@@ -124,6 +124,14 @@ export function canAccessPage(user: RbacUserLike, path: string): boolean {
     return true;
   }
   if (
+    normalizedPath === "/branch-call-center-orders" &&
+    (user.role === "branch_manager" ||
+      pages.includes("/branch-call-center-orders") ||
+      pages.includes("/branch-manager"))
+  ) {
+    return true;
+  }
+  if (
     (normalizedPath === "/customers" || normalizedPath === "/suppliers") &&
     pages.includes("/partners")
   ) {
