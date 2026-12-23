@@ -1416,7 +1416,12 @@ export function ProductsTab({
           [pick("إجمالي القيمة المخزنية (ج.م)", "Total Value (EGP)")]: totalValue,
           [pick("عرض في كاشير POS", "Show on POS")]:
             p.showOnPos !== false ? pick("نعم", "Yes") : pick("لا", "No"),
-          [pick("رابط الصورة", "Image URL")]: p.image || "",
+          [pick("رابط الصورة", "Image URL")]:
+            p.image && !p.image.startsWith("data:")
+              ? p.image.slice(0, 32000)
+              : p.image
+                ? "[Embedded Image]"
+                : "",
         };
       });
 
@@ -1430,7 +1435,11 @@ export function ProductsTab({
       const workbook = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(workbook, worksheet, pick("أصناف_المخزون", "Inventory_Products"));
       const dateSuffix = new Date().toISOString().slice(0, 10);
-      safeDownloadWorkbook(workbook, `أصناف_المخزون_${dateSuffix}.xlsx`);
+      const ok = safeDownloadWorkbook(workbook, `أصناف_المخزون_${dateSuffix}.xlsx`);
+      if (!ok) {
+        toast.error(pick("فشل تنزيل ملف Excel، يرجى المحاولة مرة أخرى", "Failed to download Excel file, please try again"));
+        return;
+      }
 
       toast.success(
         pick(
