@@ -39,8 +39,12 @@ function BranchCallCenterOrdersPage() {
 
   const userAssignedBranch =
     currentUser.branch || currentUser.branchCode || currentUser.helpdeskBranch;
+  const activeBranches = useMemo(
+    () => branches.filter((b) => b.isActive !== false),
+    [branches]
+  );
   const [selectedBranchId, setSelectedBranchId] = useState<string>(() =>
-    isAdmin ? "all" : userAssignedBranch || "all"
+    userAssignedBranch || ""
   );
   const [activeSubTab, setActiveSubTab] = useState<"orders" | "drivers">("orders");
   const [refreshing, setRefreshing] = useState(false);
@@ -48,12 +52,14 @@ function BranchCallCenterOrdersPage() {
   useEffect(() => {
     if (!isAdmin && userAssignedBranch && selectedBranchId !== userAssignedBranch) {
       setSelectedBranchId(userAssignedBranch);
+    } else if (isAdmin && !selectedBranchId && activeBranches.length > 0) {
+      setSelectedBranchId(activeBranches[0].code || activeBranches[0].id);
     }
-  }, [isAdmin, userAssignedBranch, selectedBranchId]);
+  }, [isAdmin, userAssignedBranch, selectedBranchId, activeBranches]);
 
   const selectedBranchInfo = useMemo(() => {
-    if (selectedBranchId === "all") {
-      return { ar: "جميع الفروع", en: "All Branches" };
+    if (!selectedBranchId) {
+      return { ar: "غير محدد", en: "Unassigned" };
     }
     const target = selectedBranchId.trim().toLowerCase();
     const matched = branches.find(
@@ -232,22 +238,19 @@ function BranchCallCenterOrdersPage() {
                 onChange={(e) => setSelectedBranchId(e.target.value)}
                 className="bg-transparent font-bold text-foreground focus:outline-none cursor-pointer"
               >
-                <option value="all">{pick("جميع الفروع", "All Branches")}</option>
-                {branches
-                  .filter((b) => b.isActive !== false)
-                  .map((b) => (
-                    <option key={b.id} value={b.code || b.id}>
-                      {pick(b.name.ar, b.name.en)}
-                    </option>
-                  ))}
+                {activeBranches.map((b) => (
+                  <option key={b.id} value={b.code || b.id}>
+                    {pick(b.name.ar, b.name.en)}
+                  </option>
+                ))}
               </select>
             </div>
-          ) : (
+          ) : selectedBranchId ? (
             <span className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/50 px-3 py-1.5 text-xs font-bold text-foreground">
               <Building2 className="size-3.5 text-primary" />
               {pick(selectedBranchInfo.ar, selectedBranchInfo.en)}
             </span>
-          )}
+          ) : null}
 
           <button
             type="button"
