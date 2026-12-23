@@ -1116,6 +1116,13 @@ export function useCallCenterStore() {
         console.warn(`Blocked status change on completed order ${existing.orderNumber}`);
         patch = { ...patch, status: "delivered" };
       }
+      if (
+        (existing.status === "out_for_delivery" || existing.status === "delivered") &&
+        patch.items !== undefined
+      ) {
+        console.warn(`Blocked item changes on order ${existing.orderNumber} in status ${existing.status}`);
+        patch = { ...patch, items: existing.items };
+      }
       const now = new Date().toISOString();
 
       const merged = { ...existing, ...patch };
@@ -1137,7 +1144,11 @@ export function useCallCenterStore() {
       ) {
         changes.push(`تعديل عنوان التوصيل: ${merged.address} ${merged.building ? `(عمارة ${merged.building})` : ""}`);
       }
-      if (patch.items) {
+      if (
+        patch.items &&
+        existing.status !== "out_for_delivery" &&
+        existing.status !== "delivered"
+      ) {
         changes.push(`تعديل الأصناف (${merged.items.length} صنف — الإجمالي ${totals.totalAmount} ج.م)`);
       }
       if (patch.branchId && patch.branchId !== existing.branchId) {

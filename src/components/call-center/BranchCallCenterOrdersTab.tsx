@@ -679,7 +679,11 @@ export function BranchCallCenterOrdersTab({
 
                 <button
                   type="button"
-                  disabled={selectedOrder.status === "cancelled" || busyAction}
+                  disabled={
+                    selectedOrder.status === "cancelled" ||
+                    selectedOrder.status === "delivered" ||
+                    busyAction
+                  }
                   onClick={() => setShowCancelBox((v) => !v)}
                   className="py-2 px-3 rounded-xl border border-rose-500/35 bg-rose-500/5 hover:bg-rose-500/15 text-rose-700 dark:text-rose-300 text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-45"
                 >

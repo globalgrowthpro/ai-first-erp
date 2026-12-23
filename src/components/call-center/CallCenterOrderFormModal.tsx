@@ -94,6 +94,10 @@ export function CallCenterOrderFormModal({
   const { pick, money, n, lang } = useI18n();
   const { paymentMethods } = useCallCenterPaymentMethods();
   const isEdit = Boolean(editingOrder);
+  const itemsLocked = Boolean(
+    editingOrder &&
+      (editingOrder.status === "out_for_delivery" || editingOrder.status === "delivered")
+  );
 
   // Customer & Phone lookup
   const [phoneLookup, setPhoneLookup] = useState(editingOrder?.phonePrimary || "");
@@ -273,6 +277,7 @@ export function CallCenterOrderFormModal({
   }, [items]);
 
   const addProduct = (p: InventoryProduct) => {
+    if (itemsLocked) return;
     setItems((prev) => {
       const existing = prev.find((i) => i.productId === p.id);
       if (existing) {
@@ -300,6 +305,7 @@ export function CallCenterOrderFormModal({
   };
 
   const updateItemQty = (productId: string, nextQty: number) => {
+    if (itemsLocked) return;
     if (nextQty <= 0) {
       setItems((prev) => prev.filter((i) => i.productId !== productId));
       return;
@@ -356,7 +362,7 @@ export function CallCenterOrderFormModal({
           branchNameAr: selectedBranch?.name.ar || selectedZone?.branchNameAr || "الفرع الرئيسي",
           branchNameEn: selectedBranch?.name.en || selectedZone?.branchNameEn || "Main Branch",
           status: isEdit ? editingOrder!.status : asDraft ? "draft" : "new",
-          items,
+          items: itemsLocked ? editingOrder!.items : items,
           discountType,
           discountValue,
           deliveryFee,
@@ -804,6 +810,13 @@ export function CallCenterOrderFormModal({
               <h3 className="text-xs font-black flex items-center gap-1.5 text-foreground">
                 <ShoppingCart className="w-4 h-4 text-primary" />
                 <span>{pick("سلة الأوردر", "Order Cart")}</span>
+                {itemsLocked && (
+                  <span className="ms-auto rounded-full bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 text-[10px] font-black text-amber-800 dark:text-amber-300">
+                    {editingOrder?.status === "out_for_delivery"
+                      ? pick("مقفولة — خرج مع الطيار", "Locked — Out for Delivery")
+                      : pick("مقفولة — تم التسليم", "Locked — Delivered")}
+                  </span>
+                )}
                 <span className="px-1.5 py-0.5 rounded-full bg-primary/10 text-primary font-mono text-[10px]">
                   {n(items.reduce((s, i) => s + i.qty, 0))}
                 </span>
