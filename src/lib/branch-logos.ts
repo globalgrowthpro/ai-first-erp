@@ -202,18 +202,30 @@ export async function fetchBranchReceiptData(): Promise<{
   try {
     const { data: branches, error } = await supabase
       .from("branches")
-      .select("id, code, name_ar, logo_url");
+      .select("id, code, name_ar, logo_url, receipt_name_ar, receipt_name_en, receipt_subtitle, receipt_phone, receipt_footer_text");
 
     if (!error && Array.isArray(branches)) {
       for (const b of branches as any[]) {
         const logo = typeof b.logo_url === "string" ? b.logo_url.trim() : "";
-        if (!logo) continue;
-        if (b.id) logos[normalizeBranchLogoKey(b.id)] = logo;
-        if (b.code) logos[normalizeBranchLogoKey(b.code)] = logo;
+        const entry: BranchReceiptBranding = {};
+        if (logo) entry.logoUrl = logo;
+        if (typeof b.receipt_name_ar === "string" && b.receipt_name_ar.trim()) entry.nameAr = b.receipt_name_ar.trim();
+        if (typeof b.receipt_name_en === "string" && b.receipt_name_en.trim()) entry.nameEn = b.receipt_name_en.trim();
+        if (typeof b.receipt_subtitle === "string" && b.receipt_subtitle.trim()) entry.branchSubtitle = b.receipt_subtitle.trim();
+        if (typeof b.receipt_phone === "string" && b.receipt_phone.trim()) entry.phone = b.receipt_phone.trim();
+        if (typeof b.receipt_footer_text === "string" && b.receipt_footer_text.trim()) entry.footerText = b.receipt_footer_text.trim();
+
+        const targetKeys = [b.id, b.code].map(normalizeBranchLogoKey).filter(Boolean);
+        for (const k of targetKeys) {
+          if (logo) logos[k] = logo;
+          if (Object.keys(entry).length > 0) {
+            branding[k] = { ...(branding[k] || {}), ...entry };
+          }
+        }
       }
     }
   } catch {
-    // branches.logo_url may not exist yet before migration runs
+    // columns may not exist yet before migration runs — branding.* covers it
   }
 
   writeCachedBranchLogos(logos, branding);
@@ -227,12 +239,14 @@ export async function fetchBranchLogos(): Promise<BranchLogoMap> {
 
 /**
  * Saves or clears a custom receipt logo for a specific branch.
+ * Uses SECURITY DEFINER RPC `upsert_branch_receipt_branding` first so both
+ * Admins AND Branch Managers persist directly to PostgreSQL.
  */
 export async function saveBranchLogo(params: {
   branchId?: string | null;
   branchCode?: string | null;
   logoUrl: string | null;
-}): Promise<{ ok: boolean; savedToBranchesTable: boolean; map: BranchLogoMap; branding: BranchReceiptBrandingMap }> {
+}): Promise<{ ok: boolean; savedToBranchesTable: boolean; error?: string; map: BranchLogoMap; branding: BranchReceiptBrandingMap }> {
   const keys = [
     normalizeBranchLogoKey(params.branchId),
     normalizeBranchLogoKey(params.branchCode),
@@ -240,7 +254,7 @@ export async function saveBranchLogo(params: {
 
   const curBranding = readCachedBranchReceiptBranding();
   if (keys.length === 0) {
-    return { ok: false, savedToBranchesTable: false, map: readCachedBranchLogos(), branding: curBranding };
+    return { ok: false, savedToBranchesTable: false, error: "Missing branch id/code", map: readCachedBranchLogos(), branding: curBranding };
   }
 
   const cleanLogo = params.logoUrl ? params.logoUrl.trim() : "";
@@ -262,14 +276,33 @@ export async function saveBranchLogo(params: {
     }
   }
 
-  let ok = false;
+  // 1. Primary path: SECURITY DEFINER RPC (works for both Admin & Branch Manager)
   try {
-    const { data: csRow } = await supabase
+    const { data, error } = await (supabase as any).rpc("upsert_branch_receipt_branding", {
+      p_branch_id: params.branchId || null,
+      p_branch_code: params.branchCode || null,
+      p_logo_url: cleanLogo || null,
+      p_update_logo: true,
+      p_update_text: false,
+    });
+    if (!error && data?.ok) {
+      writeCachedBranchLogos(nextMap, nextBranding);
+      return { ok: true, savedToBranchesTable: Boolean(data.branch_id), map: nextMap, branding: nextBranding };
+    }
+  } catch {
+    // RPC may not be deployed yet — fall back to direct updates below (works for Admins)
+  }
+
+  let ok = false;
+  let lastError: string | undefined;
+  try {
+    const { data: csRow, error: csFetchErr } = await supabase
       .from("company_settings")
       .select("id, branding")
       .limit(1)
       .maybeSingle();
 
+    if (csFetchErr) lastError = csFetchErr.message;
     if (csRow?.id) {
       const b = (csRow as any).branding || {};
       const mergedCloudLogos: BranchLogoMap = { ...(b.branchLogos || {}) };
@@ -299,9 +332,10 @@ export async function saveBranchLogo(params: {
         } as any)
         .eq("id", csRow.id);
       if (!error) ok = true;
+      else lastError = error.message;
     }
-  } catch {
-    // ignore
+  } catch (e: any) {
+    lastError = e?.message || String(e);
   }
 
   let savedToBranchesTable = false;
@@ -321,16 +355,16 @@ export async function saveBranchLogo(params: {
       ok = true;
     }
   } catch {
-    // ignore
+    // ignore if column not migrated yet
   }
 
   writeCachedBranchLogos(nextMap, nextBranding);
-  return { ok, savedToBranchesTable, map: nextMap, branding: nextBranding };
+  return { ok, savedToBranchesTable, error: ok ? undefined : lastError, map: nextMap, branding: nextBranding };
 }
 
 /**
  * Saves or clears custom receipt text fields (Arabic name, English name, branch subtitle, phone, footer text)
- * for a specific branch in `company_settings.branding.branchReceiptBranding`.
+ * for a specific branch. Uses SECURITY DEFINER RPC first so Branch Managers persist directly to PostgreSQL.
  */
 export async function saveBranchReceiptText(params: {
   branchId?: string | null;
@@ -340,7 +374,7 @@ export async function saveBranchReceiptText(params: {
   branchSubtitle?: string;
   phone?: string;
   footerText?: string;
-}): Promise<{ ok: boolean; branding: BranchReceiptBrandingMap; logos: BranchLogoMap }> {
+}): Promise<{ ok: boolean; error?: string; branding: BranchReceiptBrandingMap; logos: BranchLogoMap }> {
   const keys = [
     normalizeBranchLogoKey(params.branchId),
     normalizeBranchLogoKey(params.branchCode),
@@ -349,7 +383,7 @@ export async function saveBranchReceiptText(params: {
   const curLogos = readCachedBranchLogos();
   const nextBranding: BranchReceiptBrandingMap = { ...readCachedBranchReceiptBranding() };
   if (keys.length === 0) {
-    return { ok: false, branding: nextBranding, logos: curLogos };
+    return { ok: false, error: "Missing branch id/code", branding: nextBranding, logos: curLogos };
   }
 
   const cleanTextFields: BranchReceiptBranding = {};
@@ -369,14 +403,37 @@ export async function saveBranchReceiptText(params: {
     else nextBranding[k] = merged;
   }
 
-  let ok = false;
+  // 1. Primary path: SECURITY DEFINER RPC (works for both Admin & Branch Manager)
   try {
-    const { data: csRow } = await supabase
+    const { data, error } = await (supabase as any).rpc("upsert_branch_receipt_branding", {
+      p_branch_id: params.branchId || null,
+      p_branch_code: params.branchCode || null,
+      p_update_logo: false,
+      p_name_ar: params.nameAr?.trim() || null,
+      p_name_en: params.nameEn?.trim() || null,
+      p_branch_subtitle: params.branchSubtitle?.trim() || null,
+      p_phone: params.phone?.trim() || null,
+      p_footer_text: params.footerText?.trim() || null,
+      p_update_text: true,
+    });
+    if (!error && data?.ok) {
+      writeCachedBranchLogos(curLogos, nextBranding);
+      return { ok: true, branding: nextBranding, logos: curLogos };
+    }
+  } catch {
+    // RPC may not be deployed yet — fall back to direct update below
+  }
+
+  let ok = false;
+  let lastError: string | undefined;
+  try {
+    const { data: csRow, error: csFetchErr } = await supabase
       .from("company_settings")
       .select("id, branding")
       .limit(1)
       .maybeSingle();
 
+    if (csFetchErr) lastError = csFetchErr.message;
     if (csRow?.id) {
       const b = (csRow as any).branding || {};
       const mergedCloudBranding: BranchReceiptBrandingMap = { ...(b.branchReceiptBranding || {}) };
@@ -399,13 +456,14 @@ export async function saveBranchReceiptText(params: {
         } as any)
         .eq("id", csRow.id);
       if (!error) ok = true;
+      else lastError = error.message;
     }
-  } catch {
-    // ignore
+  } catch (e: any) {
+    lastError = e?.message || String(e);
   }
 
   writeCachedBranchLogos(curLogos, nextBranding);
-  return { ok, branding: nextBranding, logos: curLogos };
+  return { ok, error: ok ? undefined : lastError, branding: nextBranding, logos: curLogos };
 }
 
 /**

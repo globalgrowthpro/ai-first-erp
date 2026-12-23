@@ -120,16 +120,18 @@ export function BranchLogoSettingsCard({
       if (res.ok) {
         toast.success(
           pick(
-            `تم حفظ لوجو ريسيت "${branchNameAr}" بنجاح`,
-            `Receipt logo saved for "${branchNameEn}"`
+            `تم حفظ لوجو ريسيت "${branchNameAr}" في قاعدة البيانات بنجاح`,
+            `Receipt logo saved to database for "${branchNameEn}"`
           )
         );
       } else {
         toast.warning(
-          pick(
-            "تم حفظ اللوجو محلياً؛ تعذّرت المزامنة مع السحابة",
-            "Logo saved locally; cloud sync failed"
-          )
+          res.error
+            ? pick(`فشل الحفظ في قاعدة البيانات: ${res.error}`, `Database save failed: ${res.error}`)
+            : pick(
+                "تم حفظ اللوجو محلياً؛ تعذّرت المزامنة مع السحابة",
+                "Logo saved locally; cloud sync failed"
+              )
         );
       }
     } catch (err: any) {
@@ -179,16 +181,18 @@ export function BranchLogoSettingsCard({
       if (res.ok) {
         toast.success(
           pick(
-            `تم حفظ نصوص واسم الريسيت لفرع "${branchNameAr}"`,
-            `Receipt name & text saved for "${branchNameEn}"`
+            `تم حفظ نصوص واسم الريسيت لفرع "${branchNameAr}" في قاعدة البيانات`,
+            `Receipt name & text saved to database for "${branchNameEn}"`
           )
         );
       } else {
         toast.warning(
-          pick(
-            "تم الحفظ محلياً؛ تعذّرت المزامنة مع السحابة",
-            "Saved locally; cloud sync failed"
-          )
+          res.error
+            ? pick(`فشل الحفظ في قاعدة البيانات: ${res.error}`, `Database save failed: ${res.error}`)
+            : pick(
+                "تم الحفظ محلياً؛ تعذّرت المزامنة مع السحابة",
+                "Saved locally; cloud sync failed"
+              )
         );
       }
     } catch (err: any) {
