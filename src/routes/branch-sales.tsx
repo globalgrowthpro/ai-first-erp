@@ -57,36 +57,29 @@ function normalizeBranchText(v?: string): string {
     .replace(/\s+/g, " ");
 }
 
+interface PaymentMethodCol {
+  id: string;
+  ar: string;
+  en: string;
+  icon: string;
+}
+
 interface BranchSummaryRow {
   branchId: string;
   branchNameAr: string;
   branchNameEn: string;
   ordersCount: number;
-  cash: number;
-  visa: number;
-  talabat: number;
-  wallet: number;
-  bankTransfer: number;
-  otherPayments: number;
+  payments: Record<string, number>;
   vat: number;
   netSales: number;
 }
 
-function classifyBranchSalePayment(
-  paymentMethod?: string,
-  orderPlatform?: string
-): "cash" | "visa" | "talabat" | "wallet" | "bankTransfer" | "otherPayments" {
+function normalizePaymentMethodKey(paymentMethod?: string, orderPlatform?: string): string {
   const pm = String(paymentMethod || "").toLowerCase().trim();
   const plat = String(orderPlatform || "").toLowerCase().trim();
-  if (pm === "talabat" || pm === "talabat_app" || pm === "visa_talabat") return "talabat";
-  if (pm === "cash" || pm === "كاش" || pm === "نقدي") return "cash";
-  if (pm === "card" || pm === "visa" || pm === "visa_bank_misr" || pm === "mastercard" || pm === "valu" || pm === "pos_card") {
-    return "visa";
-  }
-  if (pm === "bank_transfer") return "bankTransfer";
-  if (pm === "wallet" || pm === "instapay" || pm === "fawry") return "wallet";
+  if (pm) return pm;
   if (plat === "talabat") return "talabat";
-  return "otherPayments";
+  return "cash";
 }
 
 function BranchSalesReportPage() {
@@ -98,17 +91,49 @@ function BranchSalesReportPage() {
   const [fallbackShifts, setFallbackShifts] = useState<any[]>([]);
   const [dbBranches, setDbBranches] = useState<Array<{ id: string; code: string; ar: string; en: string }>>([]);
   const [rawBranchMap, setRawBranchMap] = useState<Map<string, { ar: string; en: string }>>(new Map());
+  const [livePaymentMethods, setLivePaymentMethods] = useState<PaymentMethodCol[]>([]);
 
   const loadLiveMeta = async () => {
     try {
-      const [{ data: sh }, { data: br }] = await Promise.all([
+      const [{ data: sh }, { data: br }, { data: pmRows, error: pmErr }, { data: csRow }] = await Promise.all([
         supabase.from("pos_shifts").select("*").order("opened_at", { ascending: false }).limit(200),
         supabase
           .from("branches")
           .select("id, code, name_ar, name_en, is_active")
           .order("created_at", { ascending: true }),
+        (supabase as any)
+          .from("pos_payment_methods")
+          .select("id, name_ar, name_en, icon, is_active, sort_order")
+          .order("sort_order", { ascending: true }),
+        supabase.from("company_settings").select("branding").limit(1).maybeSingle(),
       ]);
       if (sh) setFallbackShifts(sh);
+
+      // Load dynamic payment methods from pos_payment_methods (with branding JSONB fallback)
+      let pmList: PaymentMethodCol[] = [];
+      if (!pmErr && Array.isArray(pmRows) && pmRows.length > 0) {
+        pmList = pmRows
+          .filter((m: any) => m.is_active !== false && m.id)
+          .map((m: any) => ({
+            id: String(m.id).toLowerCase().trim(),
+            ar: String(m.name_ar || m.name_en || m.id).trim(),
+            en: String(m.name_en || m.name_ar || m.id).trim(),
+            icon: String(m.icon || "💳").trim(),
+          }));
+      } else {
+        const cloudMethods = (csRow as any)?.branding?.posPaymentMethods;
+        if (Array.isArray(cloudMethods) && cloudMethods.length > 0) {
+          pmList = cloudMethods
+            .filter((m: any) => m && m.id)
+            .map((m: any) => ({
+              id: String(m.id).toLowerCase().trim(),
+              ar: String(m.name?.ar || m.name_ar || m.name?.en || m.id).trim(),
+              en: String(m.name?.en || m.name_en || m.name?.ar || m.id).trim(),
+              icon: String(m.icon || "💳").trim(),
+            }));
+        }
+      }
+      if (pmList.length > 0) setLivePaymentMethods(pmList);
       if (Array.isArray(br) && br.length > 0) {
         const m = new Map<string, { ar: string; en: string }>();
         const list: Array<{ id: string; code: string; ar: string; en: string }> = [];
@@ -319,12 +344,7 @@ function BranchSalesReportPage() {
         branchNameAr: resolvedOrderBranch.ar || o.branchName?.ar || mappedBranch?.ar || key,
         branchNameEn: resolvedOrderBranch.en || o.branchName?.en || mappedBranch?.en || key,
         ordersCount: 0,
-        cash: 0,
-        visa: 0,
-        talabat: 0,
-        wallet: 0,
-        bankTransfer: 0,
-        otherPayments: 0,
+        payments: {},
         vat: 0,
         netSales: 0,
       };
@@ -332,10 +352,10 @@ function BranchSalesReportPage() {
       const total = Number(o.total) || 0;
       const explicitVat = Number(o.vatAmount) || 0;
       const orderVat = explicitVat > 0 ? explicitVat : total * 0.14;
-      const bucket = classifyBranchSalePayment(o.paymentMethod, o.orderPlatform);
+      const pmKey = normalizePaymentMethodKey(o.paymentMethod, o.orderPlatform);
 
       existing.ordersCount += 1;
-      existing[bucket] += total;
+      existing.payments[pmKey] = (existing.payments[pmKey] || 0) + total;
       existing.vat += orderVat;
       existing.netSales += total;
 
@@ -383,12 +403,7 @@ function BranchSalesReportPage() {
         branchNameAr: resolved.ar,
         branchNameEn: resolved.en,
         ordersCount: 0,
-        cash: 0,
-        visa: 0,
-        talabat: 0,
-        wallet: 0,
-        bankTransfer: 0,
-        otherPayments: 0,
+        payments: {},
         vat: 0,
         netSales: 0,
       };
@@ -397,10 +412,10 @@ function BranchSalesReportPage() {
       const shWallet = Number(s.wallet_sales || 0);
       const shOther = Math.max(0, totalSales - shCash - shCard - shWallet);
       existing.ordersCount += ordersCnt;
-      existing.cash += shCash;
-      existing.visa += shCard;
-      existing.wallet += shWallet;
-      existing.otherPayments += shOther;
+      if (shCash > 0) existing.payments.cash = (existing.payments.cash || 0) + shCash;
+      if (shCard > 0) existing.payments.card = (existing.payments.card || 0) + shCard;
+      if (shWallet > 0) existing.payments.wallet = (existing.payments.wallet || 0) + shWallet;
+      if (shOther > 0) existing.payments.other = (existing.payments.other || 0) + shOther;
       existing.vat += totalSales * 0.14;
       existing.netSales += totalSales;
       map.set(key, existing);
@@ -443,12 +458,7 @@ function BranchSalesReportPage() {
           branchNameAr: ar,
           branchNameEn: en,
           ordersCount: 0,
-          cash: 0,
-          visa: 0,
-          talabat: 0,
-          wallet: 0,
-          bankTransfer: 0,
-          otherPayments: 0,
+          payments: {},
           vat: 0,
           netSales: 0,
         });
@@ -462,31 +472,50 @@ function BranchSalesReportPage() {
     );
   }, [branchRows, effectiveBranches, dbBranches, branchMap, lang]);
 
-  const totals = useMemo(() => {
-    return branchRows.reduce(
-      (acc, r) => ({
-        ordersCount: acc.ordersCount + r.ordersCount,
-        cash: acc.cash + r.cash,
-        visa: acc.visa + r.visa,
-        talabat: acc.talabat + r.talabat,
-        wallet: acc.wallet + r.wallet,
-        bankTransfer: acc.bankTransfer + r.bankTransfer,
-        otherPayments: acc.otherPayments + r.otherPayments,
-        vat: acc.vat + r.vat,
-        netSales: acc.netSales + r.netSales,
-      }),
-      {
-        ordersCount: 0,
-        cash: 0,
-        visa: 0,
-        talabat: 0,
-        wallet: 0,
-        bankTransfer: 0,
-        otherPayments: 0,
-        vat: 0,
-        netSales: 0,
+  // Dynamic payment method columns: live DB methods + any extra IDs present in filtered orders
+  const paymentColumns = useMemo<PaymentMethodCol[]>(() => {
+    const map = new Map<string, PaymentMethodCol>();
+    for (const m of livePaymentMethods) {
+      map.set(m.id, m);
+    }
+    if (map.size === 0) {
+      // Minimal default fallback before live DB fetch resolves
+      [
+        { id: "cash", ar: "كاش", en: "Cash", icon: "💵" },
+        { id: "card", ar: "فيزا / بطاقة", en: "Visa / Card", icon: "💳" },
+        { id: "wallet", ar: "محفظة", en: "Wallet", icon: "📱" },
+        { id: "talabat", ar: "طلبات", en: "Talabat", icon: "🛵" },
+      ].forEach((m) => map.set(m.id, m));
+    }
+    for (const r of branchRows) {
+      for (const [pmId, amount] of Object.entries(r.payments)) {
+        if (!map.has(pmId) && amount > 0) {
+          map.set(pmId, {
+            id: pmId,
+            ar: pmId === "other" ? "أخرى" : pmId,
+            en: pmId === "other" ? "Other" : pmId,
+            icon: "💳",
+          });
+        }
       }
-    );
+    }
+    return Array.from(map.values());
+  }, [livePaymentMethods, branchRows]);
+
+  const totals = useMemo(() => {
+    const paymentTotals: Record<string, number> = {};
+    let ordersCount = 0;
+    let vat = 0;
+    let netSales = 0;
+    for (const r of branchRows) {
+      ordersCount += r.ordersCount;
+      vat += r.vat;
+      netSales += r.netSales;
+      for (const [pmId, val] of Object.entries(r.payments)) {
+        paymentTotals[pmId] = (paymentTotals[pmId] || 0) + val;
+      }
+    }
+    return { ordersCount, payments: paymentTotals, vat, netSales };
   }, [branchRows]);
 
   // Dynamic branch options directly from live Supabase `branches` table
@@ -592,12 +621,7 @@ function BranchSalesReportPage() {
     const header = [
       pick("الفرع", "Branch"),
       pick("الطلبات", "Orders"),
-      pick("كاش", "Cash"),
-      pick("فيزا / بطاقة", "Visa / Card"),
-      pick("طلبات", "Talabat"),
-      pick("محفظة / إنستاباي", "Wallet / InstaPay"),
-      pick("تحويل بنكي", "Bank Transfer"),
-      pick("وفرها / أخرى", "Waffarha / Other"),
+      ...paymentColumns.map((col) => pick(col.ar, col.en)),
       pick("ضريبة القيمة المضافة (14%)", "VAT (14%)"),
       pick("صافي المبيعات", "Net Sales"),
     ].join(",");
@@ -606,12 +630,7 @@ function BranchSalesReportPage() {
       [
         `"${(lang === "ar" ? r.branchNameAr : r.branchNameEn).replace(/"/g, '""')}"`,
         r.ordersCount,
-        r.cash.toFixed(2),
-        r.visa.toFixed(2),
-        r.talabat.toFixed(2),
-        r.wallet.toFixed(2),
-        r.bankTransfer.toFixed(2),
-        r.otherPayments.toFixed(2),
+        ...paymentColumns.map((col) => (r.payments[col.id] || 0).toFixed(2)),
         r.vat.toFixed(2),
         r.netSales.toFixed(2),
       ].join(",")
@@ -621,12 +640,7 @@ function BranchSalesReportPage() {
       [
         `"${pick("الإجمالي", "Total")}"`,
         totals.ordersCount,
-        totals.cash.toFixed(2),
-        totals.visa.toFixed(2),
-        totals.talabat.toFixed(2),
-        totals.wallet.toFixed(2),
-        totals.bankTransfer.toFixed(2),
-        totals.otherPayments.toFixed(2),
+        ...paymentColumns.map((col) => (totals.payments[col.id] || 0).toFixed(2)),
         totals.vat.toFixed(2),
         totals.netSales.toFixed(2),
       ].join(",")
@@ -950,24 +964,14 @@ function BranchSalesReportPage() {
                 <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
                   {pick("الطلبات", "Orders")}
                 </th>
-                <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
-                  {pick("💵 كاش", "💵 Cash")}
-                </th>
-                <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
-                  {pick("💳 فيزا", "💳 Visa")}
-                </th>
-                <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
-                  {pick("🛵 طلبات", "🛵 Talabat")}
-                </th>
-                <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
-                  {pick("📱 محفظة", "📱 Wallet")}
-                </th>
-                <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
-                  {pick("🏦 تحويل بنكي", "🏦 Bank Transfer")}
-                </th>
-                <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
-                  {pick("🎟️ وفرها / أخرى", "🎟️ Waffarha / Other")}
-                </th>
+                {paymentColumns.map((col) => (
+                  <th
+                    key={col.id}
+                    className="p-2.5 text-center border-e border-border/60 whitespace-nowrap"
+                  >
+                    {col.icon} {pick(col.ar, col.en)}
+                  </th>
+                ))}
                 <th className="p-2.5 text-center border-e border-border/60 whitespace-nowrap">
                   {pick("🧾 الضريبة (14%)", "🧾 VAT (14%)")}
                 </th>
@@ -979,13 +983,13 @@ function BranchSalesReportPage() {
             <tbody className="divide-y divide-border/70">
               {!mounted || (loading && displayBranchRows.length === 0) ? (
                 <tr>
-                  <td colSpan={10} className="p-8 text-center text-muted-foreground font-bold">
+                  <td colSpan={4 + paymentColumns.length} className="p-8 text-center text-muted-foreground font-bold">
                     {pick("جاري تحميل مبيعات الفروع من قاعدة البيانات...", "Loading branch sales from database...")}
                   </td>
                 </tr>
               ) : displayBranchRows.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="p-8 text-center text-muted-foreground font-bold">
+                  <td colSpan={4 + paymentColumns.length} className="p-8 text-center text-muted-foreground font-bold">
                     {pick("لا توجد مبيعات مسجلة في الفترة المحددة", "No sales found for the selected period")}
                   </td>
                 </tr>
@@ -998,24 +1002,19 @@ function BranchSalesReportPage() {
                     <td className="p-2.5 text-center font-mono font-bold text-indigo-700 dark:text-indigo-300 border-e border-border/60">
                       {row.ordersCount}
                     </td>
-                    <td className="p-2.5 text-center font-mono font-bold text-emerald-700 dark:text-emerald-300 border-e border-border/60">
-                      {row.cash.toFixed(2)}
-                    </td>
-                    <td className="p-2.5 text-center font-mono font-bold text-blue-700 dark:text-blue-300 border-e border-border/60">
-                      {row.visa.toFixed(2)}
-                    </td>
-                    <td className="p-2.5 text-center font-mono font-bold text-orange-700 dark:text-orange-300 border-e border-border/60">
-                      {row.talabat.toFixed(2)}
-                    </td>
-                    <td className="p-2.5 text-center font-mono font-bold text-purple-700 dark:text-purple-300 border-e border-border/60">
-                      {row.wallet.toFixed(2)}
-                    </td>
-                    <td className="p-2.5 text-center font-mono font-bold text-cyan-700 dark:text-cyan-300 border-e border-border/60">
-                      {row.bankTransfer.toFixed(2)}
-                    </td>
-                    <td className="p-2.5 text-center font-mono border-e border-border/60">
-                      {row.otherPayments.toFixed(2)}
-                    </td>
+                    {paymentColumns.map((col) => {
+                      const val = row.payments[col.id] || 0;
+                      return (
+                        <td
+                          key={col.id}
+                          className={`p-2.5 text-center font-mono border-e border-border/60 ${
+                            val > 0 ? "font-bold text-foreground" : "text-muted-foreground/60"
+                          }`}
+                        >
+                          {val.toFixed(2)}
+                        </td>
+                      );
+                    })}
                     <td className="p-2.5 text-center font-mono font-bold text-violet-700 dark:text-violet-300 border-e border-border/60">
                       {row.vat.toFixed(2)}
                     </td>
@@ -1034,24 +1033,14 @@ function BranchSalesReportPage() {
                 <td className="p-2.5 text-center font-mono border-e border-border/60">
                   {totals.ordersCount}
                 </td>
-                <td className="p-2.5 text-center font-mono border-e border-border/60">
-                  {totals.cash.toFixed(2)}
-                </td>
-                <td className="p-2.5 text-center font-mono border-e border-border/60">
-                  {totals.visa.toFixed(2)}
-                </td>
-                <td className="p-2.5 text-center font-mono border-e border-border/60">
-                  {totals.talabat.toFixed(2)}
-                </td>
-                <td className="p-2.5 text-center font-mono border-e border-border/60">
-                  {totals.wallet.toFixed(2)}
-                </td>
-                <td className="p-2.5 text-center font-mono border-e border-border/60">
-                  {totals.bankTransfer.toFixed(2)}
-                </td>
-                <td className="p-2.5 text-center font-mono border-e border-border/60">
-                  {totals.otherPayments.toFixed(2)}
-                </td>
+                {paymentColumns.map((col) => (
+                  <td
+                    key={col.id}
+                    className="p-2.5 text-center font-mono border-e border-border/60"
+                  >
+                    {(totals.payments[col.id] || 0).toFixed(2)}
+                  </td>
+                ))}
                 <td className="p-2.5 text-center font-mono border-e border-border/60">
                   {totals.vat.toFixed(2)}
                 </td>
