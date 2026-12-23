@@ -150,9 +150,11 @@ export function BranchCallCenterOrdersTab({
     if (!iso) return "";
     const d = new Date(iso);
     if (isNaN(d.getTime())) return "";
-    return d.toLocaleTimeString(lang === "ar" ? "ar-EG" : "en-US", {
+    return d.toLocaleTimeString("en-US", {
+      timeZone: "Africa/Cairo",
       hour: "2-digit",
       minute: "2-digit",
+      hour12: true,
     });
   };
 

@@ -151,11 +151,13 @@ export function CallCenterOrderDetailsModal({
     if (!iso) return "";
     const d = new Date(iso);
     if (isNaN(d.getTime())) return "";
-    return d.toLocaleString(lang === "ar" ? "ar-EG" : "en-US", {
-      day: "numeric",
+    return d.toLocaleString("en-US", {
+      timeZone: "Africa/Cairo",
+      day: "2-digit",
       month: "short",
       hour: "2-digit",
       minute: "2-digit",
+      hour12: true,
     });
   };
 
@@ -163,12 +165,14 @@ export function CallCenterOrderDetailsModal({
     if (!iso) return "";
     const d = new Date(iso);
     if (isNaN(d.getTime())) return "";
-    return d.toLocaleString(lang === "ar" ? "ar-EG" : "en-US", {
-      day: "numeric",
-      month: "long",
+    return d.toLocaleString("en-US", {
+      timeZone: "Africa/Cairo",
+      day: "2-digit",
+      month: "short",
       year: "numeric",
       hour: "2-digit",
       minute: "2-digit",
+      hour12: true,
     });
   };
 
