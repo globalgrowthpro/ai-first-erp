@@ -2075,16 +2075,28 @@ export function PosPage() {
     };
   }, [mergeAndDedupePaymentMethods]);
 
-  const persistPaymentMethods = async (list: PosPaymentMethodConfig[], deletedId?: string) => {
+  const persistPaymentMethods = async (
+    list: PosPaymentMethodConfig[],
+    deletedId?: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const prevList = paymentMethods;
     setPaymentMethods(list);
     try {
       localStorage.setItem("wazeer_pos_payment_methods", JSON.stringify(list));
     } catch { }
 
+    let savedPrimary = false;
+    let savedBranding = false;
+    let lastError: string | undefined;
+
     try {
       const sb = supabase as any;
       if (deletedId) {
-        await sb.from("pos_payment_methods").delete().eq("id", deletedId);
+        const { error: delErr } = await sb.from("pos_payment_methods").delete().eq("id", deletedId);
+        if (delErr && delErr.code !== "PGRST205" && !String(delErr.message || "").includes("pos_payment_methods")) {
+          console.warn("Could not delete payment method from pos_payment_methods:", delErr.message);
+          lastError = delErr.message;
+        }
       }
 
       const rowsPayload = list.map((m, idx) => ({
@@ -2107,19 +2119,14 @@ export function PosPage() {
         .from("pos_payment_methods")
         .upsert(rowsPayload, { onConflict: "id" });
 
-      if (!upsertErr) return;
-
-      // If table does not exist yet (404/PGRST205), fallback to company_settings.branding
-      if (upsertErr.code !== "PGRST205" && !String(upsertErr.message || "").includes("pos_payment_methods")) {
+      if (!upsertErr && !lastError) {
+        savedPrimary = true;
+      } else if (upsertErr && upsertErr.code !== "PGRST205" && !String(upsertErr.message || "").includes("pos_payment_methods")) {
         console.warn("Could not save payment methods to pos_payment_methods:", upsertErr.message);
-        toast.error(
-          lang === "ar"
-            ? "تعذر حفظ التعديل في قاعدة البيانات (يتطلب صلاحية مدير أو مسؤول)"
-            : `Could not save to database: ${upsertErr.message}`
-        );
-        return;
+        lastError = upsertErr.message;
       }
 
+      // Always mirror to company_settings.branding.posPaymentMethods so Offline POS & Call Center stay in sync
       const { data: existing } = (await supabase
         .from("company_settings")
         .select("id, branding")
@@ -2130,21 +2137,33 @@ export function PosPage() {
           ...(existing.branding || {}),
           posPaymentMethods: list,
         };
-        const { error } = await supabase
+        const { error: brandErr } = await supabase
           .from("company_settings")
           .update({ branding: nextBranding, updated_at: new Date().toISOString() } as any)
           .eq("id", existing.id);
-        if (error) {
-          toast.error(
-            lang === "ar"
-              ? "تعذر حفظ التعديل في قاعدة البيانات (يتطلب صلاحية مسؤول النظام)"
-              : `Could not save to database: ${error.message}`
-          );
-        }
+        if (!brandErr) savedBranding = true;
+        else if (!lastError) lastError = brandErr.message;
       }
     } catch (err: any) {
       console.warn("Payment methods DB sync error:", err);
+      lastError = err?.message || String(err);
     }
+
+    if (savedPrimary || savedBranding) {
+      return { ok: true };
+    }
+
+    // Revert local state when DB write/delete was rejected
+    setPaymentMethods(prevList);
+    try {
+      localStorage.setItem("wazeer_pos_payment_methods", JSON.stringify(prevList));
+    } catch { }
+    toast.error(
+      lang === "ar"
+        ? `تعذر حفظ التعديل في قاعدة البيانات${lastError ? `: ${lastError}` : ""}`
+        : `Could not save to database${lastError ? `: ${lastError}` : ""}`
+    );
+    return { ok: false, ...(lastError ? { error: lastError } : {}) };
   };
 
   const openAddPaymentModal = () => {
@@ -2235,7 +2254,7 @@ export function PosPage() {
     );
   };
 
-  const handleDeletePaymentMethod = (id: string) => {
+  const handleDeletePaymentMethod = async (id: string) => {
     if (!canManagePaymentMethods) {
       toast.error(lang === "ar" ? "غير مسموح للكاشير بحذف طرق الدفع" : "Cashiers cannot delete payment methods");
       return;
@@ -2244,12 +2263,29 @@ export function PosPage() {
       toast.error(lang === "ar" ? "لا يمكن حذف طريقة الدفع النقدي الأساسية" : "Cannot delete core Cash method");
       return;
     }
+    const target = paymentMethods.find((m) => m.id === id);
+    const label = target ? pick(target.name.ar, target.name.en) : id;
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(
+        lang === "ar"
+          ? `هل تريد حذف طريقة الدفع "${label}" نهائياً من قاعدة البيانات؟`
+          : `Delete payment method "${label}" from database?`
+      )
+    ) {
+      return;
+    }
     const updated = paymentMethods.filter((m) => m.id !== id);
-    persistPaymentMethods(updated, id);
+    const res = await persistPaymentMethods(updated, id);
+    if (!res.ok) return;
     if (paymentMethod === id) setPaymentMethod("cash");
     setShowAddPaymentModal(false);
     setEditingPaymentId(null);
-    toast.success(lang === "ar" ? "تم حذف طريقة الدفع" : "Payment method removed");
+    toast.success(
+      lang === "ar"
+        ? `تم حذف طريقة الدفع "${label}" من قاعدة البيانات`
+        : `Payment method "${label}" deleted from database`
+    );
   };
 
   const handleResetDefaultPaymentMethods = () => {
@@ -4229,17 +4265,32 @@ export function PosPage() {
                           )}
                         </button>
                         {canManagePaymentMethods && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openEditPaymentModal(pm);
-                            }}
-                            title={lang === "ar" ? "تعديل طريقة الدفع" : "Edit Payment Method"}
-                            className="absolute top-1.5 end-1.5 w-6 h-6 rounded-lg bg-background/90 border border-border/70 text-muted-foreground hover:text-primary hover:border-primary flex items-center justify-center opacity-70 group-hover:opacity-100 transition-opacity shadow-2xs cursor-pointer"
-                          >
-                            <Pencil className="w-3 h-3" />
-                          </button>
+                          <div className="absolute top-1.5 end-1.5 flex items-center gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openEditPaymentModal(pm);
+                              }}
+                              title={lang === "ar" ? "تعديل طريقة الدفع" : "Edit Payment Method"}
+                              className="w-6 h-6 rounded-lg bg-background/90 border border-border/70 text-muted-foreground hover:text-primary hover:border-primary flex items-center justify-center shadow-2xs cursor-pointer"
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </button>
+                            {pm.id !== "cash" && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDeletePaymentMethod(pm.id);
+                                }}
+                                title={lang === "ar" ? "حذف طريقة الدفع" : "Delete Payment Method"}
+                                className="w-6 h-6 rounded-lg bg-background/90 border border-border/70 text-muted-foreground hover:text-destructive hover:border-destructive hover:bg-destructive/10 flex items-center justify-center shadow-2xs cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
                     );
