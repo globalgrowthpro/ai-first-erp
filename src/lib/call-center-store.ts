@@ -1112,6 +1112,10 @@ export function useCallCenterStore() {
     ): Promise<CallCenterOrder | undefined> => {
       const existing = ordersCache.find((o) => o.id === id);
       if (!existing) return undefined;
+      if (existing.status === "delivered" && patch.status && patch.status !== "delivered") {
+        console.warn(`Blocked status change on completed order ${existing.orderNumber}`);
+        patch = { ...patch, status: "delivered" };
+      }
       const now = new Date().toISOString();
 
       const merged = { ...existing, ...patch };
@@ -1173,6 +1177,10 @@ export function useCallCenterStore() {
     ): Promise<CallCenterOrder | undefined> => {
       const existing = ordersCache.find((o) => o.id === id);
       if (!existing) return undefined;
+      if (existing.status === "delivered") {
+        console.warn(`Blocked status change on completed order ${existing.orderNumber}`);
+        return existing;
+      }
       const now = new Date().toISOString();
 
       const statusLabels: Record<CallCenterOrderStatus, string> = {

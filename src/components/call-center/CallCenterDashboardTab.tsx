@@ -685,28 +685,32 @@ export function CallCenterDashboardTab({
                               {pick("تقدم للمرحلة التالية", "Advance Stage")}
                             </button>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOpenMenuId(null);
-                              onCancelOrReturn(ord, "cancelled");
-                            }}
-                            className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold hover:bg-rose-500/10 text-rose-600 flex items-center gap-2 cursor-pointer"
-                          >
-                            <XCircle className="w-3.5 h-3.5" />
-                            {pick("إلغاء الأوردر", "Cancel Order")}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOpenMenuId(null);
-                              onCancelOrReturn(ord, "returned");
-                            }}
-                            className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold hover:bg-purple-500/10 text-purple-600 flex items-center gap-2 cursor-pointer"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                            {pick("إضافة مرتجع", "Mark Returned")}
-                          </button>
+                          {ord.status !== "delivered" && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  onCancelOrReturn(ord, "cancelled");
+                                }}
+                                className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold hover:bg-rose-500/10 text-rose-600 flex items-center gap-2 cursor-pointer"
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
+                                {pick("إلغاء الأوردر", "Cancel Order")}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  onCancelOrReturn(ord, "returned");
+                                }}
+                                className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold hover:bg-purple-500/10 text-purple-600 flex items-center gap-2 cursor-pointer"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                {pick("إضافة مرتجع", "Mark Returned")}
+                              </button>
+                            </>
+                          )}
                         </div>
                       )}
                     </td>

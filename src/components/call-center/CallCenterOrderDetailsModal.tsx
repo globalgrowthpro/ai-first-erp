@@ -1013,7 +1013,18 @@ export function CallCenterOrderDetailsModal({
               )}
           </div>
 
-          {/* Cancel / Return Reason Form */}
+          {/* Cancel / Return Reason Form (locked when order is completed/delivered) */}
+          {order.status === "delivered" ? (
+            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-2 shadow-xs">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>
+                {pick(
+                  "الأوردر مكتمل (تم التسليم) — لا يمكن تغيير حالته أو إلغاؤه.",
+                  "Order is completed (delivered) — status cannot be changed."
+                )}
+              </span>
+            </div>
+          ) : (
           <div className="rounded-2xl border border-border/80 bg-card p-4 space-y-2.5 shadow-xs">
             <h4 className="font-black text-foreground flex items-center gap-1.5 text-sm">
               <FileText className="w-4 h-4 text-slate-600 dark:text-slate-300" />
@@ -1064,6 +1075,7 @@ export function CallCenterOrderDetailsModal({
               <span>{pick("حفظ", "Save")}</span>
             </button>
           </div>
+          )}
 
           {/* Order Notifications Card */}
           <div className="rounded-2xl border border-border/80 bg-card p-4 space-y-2.5 shadow-xs">

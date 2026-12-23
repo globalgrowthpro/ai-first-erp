@@ -159,6 +159,15 @@ export function BranchCallCenterOrdersTab({
   };
 
   const handleStageUpdate = async (ord: CallCenterOrder, next: CallCenterOrderStatus, driverName?: string) => {
+    if (ord.status === "delivered") {
+      toast.error(
+        pick(
+          "لا يمكن تغيير حالة أوردر مكتمل (تم التسليم)",
+          "Cannot change status of a completed (delivered) order"
+        )
+      );
+      return;
+    }
     if (next === "out_for_delivery" && !driverName) {
       setAssignModalOrder(ord);
       setSelectedDriverName(ord.driverName || availableDrivers[0]?.name || "");
@@ -185,6 +194,15 @@ export function BranchCallCenterOrdersTab({
   };
 
   const handleConfirmCancel = async (ord: CallCenterOrder) => {
+    if (ord.status === "delivered") {
+      toast.error(
+        pick(
+          "لا يمكن إلغاء أوردر مكتمل (تم التسليم)",
+          "Cannot cancel a completed (delivered) order"
+        )
+      );
+      return;
+    }
     if (!cancelReason.trim()) return;
     setBusyAction(true);
     try {
