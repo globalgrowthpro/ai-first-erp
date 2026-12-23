@@ -546,13 +546,29 @@ export function CallCenterDashboardTab({
                         #{ord.orderNumber}
                       </button>
                     </td>
-                    <td className="p-3 font-mono text-muted-foreground whitespace-nowrap" dir="ltr">
-                      {new Date(ord.createdAt).toLocaleTimeString("en-US", {
-                        timeZone: "Africa/Cairo",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                        hour12: true,
-                      })}
+                    <td className="p-3 font-mono whitespace-nowrap" dir="ltr">
+                      {(() => {
+                        const d = new Date(ord.createdAt);
+                        if (isNaN(d.getTime())) return "—";
+                        const dateStr = new Intl.DateTimeFormat("en-CA", {
+                          timeZone: "Africa/Cairo",
+                          year: "numeric",
+                          month: "2-digit",
+                          day: "2-digit",
+                        }).format(d);
+                        const timeStr = d.toLocaleTimeString("en-US", {
+                          timeZone: "Africa/Cairo",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          hour12: true,
+                        });
+                        return (
+                          <div className="leading-tight">
+                            <div className="text-[11px] font-bold text-foreground">{dateStr}</div>
+                            <div className="text-[10px] text-muted-foreground mt-0.5">{timeStr}</div>
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="p-3 font-bold text-foreground">{ord.customerName}</td>
                     <td className="p-3 font-mono">
