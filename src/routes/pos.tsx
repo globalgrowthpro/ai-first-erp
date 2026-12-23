@@ -88,6 +88,13 @@ import { toast } from "sonner";
 import { RealQrCode } from "@/components/ui/qr-code";
 import { formatOrderDateTimeEnglish } from "@/lib/pos-orders-store";
 import { useDiscountsStore } from "@/lib/discounts-store";
+import {
+  BRANCH_LOGOS_UPDATED_EVENT,
+  fetchBranchLogos,
+  readCachedBranchLogos,
+  resolveBranchReceiptLogo,
+  type BranchLogoMap,
+} from "@/lib/branch-logos";
 import { usePosBusinessDayStore } from "@/lib/pos-business-day-store";
 import { useBranchInventoryStore } from "@/lib/branch-inventory-store";
 import {
@@ -1900,6 +1907,27 @@ export function PosPage() {
 
   // Receipt Modal
   const [showReceiptModal, setShowReceiptModal] = useState(false);
+  const [branchLogos, setBranchLogos] = useState<BranchLogoMap>(() => readCachedBranchLogos());
+
+  useEffect(() => {
+    let active = true;
+    fetchBranchLogos().then((map) => {
+      if (active) setBranchLogos(map);
+    });
+    const onUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<BranchLogoMap>).detail;
+      if (detail && typeof detail === "object") {
+        setBranchLogos(detail);
+      } else {
+        setBranchLogos(readCachedBranchLogos());
+      }
+    };
+    window.addEventListener(BRANCH_LOGOS_UPDATED_EVENT, onUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener(BRANCH_LOGOS_UPDATED_EVENT, onUpdate);
+    };
+  }, []);
   const [lastCompletedOrder, setLastCompletedOrder] = useState<PosCompletedOrder | null>(null);
 
   // Shift & Cash Drawer Modal
@@ -4526,15 +4554,33 @@ export function PosPage() {
             <div id="printable-receipt" className="flex-1 overflow-y-auto p-3.5 font-sans font-bold text-black bg-white select-text space-y-2.5 text-xs leading-relaxed">
               {/* Receipt Header */}
               <div className="text-center space-y-1.5 border-b border-dashed border-zinc-400 pb-3">
-                {settings.logoUrl && (
-                  <div className="flex justify-center mb-1">
-                    <img
-                      src={settings.logoUrl}
-                      alt={lang === "ar" ? settings.nameAr : settings.nameEn}
-                      className="h-12 w-auto max-w-[160px] object-contain"
-                    />
-                  </div>
-                )}
+                {(() => {
+                  const matchedRcptDbBranch = dbBranches.find(
+                    (b: any) =>
+                      b.id === lastCompletedOrder.branch.id ||
+                      b.code?.toLowerCase() === lastCompletedOrder.branch.id?.toLowerCase() ||
+                      b.name_ar?.trim() === lastCompletedOrder.branch.ar?.trim()
+                  );
+                  const { logoUrl: effectiveReceiptLogo } = resolveBranchReceiptLogo(
+                    [
+                      lastCompletedOrder.branch.id,
+                      matchedRcptDbBranch?.id,
+                      matchedRcptDbBranch?.code,
+                    ],
+                    branchLogos,
+                    settings.logoUrl
+                  );
+                  if (!effectiveReceiptLogo) return null;
+                  return (
+                    <div className="flex justify-center mb-1">
+                      <img
+                        src={effectiveReceiptLogo}
+                        alt={lang === "ar" ? settings.nameAr : settings.nameEn}
+                        className="h-12 w-auto max-w-[160px] object-contain"
+                      />
+                    </div>
+                  );
+                })()}
                 <h2 className="text-base font-black tracking-tight font-sans">
                   {settings.nameAr || "شركة وزير الحلو للحلويات والمواد الغذائية"}
                 </h2>

@@ -25,6 +25,7 @@ import {
   FileSpreadsheet,
   Calendar,
   Bike,
+  Image as ImageIcon,
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/lib/i18n";
@@ -53,6 +54,7 @@ import { BranchInventoryPanel } from "@/components/branch/BranchInventoryPanel";
 import { useCallCenterStore, playCallCenterChime, orderMatchesBranch } from "@/lib/call-center-store";
 import { BranchCallCenterOrdersTab } from "@/components/call-center/BranchCallCenterOrdersTab";
 import { BranchDriversTab } from "@/components/call-center/BranchDriversTab";
+import { BranchLogoSettingsCard } from "@/components/branch/BranchLogoSettingsCard";
 import {
   IncomingOrderPopupModal,
   type IncomingCcOrderAlert,
@@ -279,12 +281,13 @@ function BranchManagerPage() {
       }
     }
   };
-  const [activeTab, setActiveTab] = useState<"report" | "day_closing_report" | "cashier_monthly" | "orders" | "shifts" | "daily_closing" | "branch_inventory" | "call_center_orders" | "drivers">(() => {
+  const [activeTab, setActiveTab] = useState<"report" | "day_closing_report" | "cashier_monthly" | "orders" | "shifts" | "daily_closing" | "branch_inventory" | "call_center_orders" | "drivers" | "receipt_logo">(() => {
     if (typeof window !== "undefined") {
       const tab = new URLSearchParams(window.location.search).get("tab");
       if (
         tab === "call_center_orders" ||
         tab === "drivers" ||
+        tab === "receipt_logo" ||
         tab === "branch_inventory" ||
         tab === "daily_closing" ||
         tab === "shifts" ||
@@ -1543,6 +1546,12 @@ function BranchManagerPage() {
             badge: pick("تكييش + تعيين", "Assign + COD"),
           },
           {
+            id: "receipt_logo",
+            icon: <ImageIcon className="w-4 h-4" />,
+            label: pick("لوجو الريسيت", "Receipt Logo"),
+            badge: pick("الفرع", "Branch"),
+          },
+          {
             id: "branch_inventory",
             icon: <Package className="w-4 h-4" />,
             label: pick("مخزون الفرع والموافقات", "Branch Inventory"),
@@ -1686,6 +1695,15 @@ function BranchManagerPage() {
               branchName={selectedBranchInfo}
               branches={invBranches}
               actorName={pick(currentUser.name.ar, currentUser.name.en)}
+            />
+          )}
+
+          {activeTab === "receipt_logo" && (
+            <BranchLogoSettingsCard
+              branchId={selectedBranchInfo?.uuid || selectedBranchId}
+              branchCode={selectedBranchInfo?.id || selectedBranchId}
+              branchNameAr={selectedBranchInfo?.ar || selectedBranchId}
+              branchNameEn={selectedBranchInfo?.en || selectedBranchId}
             />
           )}
 

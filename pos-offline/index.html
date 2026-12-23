@@ -734,8 +734,8 @@
       <!-- Printable 80mm Xprinter Receipt Body -->
       <div id="printable-receipt" class="p-3.5 bg-white text-black font-sans font-bold text-xs leading-relaxed overflow-y-auto space-y-2 select-text">
         <div class="text-center space-y-1 border-b border-dashed border-slate-300 pb-2">
-          <div data-company-logo-container class="flex justify-center mb-1">
-            <img src="wazeer-logo.png" alt="شعار الشركة" class="dynamic-company-logo h-10 w-auto object-contain" onerror="this.onerror=null; this.src='wazeer-logo.png';" />
+          <div id="rcpt-logo-container" data-company-logo-container class="flex justify-center mb-1">
+            <img id="rcpt-branch-logo" src="wazeer-logo.png" alt="شعار الشركة" class="dynamic-company-logo h-12 w-auto max-w-[160px] object-contain" onerror="this.onerror=null; this.src='wazeer-logo.png';" />
           </div>
           <h2 id="rcpt-brand-title" class="font-bold text-sm" data-i18n="rcptBrandTitle">سلسلة حلويات وزير الحلو</h2>
           <p id="rcpt-company-sub" class="text-[10px] text-slate-700" data-i18n="rcptCompanySub">شركة وزير الحلو للحلويات والمواد الغذائية ش.م.م</p>
@@ -6418,6 +6418,7 @@
       if (tbBranch) tbBranch.textContent = branchName;
       const rcptBranch = document.getElementById("rcpt-branch-name");
       if (rcptBranch) rcptBranch.textContent = branchName;
+      if (typeof applyReceiptBranchLogo === "function") applyReceiptBranchLogo();
       const ordersSub = document.getElementById("orders-modal-cashier-sub");
       if (ordersSub && activeCashier) {
         ordersSub.textContent = `${activeCashier.name} (${activeCashier.code || "POS"}) • 📍 ${branchName} • طلبات الكاشير الحالية`;
@@ -10194,6 +10195,15 @@
             } catch (e) {}
           }
         }
+
+        // Cache and apply per-branch receipt logos (falls back to company logo when empty)
+        try {
+          const cloudBrLogos = (cs.branding && cs.branding.branchLogos && typeof cs.branding.branchLogos === "object")
+            ? cs.branding.branchLogos
+            : {};
+          localStorage.setItem("wazeer_pos_branch_logos_v1", JSON.stringify(cloudBrLogos));
+        } catch (e) {}
+        if (typeof applyReceiptBranchLogo === "function") applyReceiptBranchLogo();
       };
 
       try {
@@ -10213,6 +10223,65 @@
             applySettings(rows[0]);
           }
         }
+      } catch (e) {}
+    }
+
+    function applyReceiptBranchLogo() {
+      try {
+        const img = document.getElementById("rcpt-branch-logo");
+        const container = document.getElementById("rcpt-logo-container");
+        if (!img || !container) return;
+
+        let branchLogos = {};
+        let companyLogo = "wazeer-logo.png";
+        try {
+          const cachedCs = JSON.parse(localStorage.getItem("wazeer_pos_company_settings") || "null");
+          if (cachedCs) {
+            if (cachedCs.logo_url && String(cachedCs.logo_url).trim()) {
+              const raw = String(cachedCs.logo_url).trim();
+              companyLogo = (raw.startsWith("data:") || raw.startsWith("http://") || raw.startsWith("https://"))
+                ? raw
+                : raw.replace(/^\/+/, "");
+            }
+            if (cachedCs.branding && cachedCs.branding.branchLogos && typeof cachedCs.branding.branchLogos === "object") {
+              branchLogos = { ...cachedCs.branding.branchLogos };
+            }
+          }
+        } catch (e) {}
+
+        try {
+          const cachedBrLogos = JSON.parse(localStorage.getItem("wazeer_pos_branch_logos_v1") || "null");
+          if (cachedBrLogos && typeof cachedBrLogos === "object") {
+            branchLogos = { ...branchLogos, ...cachedBrLogos };
+          }
+        } catch (e) {}
+
+        const keys = [
+          typeof currentBranchId !== "undefined" ? currentBranchId : "",
+          typeof currentBranchCode !== "undefined" ? currentBranchCode : "",
+          localStorage.getItem("wazeer_pos_branch_id") || "",
+          localStorage.getItem("wazeer_pos_branch_code") || "",
+        ].map((k) => String(k || "").trim().toLowerCase()).filter(Boolean);
+
+        let customLogo = "";
+        for (const k of keys) {
+          if (branchLogos[k] && String(branchLogos[k]).trim()) {
+            customLogo = String(branchLogos[k]).trim();
+            break;
+          }
+        }
+
+        const finalLogo = customLogo || companyLogo;
+        if (!finalLogo) {
+          container.style.display = "none";
+          return;
+        }
+        container.style.display = "";
+        img.onerror = function() {
+          this.onerror = null;
+          this.src = companyLogo || "wazeer-logo.png";
+        };
+        img.src = finalLogo;
       } catch (e) {}
     }
 
