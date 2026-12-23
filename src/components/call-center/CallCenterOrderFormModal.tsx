@@ -62,6 +62,21 @@ interface Props {
   }) => Promise<void>;
 }
 
+function normalizeEgyptPhone(raw: string): string {
+  // Convert Arabic-Indic / Persian digits to ASCII digits
+  let s = String(raw || "")
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/\D/g, "");
+  // Strip Egypt country code prefix (0020 or 20) when pasted
+  if (s.startsWith("0020") && s.length > 11) {
+    s = "0" + s.slice(4);
+  } else if (s.startsWith("20") && s.length >= 12) {
+    s = "0" + s.slice(2);
+  }
+  return s.slice(0, 11);
+}
+
 export function CallCenterOrderFormModal({
   asPage = false,
   editingOrder,
@@ -419,36 +434,66 @@ export function CallCenterOrderFormModal({
             {/* Row 1: Phone (Lookup + Primary) | Alt Phone | Customer Name */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
               <div className="sm:col-span-4">
-                <label className="flex items-center gap-1 font-bold text-[11px] mb-1 text-foreground">
-                  <Phone className="w-3 h-3 text-primary" />
-                  {pick("الهاتف الأساسي (بحث تلقائي) *", "Primary Phone (Auto-lookup) *")}
+                <label className="flex items-center justify-between gap-1 font-bold text-[11px] mb-1 text-foreground">
+                  <span className="flex items-center gap-1">
+                    <Phone className="w-3 h-3 text-primary" />
+                    {pick("الهاتف الأساسي (بحث تلقائي) *", "Primary Phone (Auto-lookup) *")}
+                  </span>
+                  {(() => {
+                    const len = (isEdit ? phonePrimary : phoneLookup).length;
+                    if (len === 0) return null;
+                    return (
+                      <span
+                        className={`font-mono text-[10px] font-black px-1.5 py-0.2 rounded ${
+                          len === 11
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                        }`}
+                      >
+                        {len}/11
+                      </span>
+                    );
+                  })()}
                 </label>
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 absolute start-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
                   <input
                     type="tel"
+                    inputMode="numeric"
+                    dir="ltr"
                     value={isEdit ? phonePrimary : phoneLookup}
                     onChange={(e) => {
-                      const v = e.target.value;
+                      const v = normalizeEgyptPhone(e.target.value);
                       if (!isEdit) setPhoneLookup(v);
                       setPhonePrimary(v);
                     }}
                     placeholder="01012345678"
-                    className="w-full ps-8 pe-2.5 py-1.5 rounded-xl border border-primary/35 bg-primary/5 font-mono font-bold outline-none focus:ring-2 focus:ring-primary/25"
+                    className="w-full ps-8 pe-2.5 py-1.5 rounded-xl border border-primary/35 bg-primary/5 font-mono font-bold outline-none focus:ring-2 focus:ring-primary/25 text-start"
                   />
                 </div>
               </div>
 
               <div className="sm:col-span-3">
-                <label className="block font-bold text-[11px] mb-1 text-muted-foreground">
-                  {pick("هاتف إضافي", "Alt Phone")}
+                <label className="flex items-center justify-between font-bold text-[11px] mb-1 text-muted-foreground">
+                  <span>{pick("هاتف إضافي", "Alt Phone")}</span>
+                  {phoneSecondary.length > 0 && (
+                    <span
+                      className={`font-mono text-[10px] font-bold ${
+                        phoneSecondary.length === 11 ? "text-emerald-600" : "text-amber-600"
+                      }`}
+                    >
+                      {phoneSecondary.length}/11
+                    </span>
+                  )}
                 </label>
                 <input
                   type="tel"
+                  inputMode="numeric"
+                  dir="ltr"
                   value={phoneSecondary}
-                  onChange={(e) => setPhoneSecondary(e.target.value)}
+                  onChange={(e) => setPhoneSecondary(normalizeEgyptPhone(e.target.value))}
                   placeholder={pick("اختياري", "Optional")}
-                  className="w-full rounded-xl border border-border bg-background px-2.5 py-1.5 font-mono outline-none focus:ring-2 focus:ring-primary/20"
+                  className="w-full rounded-xl border border-border bg-background px-2.5 py-1.5 font-mono outline-none focus:ring-2 focus:ring-primary/20 text-start"
                 />
               </div>
 
