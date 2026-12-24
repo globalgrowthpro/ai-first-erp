@@ -333,11 +333,30 @@ export function BusinessDayPanel({
     }
 
     return activeTemplates.map((tpl) => {
-      const shiftsInGroup = groups.get(tpl.id) ?? [];
+      const shiftsInGroup = (groups.get(tpl.id) ?? []).filter((s) =>
+        isWithinBusinessWindow(
+          s.openedAt,
+          effectiveBusinessDate,
+          effectiveBusinessDate,
+          effectiveHours.openingTime,
+          effectiveHours.closingTime
+        )
+      );
       const cashierIds = new Set(shiftsInGroup.map((s) => s.cashierId));
       const ordersInGroup = branchOrders.filter((o) => {
-        if (o.cashierId && cashierIds.has(o.cashierId)) return true;
+        if (
+          !isWithinBusinessWindow(
+            o.createdAt,
+            effectiveBusinessDate,
+            effectiveBusinessDate,
+            effectiveHours.openingTime,
+            effectiveHours.closingTime
+          )
+        ) {
+          return false;
+        }
         if (shiftsInGroup.length === 0) return false;
+        if (o.cashierId && cashierIds.has(o.cashierId)) return true;
         const dt = new Date(o.createdAt);
         const hhmm = `${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
         const min = timeToMinutes(hhmm);
@@ -363,7 +382,7 @@ export function BusinessDayPanel({
         cashiersCount: shiftsInGroup.length,
       };
     });
-  }, [activeTemplates, mergedShifts, branchOrders, effectiveHours.openingTime]);
+  }, [activeTemplates, mergedShifts, branchOrders, effectiveBusinessDate, effectiveHours.openingTime, effectiveHours.closingTime]);
 
   const totalsSummary = useMemo(() => {
     const totalSales = shiftGroups.reduce((acc, g) => acc + g.totalSales, 0);
@@ -479,16 +498,15 @@ export function BusinessDayPanel({
   };
 
   const currentDayCashStats = useMemo(() => {
-    const dayShifts = mergedShifts.filter((s) => {
-      if (s.status === "open") return true;
-      return isWithinBusinessWindow(
+    const dayShifts = mergedShifts.filter((s) =>
+      isWithinBusinessWindow(
         s.openedAt,
         effectiveBusinessDate,
         effectiveBusinessDate,
         effectiveHours.openingTime,
         effectiveHours.closingTime
-      );
-    });
+      )
+    );
     const dayOrders = branchOrders.filter((o) =>
       isWithinBusinessWindow(
         o.createdAt,
@@ -510,7 +528,8 @@ export function BusinessDayPanel({
     const cashRefunds = dayOrders
       .filter((o) => o.status === "refunded" && isCashMethod(o.paymentMethod))
       .reduce((a, o) => a + Number(o.total || 0), 0);
-    const cashSales = orderCashSales > 0 ? orderCashSales : shiftCashSales;
+    // Prefer the active day shift(s) cashSales so historical/unrelated orders never inflate expected cash
+    const cashSales = shiftCashSales > 0 ? shiftCashSales : orderCashSales;
     const expectedCash = Math.max(0, Math.round((openingCash + cashSales - cashRefunds) * 100) / 100);
     return { openingCash, cashSales, cashRefunds, expectedCash, dayShiftsCount: dayShifts.length, dayOrdersCount: dayOrders.length };
   }, [mergedShifts, branchOrders, effectiveBusinessDate, effectiveHours.openingTime, effectiveHours.closingTime]);
