@@ -29,6 +29,13 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  CashDenominationCounter,
+  computeDenominationSummary,
+  emptyDenominationCounts,
+  formatDenominationNotesSummary,
+  type DenominationCounts,
+} from "@/components/pos/CashDenominationCounter";
 import { useI18n } from "@/lib/i18n";
 import { useAuthStore } from "@/lib/auth-store";
 import { supabase } from "@/integrations/supabase/client";
@@ -216,7 +223,26 @@ export function BusinessDayPanel({
   const [savingConfig, setSavingConfig] = useState(false);
 
   // Business day action states
-  const [closingNotes] = useState("");
+  const [closingNotes, setClosingNotes] = useState("");
+  const effectiveBusinessDate = currentOpenDay?.businessDate || new Date().toISOString().slice(0, 10);
+  const [denomCounts, setDenomCounts] = useState<DenominationCounts>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem(`wazeer_daily_denom_${branchId}_${effectiveBusinessDate}`);
+        if (saved) return { ...emptyDenominationCounts(), ...JSON.parse(saved) };
+      } catch {}
+    }
+    return emptyDenominationCounts();
+  });
+
+  const handleChangeDenomCounts = (next: DenominationCounts) => {
+    setDenomCounts(next);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(`wazeer_daily_denom_${branchId}_${effectiveBusinessDate}`, JSON.stringify(next));
+      } catch {}
+    }
+  };
   const [processingDay, setProcessingDay] = useState(false);
 
   // Reconciliation states
@@ -461,13 +487,49 @@ export function BusinessDayPanel({
     }
     setProcessingDay(true);
     try {
+      const denomSummary = computeDenominationSummary(denomCounts);
+      const dayOpening = mergedShifts.reduce((a, s) => a + (s.openingCash || 0), 0);
+      const dayCashSales = mergedShifts.reduce((a, s) => a + (s.cashSales || 0), 0);
+      const dayExpectedCash = dayOpening + dayCashSales;
+      const combinedNotes = formatDenominationNotesSummary(
+        denomCounts,
+        dayExpectedCash,
+        dayOpening,
+        closingNotes
+      );
+
       const res = await closeBusinessDay({
         businessDayId: currentOpenDay.id,
         closedBy: actorName,
-        notes: closingNotes || undefined,
+        notes: combinedNotes,
       });
       if (res.ok) {
-        toast.success(pick("تم مراجعة واعتماد يوم التشغيل بنجاح", "Business day reviewed & approved"));
+        try {
+          await (supabase as any).from("audit_log").insert({
+            action: "DAILY_CLOSING_CASH_DENOMINATIONS",
+            actor_name: actorName,
+            entity: "pos_business_days",
+            entity_id: currentOpenDay.id,
+            source: "human",
+            payload: {
+              branchId,
+              businessDate: effectiveBusinessDate,
+              openingCash: dayOpening,
+              expectedCash: dayExpectedCash,
+              actualCash: denomSummary.totalAmount,
+              totalNotesCount: denomSummary.totalNotes,
+              variance: Math.round((denomSummary.totalAmount - dayExpectedCash) * 100) / 100,
+              denominations: denomSummary.breakdown,
+              notes: closingNotes,
+            },
+          });
+        } catch {}
+        toast.success(
+          pick(
+            `تم مراجعة واعتماد يوم التشغيل وجرد الفئات الورقية (${denomSummary.totalAmount.toFixed(2)} ج.م)`,
+            `Business day & cash count approved (${denomSummary.totalAmount.toFixed(2)} EGP)`
+          )
+        );
       } else {
         toast.error(res.error || pick("تعذر إقفال يوم التشغيل", "Failed to close business day"));
       }
@@ -1970,6 +2032,22 @@ export function BusinessDayPanel({
           </table>
         </div>
       </div>
+
+      {/* Cash Denomination Counter (فيئات ورقية) */}
+      <CashDenominationCounter
+        branchLabel={branchLabel}
+        businessDate={effectiveBusinessDate}
+        expectedCash={
+          mergedShifts.reduce((a, s) => a + (s.openingCash || 0) + (s.cashSales || 0), 0)
+        }
+        openingCash={mergedShifts.reduce((a, s) => a + (s.openingCash || 0), 0)}
+        counts={denomCounts}
+        onChangeCounts={handleChangeDenomCounts}
+        notes={closingNotes}
+        onChangeNotes={setClosingNotes}
+        onApproveDay={handleCloseBusinessDay}
+        approving={processingDay}
+      />
 
       {/* Bottom Summary Bar + Review & Approve Day */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 items-stretch">
