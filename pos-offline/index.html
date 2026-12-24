@@ -10236,8 +10236,13 @@
 
       if (!navigator.onLine) return;
       try {
+        const authToken = typeof getSupabaseAuthToken === "function" ? await getSupabaseAuthToken(false) : null;
+        const authHeaders = {
+          "apikey": SUPABASE_CONFIG.anonKey,
+          "Authorization": `Bearer ${authToken || SUPABASE_CONFIG.anonKey}`
+        };
         const res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/company_settings?limit=1`, {
-          headers: { "apikey": SUPABASE_CONFIG.anonKey, "Authorization": `Bearer ${SUPABASE_CONFIG.anonKey}` }
+          headers: authHeaders
         });
         if (res.ok) {
           const rows = await res.json();
@@ -10250,7 +10255,7 @@
         try {
           const bRes = await fetch(
             `${SUPABASE_CONFIG.url}/rest/v1/branches?select=id,code,logo_url,receipt_name_ar,receipt_name_en,receipt_subtitle,receipt_phone,receipt_footer_text`,
-            { headers: { "apikey": SUPABASE_CONFIG.anonKey, "Authorization": `Bearer ${SUPABASE_CONFIG.anonKey}` } }
+            { headers: authHeaders }
           );
           if (bRes.ok) {
             const bRows = await bRes.json();
@@ -10430,7 +10435,10 @@
         document.getElementById("cashier-login-modal")?.classList.add("hidden");
         if (navigator.onLine) {
           getSupabaseAuthToken().then((tok) => {
-            if (tok) syncActiveCashierAndBranchFromCloud(tok);
+            if (tok) {
+              syncActiveCashierAndBranchFromCloud(tok);
+              syncCompanySettingsFromCloud();
+            }
           }).catch(() => {});
         }
       }
