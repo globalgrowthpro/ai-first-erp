@@ -257,30 +257,37 @@ export function CallCenterDailyClosingTab({ orders, branches }: Props) {
       {/* Top Filter Bar */}
       <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-xs flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap items-end gap-3 text-xs">
-          <div>
-            <label className="block font-bold mb-1 flex items-center gap-1">
-              <Calendar className="w-3.5 h-3.5 text-primary" />
-              {pick("تاريخ يوم العمل", "Business Date")}
+          <div className="flex flex-col">
+            <label className="h-4 mb-1.5 font-bold flex items-center gap-1 leading-none">
+              <Calendar className="w-3.5 h-3.5 text-primary shrink-0" />
+              <span>{pick("تاريخ يوم العمل", "Business Date")}</span>
             </label>
             <input
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="rounded-xl border border-border bg-background px-3 py-2 font-mono font-bold"
+              className="h-10 rounded-xl border border-border bg-background px-3 font-mono font-bold text-xs outline-none focus:ring-2 focus:ring-primary/25"
             />
           </div>
 
-          <div className="rounded-xl border border-border/70 bg-muted/40 px-3 py-2 text-[11px] font-bold flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5 text-primary" />
-            <span>{pick("فترة العمل: 09:00 ص إلى 05:00 ص (اليوم التالي)", "Window: 09:00 AM → 05:00 AM (+1d)")}</span>
+          <div className="flex flex-col">
+            <span className="h-4 mb-1.5 text-[11px] font-bold text-transparent select-none leading-none">
+              {pick("فترة", "Window")}
+            </span>
+            <div className="h-10 rounded-xl border border-border/70 bg-muted/40 px-3 text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap">
+              <Clock className="w-3.5 h-3.5 text-primary shrink-0" />
+              <span>{pick("فترة العمل: 09:00 ص إلى 05:00 ص (اليوم التالي)", "Window: 09:00 AM → 05:00 AM (+1d)")}</span>
+            </div>
           </div>
 
-          <div>
-            <label className="block font-bold mb-1">{pick("الفرع", "Branch")}</label>
+          <div className="flex flex-col">
+            <label className="h-4 mb-1.5 font-bold flex items-center leading-none">
+              {pick("الفرع", "Branch")}
+            </label>
             <select
               value={branchFilter}
               onChange={(e) => setBranchFilter(e.target.value)}
-              className="rounded-xl border border-border bg-background px-3 py-2 font-bold"
+              className="h-10 min-w-[160px] rounded-xl border border-border bg-background px-3 font-bold text-xs outline-none focus:ring-2 focus:ring-primary/25"
             >
               <option value="all">{pick("كل الفروع", "All Branches")}</option>
               {branches.map((b) => (
@@ -291,12 +298,14 @@ export function CallCenterDailyClosingTab({ orders, branches }: Props) {
             </select>
           </div>
 
-          <div>
-            <label className="block font-bold mb-1">{pick("موظف الكول سنتر", "Call Center Agent")}</label>
+          <div className="flex flex-col">
+            <label className="h-4 mb-1.5 font-bold flex items-center leading-none">
+              {pick("موظف الكول سنتر", "Call Center Agent")}
+            </label>
             <select
               value={agentFilter}
               onChange={(e) => setAgentFilter(e.target.value)}
-              className="rounded-xl border border-border bg-background px-3 py-2 font-bold"
+              className="h-10 min-w-[150px] rounded-xl border border-border bg-background px-3 font-bold text-xs outline-none focus:ring-2 focus:ring-primary/25"
             >
               <option value="all">{pick("كل الموظفين", "All Agents")}</option>
               {agents.map((a) => (
@@ -308,12 +317,12 @@ export function CallCenterDailyClosingTab({ orders, branches }: Props) {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Btn variant="outline" size="sm" onClick={handleExportExcel} className="gap-1.5 text-xs">
+        <div className="flex items-center gap-2 shrink-0">
+          <Btn variant="outline" size="sm" onClick={handleExportExcel} className="h-10 gap-1.5 text-xs px-4">
             <Download className="w-3.5 h-3.5 text-emerald-600" />
             {pick("تصدير Excel", "Export Excel")}
           </Btn>
-          <Btn variant="solid" size="sm" onClick={() => window.print()} className="gap-1.5 text-xs">
+          <Btn variant="solid" size="sm" onClick={() => window.print()} className="h-10 gap-1.5 text-xs px-4">
             <Printer className="w-3.5 h-3.5" />
             {pick("طباعة", "Print")}
           </Btn>
