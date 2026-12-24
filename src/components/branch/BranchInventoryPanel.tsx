@@ -21,6 +21,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { useAuthStore, usePermission } from "@/lib/auth-store";
 import { Btn, KpiCard, Panel } from "@/components/kit";
+import { getEffectiveProductBranchIds } from "@/lib/inventory-store";
 import type {
   InventoryProduct,
   InventoryWarehouse,
@@ -169,12 +170,44 @@ export function BranchInventoryPanel({
     setTimeout(() => setFeedback(null), 4000);
   };
 
-  // Sellable / trackable branch products with strictly isolated per-branch stock
+  // Sellable / trackable branch products with strictly isolated per-branch stock & multi-branch assignments
   const branchStockRows = useMemo(() => {
     const catMap = new Map(categories.map((c) => [c.id, c]));
+    const activeKeys = new Set<string>();
+    const rawActive = String(activeBranchId || "").trim();
+    if (rawActive) {
+      activeKeys.add(rawActive);
+      activeKeys.add(rawActive.toLowerCase());
+    }
+    const matchedBranch = (branches || []).find(
+      (b: any) =>
+        b.id === activeBranchId ||
+        String(b.code || "").toLowerCase() === rawActive.toLowerCase() ||
+        String(b.name?.ar || "").trim() === String(branchName?.ar || "").trim()
+    );
+    if (matchedBranch) {
+      if (matchedBranch.id) {
+        activeKeys.add(String(matchedBranch.id));
+        activeKeys.add(String(matchedBranch.id).toLowerCase());
+      }
+      if (matchedBranch.code) {
+        activeKeys.add(String(matchedBranch.code));
+        activeKeys.add(String(matchedBranch.code).toLowerCase());
+      }
+    }
+
     return products
       .filter((p) => !p.isRawMaterial)
-      .filter((p) => !p.branchId || p.branchId === "all" || p.branchId === activeBranchId)
+      .filter((p) => {
+        if (!rawActive || rawActive === "all") return true;
+        const assigned = getEffectiveProductBranchIds(p);
+        if (assigned.length === 0) return true; // Assigned to all branches
+        if (assigned.some((id) => String(id).toLowerCase() === "all")) return true;
+        return assigned.some((id) => {
+          const clean = String(id || "").trim();
+          return activeKeys.has(clean) || activeKeys.has(clean.toLowerCase());
+        });
+      })
       .map((p) => {
         const st = getBranchStock(activeBranchId, p);
         const cat = catMap.get(p.categoryId);
@@ -191,7 +224,7 @@ export function BranchInventoryPanel({
           stockValue: st.qty * (Number(p.costPrice) || 0),
         };
       });
-  }, [products, categories, activeBranchId, getBranchStock, pick]);
+  }, [products, categories, branches, branchName, activeBranchId, getBranchStock, pick]);
 
   const lowStockRows = useMemo(
     () => branchStockRows.filter((r) => r.status === "low" || r.status === "out"),

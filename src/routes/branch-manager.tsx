@@ -1730,6 +1730,7 @@ function BranchManagerPage() {
               mode="branch"
               branchId={selectedBranchId}
               branchName={selectedBranchInfo}
+              branches={invBranches}
               products={invProducts}
               categories={invCategories}
               warehouses={invWarehouses}
