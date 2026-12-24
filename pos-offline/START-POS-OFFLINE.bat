@@ -45,13 +45,13 @@ ECHO [WARNING] Local HTTP server could not bind port 8099. Opening local file di
 SET "TARGET_URL=%SCRIPT_DIR%\index.html"
 
 :LAUNCH_BROWSER
-REM Locate Chrome or Edge
-SET BROWSER_EXE=
+REM Locate Chrome first, then fall back to Edge if Chrome is not installed
+SET "BROWSER_EXE="
 IF EXIST "C:\Program Files\Google\Chrome\Application\chrome.exe" SET "BROWSER_EXE=C:\Program Files\Google\Chrome\Application\chrome.exe"
-IF EXIST "C:\Program Files (x86)\Google\Chrome\Application\chrome.exe" SET "BROWSER_EXE=C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"
-IF EXIST "%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe" SET "BROWSER_EXE=%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"
-IF EXIST "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" SET "BROWSER_EXE=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
-IF EXIST "C:\Program Files\Microsoft\Edge\Application\msedge.exe" SET "BROWSER_EXE=C:\Program Files\Microsoft\Edge\Application\msedge.exe"
+IF "%BROWSER_EXE%"=="" IF EXIST "C:\Program Files (x86)\Google\Chrome\Application\chrome.exe" SET "BROWSER_EXE=C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"
+IF "%BROWSER_EXE%"=="" IF EXIST "%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe" SET "BROWSER_EXE=%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"
+IF "%BROWSER_EXE%"=="" IF EXIST "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" SET "BROWSER_EXE=C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+IF "%BROWSER_EXE%"=="" IF EXIST "C:\Program Files\Microsoft\Edge\Application\msedge.exe" SET "BROWSER_EXE=C:\Program Files\Microsoft\Edge\Application\msedge.exe"
 
 IF "%BROWSER_EXE%"=="" (
     ECHO [WARNING] Neither Chrome nor Edge found. Launching in system default browser...

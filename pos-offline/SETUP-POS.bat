@@ -25,7 +25,7 @@ IF %ERRORLEVEL% NEQ 0 ECHO [!] PowerShell exited with non-zero code.
 
 REM 3. Verify Offline Terminal Files
 ECHO [3/4] Verifying local POS application files...
-IF EXIST "%SCRIPT_DIR%\index.html" ECHO [3/4] [OK] Production terminal file [index.html] ready (Auto-Sync + Folder Reconcile + VIP Pricing + Daily Cashier CSV).
+IF EXIST "%SCRIPT_DIR%\index.html" ECHO [3/4] [OK] Production terminal file [index.html] ready (Auto-Sync + Per-Branch Receipt # + Dynamic Branding + 66mm Print).
 IF EXIST "%SCRIPT_DIR%\server.ps1" ECHO [3/4] [OK] Local HTTP server [server.ps1] ready (Daily Per-Cashier CSV + Legacy Merge + /api/list-local-invoices).
 IF EXIST "%SCRIPT_DIR%\START-POS-OFFLINE.bat" ECHO [3/4] [OK] Launcher script [START-POS-OFFLINE.bat] ready.
 IF EXIST "%SCRIPT_DIR%\real-products.json" ECHO [3/4] [OK] Offline fallback catalog [real-products.json] ready.
