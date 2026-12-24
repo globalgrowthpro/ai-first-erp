@@ -4658,7 +4658,7 @@ export function PosPage() {
                     nameAr: settings.nameAr || "شركة وزير الحلو للحلويات والمواد الغذائية",
                     nameEn: settings.nameEn || "Wazeer El-Helw Pastry & Desserts",
                     branchSubtitle: pick(lastCompletedOrder.branch.ar, lastCompletedOrder.branch.en),
-                    phone: lastCompletedOrder.branch.phone || settings.phone || "+20 100 112 0000",
+                    phone: lastCompletedOrder.branch.phone || settings.phone || "19062",
                     footerText: "",
                   }
                 );
@@ -4874,31 +4874,41 @@ export function PosPage() {
                   </div>
                 </div>
                 <div className="space-y-0.5">
-                  <p className="text-[10px] font-sans font-black">
-                    {(() => {
-                      const matchedRcptDbBranch = dbBranches.find(
-                        (b: any) =>
-                          b.id === lastCompletedOrder.branch.id ||
-                          b.code?.toLowerCase() === lastCompletedOrder.branch.id?.toLowerCase() ||
-                          b.name?.ar?.trim() === lastCompletedOrder.branch.ar?.trim() ||
-                          b.name?.en?.trim().toLowerCase() === lastCompletedOrder.branch.en?.trim().toLowerCase() ||
-                          b.name_ar?.trim() === lastCompletedOrder.branch.ar?.trim()
-                      );
-                      const { footerText } = resolveBranchReceiptBranding(
-                        [
-                          lastCompletedOrder.branch.id,
-                          matchedRcptDbBranch?.id,
-                          matchedRcptDbBranch?.code,
-                          lastCompletedOrder.branch.ar,
-                          matchedRcptDbBranch?.name?.ar,
-                        ],
-                        branchLogos,
-                        branchBranding,
-                        { footerText: "شكراً لزيارتكم — وزير الحلو أصل الطعم الملكي!" }
-                      );
-                      return footerText;
-                    })()}
-                  </p>
+                  {(() => {
+                    const matchedRcptDbBranch = dbBranches.find(
+                      (b: any) =>
+                        b.id === lastCompletedOrder.branch.id ||
+                        b.code?.toLowerCase() === lastCompletedOrder.branch.id?.toLowerCase() ||
+                        b.name?.ar?.trim() === lastCompletedOrder.branch.ar?.trim() ||
+                        b.name?.en?.trim().toLowerCase() === lastCompletedOrder.branch.en?.trim().toLowerCase() ||
+                        b.name_ar?.trim() === lastCompletedOrder.branch.ar?.trim()
+                    );
+                    const ftBrand = resolveBranchReceiptBranding(
+                      [
+                        lastCompletedOrder.branch.id,
+                        matchedRcptDbBranch?.id,
+                        matchedRcptDbBranch?.code,
+                        lastCompletedOrder.branch.ar,
+                        matchedRcptDbBranch?.name?.ar,
+                      ],
+                      branchLogos,
+                      branchBranding,
+                      {
+                        phone: lastCompletedOrder.branch.phone || settings.phone || "19062",
+                        footerText: "شكراً لزيارتكم — وزير الحلو أصل الطعم الملكي!",
+                      }
+                    );
+                    return (
+                      <>
+                        <p className="text-[10px] font-sans font-black">
+                          {ftBrand.footerText}
+                        </p>
+                        <p className="text-[10px] font-sans font-bold">
+                          خدمة العملاء: {ftBrand.phone} • الخط الساخن
+                        </p>
+                      </>
+                    );
+                  })()}
                   <p className="text-[9px] text-zinc-600 font-mono">
                     *** فاتورة ضريبية إلكترونية معتمدة (ETA E-Receipt) ***
                   </p>
