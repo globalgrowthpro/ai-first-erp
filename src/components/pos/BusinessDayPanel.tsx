@@ -47,6 +47,7 @@ import {
   computeSchedulePreview,
   computeShiftDurationHours,
   formatTime12h,
+  isWithinBusinessWindow,
   timeToMinutes,
   usePosBusinessDayStore,
   validateShiftTemplates,
@@ -472,6 +473,43 @@ export function BusinessDayPanel({
     }
   };
 
+  const currentDayCashStats = useMemo(() => {
+    const dayShifts = mergedShifts.filter((s) => {
+      if (s.status === "open") return true;
+      return isWithinBusinessWindow(
+        s.openedAt,
+        effectiveBusinessDate,
+        effectiveBusinessDate,
+        effectiveHours.openingTime,
+        effectiveHours.closingTime
+      );
+    });
+    const dayOrders = branchOrders.filter((o) =>
+      isWithinBusinessWindow(
+        o.createdAt,
+        effectiveBusinessDate,
+        effectiveBusinessDate,
+        effectiveHours.openingTime,
+        effectiveHours.closingTime
+      )
+    );
+    const isCashMethod = (pm?: string) => {
+      const m = String(pm || "").toLowerCase().trim();
+      return m === "cash" || m === "كاش" || m === "نقدي";
+    };
+    const openingCash = dayShifts.reduce((a, s) => a + Number(s.openingCash || 0), 0);
+    const shiftCashSales = dayShifts.reduce((a, s) => a + Number(s.cashSales || 0), 0);
+    const orderCashSales = dayOrders
+      .filter((o) => o.status !== "cancelled" && o.status !== "refunded" && isCashMethod(o.paymentMethod))
+      .reduce((a, o) => a + Number(o.total || 0), 0);
+    const cashRefunds = dayOrders
+      .filter((o) => o.status === "refunded" && isCashMethod(o.paymentMethod))
+      .reduce((a, o) => a + Number(o.total || 0), 0);
+    const cashSales = orderCashSales > 0 ? orderCashSales : shiftCashSales;
+    const expectedCash = Math.max(0, Math.round((openingCash + cashSales - cashRefunds) * 100) / 100);
+    return { openingCash, cashSales, cashRefunds, expectedCash, dayShiftsCount: dayShifts.length, dayOrdersCount: dayOrders.length };
+  }, [mergedShifts, branchOrders, effectiveBusinessDate, effectiveHours.openingTime, effectiveHours.closingTime]);
+
   const handleCloseBusinessDay = async () => {
     if (!currentOpenDay || currentOpenDay.status !== "open") {
       toast.info(pick("لا يوجد يوم تشغيل مفتوح لإقفاله", "No open business day to close"));
@@ -489,9 +527,8 @@ export function BusinessDayPanel({
     setProcessingDay(true);
     try {
       const denomSummary = computeDenominationSummary(denomCounts);
-      const dayOpening = mergedShifts.reduce((a, s) => a + (s.openingCash || 0), 0);
-      const dayCashSales = mergedShifts.reduce((a, s) => a + (s.cashSales || 0), 0);
-      const dayExpectedCash = dayOpening + dayCashSales;
+      const dayOpening = currentDayCashStats.openingCash;
+      const dayExpectedCash = currentDayCashStats.expectedCash;
       const combinedNotes = formatDenominationNotesSummary(
         denomCounts,
         dayExpectedCash,
@@ -2038,10 +2075,8 @@ export function BusinessDayPanel({
       <CashDenominationCounter
         branchLabel={branchLabel}
         businessDate={effectiveBusinessDate}
-        expectedCash={
-          mergedShifts.reduce((a, s) => a + (s.openingCash || 0) + (s.cashSales || 0), 0)
-        }
-        openingCash={mergedShifts.reduce((a, s) => a + (s.openingCash || 0), 0)}
+        expectedCash={currentDayCashStats.expectedCash}
+        openingCash={currentDayCashStats.openingCash}
         counts={denomCounts}
         onChangeCounts={handleChangeDenomCounts}
         notes={closingNotes}
