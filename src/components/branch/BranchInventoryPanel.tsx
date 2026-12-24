@@ -251,6 +251,15 @@ export function BranchInventoryPanel({
     });
   }, [branchStockRows, stockSearch, stockFilter]);
 
+  const STOCK_PAGE_SIZE = 40;
+  const [stockPage, setStockPage] = useState(1);
+  const stockTotalPages = Math.max(1, Math.ceil(filteredStockRows.length / STOCK_PAGE_SIZE));
+  const safeStockPage = Math.min(stockPage, stockTotalPages);
+  const paginatedStockRows = useMemo(() => {
+    const start = (safeStockPage - 1) * STOCK_PAGE_SIZE;
+    return filteredStockRows.slice(start, start + STOCK_PAGE_SIZE);
+  }, [filteredStockRows, safeStockPage]);
+
   // Scoped requests (branch mode = only this branch; central mode = all branches)
   const scopedRequests = useMemo(() => {
     if (mode === "central") return requests;
@@ -944,7 +953,7 @@ export function BranchInventoryPanel({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/50">
-                  {filteredStockRows.slice(0, 120).map((row) => (
+                  {paginatedStockRows.map((row) => (
                     <tr
                       key={row.product.id}
                       className={`hover:bg-muted/30 transition ${
@@ -1131,6 +1140,37 @@ export function BranchInventoryPanel({
                 </tbody>
               </table>
             </div>
+            {filteredStockRows.length > STOCK_PAGE_SIZE && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-muted/20 px-4 py-2.5 text-xs font-bold">
+                <span className="text-muted-foreground font-mono">
+                  {pick(
+                    `عرض ${(safeStockPage - 1) * STOCK_PAGE_SIZE + 1}–${Math.min(safeStockPage * STOCK_PAGE_SIZE, filteredStockRows.length)} من ${filteredStockRows.length} صنف`,
+                    `Showing ${(safeStockPage - 1) * STOCK_PAGE_SIZE + 1}–${Math.min(safeStockPage * STOCK_PAGE_SIZE, filteredStockRows.length)} of ${filteredStockRows.length}`
+                  )}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safeStockPage <= 1}
+                    onClick={() => setStockPage((p) => Math.max(1, p - 1))}
+                    className="rounded-lg border border-border bg-background px-3 py-1 hover:bg-muted disabled:opacity-40 cursor-pointer"
+                  >
+                    {pick("السابق", "Prev")}
+                  </button>
+                  <span className="px-2 font-mono text-foreground">
+                    {safeStockPage} / {stockTotalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safeStockPage >= stockTotalPages}
+                    onClick={() => setStockPage((p) => Math.min(stockTotalPages, p + 1))}
+                    className="rounded-lg border border-border bg-background px-3 py-1 hover:bg-muted disabled:opacity-40 cursor-pointer"
+                  >
+                    {pick("التالي", "Next")}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </Panel>
       )}
