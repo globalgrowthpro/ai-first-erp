@@ -140,6 +140,7 @@ interface CashDenominationCounterProps {
   businessDate: string;
   expectedCash: number;
   openingCash: number;
+  dailyExpensesTotal?: number;
   counts: DenominationCounts;
   onChangeCounts: (next: DenominationCounts) => void;
   notes: string;
@@ -154,6 +155,7 @@ export function CashDenominationCounter({
   businessDate,
   expectedCash,
   openingCash,
+  dailyExpensesTotal = 0,
   counts,
   onChangeCounts,
   notes,
@@ -168,7 +170,8 @@ export function CashDenominationCounter({
     () => computeDenominationSummary(counts),
     [counts]
   );
-  const variance = Math.round((totalAmount - expectedCash) * 100) / 100;
+  const netExpectedCash = Math.max(0, Math.round((expectedCash - dailyExpensesTotal) * 100) / 100);
+  const variance = Math.round((totalAmount - netExpectedCash) * 100) / 100;
   const isBalanced = Math.abs(variance) < 0.01;
   const isOver = variance > 0.009;
 
@@ -350,7 +353,7 @@ export function CashDenominationCounter({
             <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 space-y-2.5 text-xs">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-slate-600">
-                  {pick("الكاش المتوقع بالنظام", "Expected System Cash")}
+                  {pick("إجمالي الكاش المتوقع", "Gross Expected Cash")}
                 </span>
                 <span className="font-mono font-black text-slate-900">
                   {fmt(expectedCash)} {pick("ج.م", "EGP")}
@@ -364,6 +367,26 @@ export function CashDenominationCounter({
                   {fmt(openingCash)} {pick("ج.م", "EGP")}
                 </span>
               </div>
+              {dailyExpensesTotal > 0 && (
+                <>
+                  <div className="flex items-center justify-between text-rose-700">
+                    <span className="font-bold">
+                      {pick("− مصاريف اليوم للفرع", "− Branch Daily Expenses")}
+                    </span>
+                    <span className="font-mono font-black">
+                      -{fmt(dailyExpensesTotal)} {pick("ج.م", "EGP")}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-dashed border-slate-300 pt-2">
+                    <span className="font-black text-slate-900">
+                      {pick("= صافي إيراد اليوم (المتوقع)", "= Net Day Revenue (Expected)")}
+                    </span>
+                    <span className="font-mono font-black text-emerald-700">
+                      {fmt(netExpectedCash)} {pick("ج.م", "EGP")}
+                    </span>
+                  </div>
+                </>
+              )}
               <div className="border-t border-slate-200 pt-2.5 flex items-center justify-between">
                 <span className="font-bold text-slate-700">
                   {pick("الفرق (الزيادة / العجز)", "Variance (Over / Short)")}

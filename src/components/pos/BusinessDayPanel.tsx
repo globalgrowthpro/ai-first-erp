@@ -36,6 +36,10 @@ import {
   formatDenominationNotesSummary,
   type DenominationCounts,
 } from "@/components/pos/CashDenominationCounter";
+import {
+  expenseMatchesBranch,
+  useBranchExpensesStore,
+} from "@/lib/branch-expenses-store";
 import { useI18n } from "@/lib/i18n";
 import { useAuthStore } from "@/lib/auth-store";
 import { supabase } from "@/integrations/supabase/client";
@@ -190,6 +194,7 @@ export function BusinessDayPanel({
   const isAr = lang === "ar";
   const pick = (ar: string, en: string) => (isAr ? ar : en);
   const { currentUser } = useAuthStore();
+  const { expenses: allBranchExpenses } = useBranchExpensesStore();
   const actorName =
     typeof currentUser?.name === "string"
       ? currentUser.name
@@ -510,6 +515,20 @@ export function BusinessDayPanel({
     return { openingCash, cashSales, cashRefunds, expectedCash, dayShiftsCount: dayShifts.length, dayOrdersCount: dayOrders.length };
   }, [mergedShifts, branchOrders, effectiveBusinessDate, effectiveHours.openingTime, effectiveHours.closingTime]);
 
+  const todayExpensesStats = useMemo(() => {
+    const dayRows = allBranchExpenses.filter(
+      (e) =>
+        expenseMatchesBranch(e, branchId, branchId, branchLabel) &&
+        e.businessDate === effectiveBusinessDate &&
+        e.status !== "rejected"
+    );
+    const totalAll = dayRows.reduce((s, e) => s + e.amount, 0);
+    const cashDrawerTotal = dayRows
+      .filter((e) => e.paymentSource === "cash_drawer")
+      .reduce((s, e) => s + e.amount, 0);
+    return { totalAll, cashDrawerTotal, count: dayRows.length };
+  }, [allBranchExpenses, branchId, branchLabel, effectiveBusinessDate]);
+
   const handleCloseBusinessDay = async () => {
     if (!currentOpenDay || currentOpenDay.status !== "open") {
       toast.info(pick("لا يوجد يوم تشغيل مفتوح لإقفاله", "No open business day to close"));
@@ -528,12 +547,17 @@ export function BusinessDayPanel({
     try {
       const denomSummary = computeDenominationSummary(denomCounts);
       const dayOpening = currentDayCashStats.openingCash;
-      const dayExpectedCash = currentDayCashStats.expectedCash;
+      const dayExpectedCash = Math.max(
+        0,
+        Math.round((currentDayCashStats.expectedCash - todayExpensesStats.cashDrawerTotal) * 100) / 100
+      );
       const combinedNotes = formatDenominationNotesSummary(
         denomCounts,
         dayExpectedCash,
         dayOpening,
-        closingNotes
+        todayExpensesStats.totalAll > 0
+          ? `مصاريف اليوم: ${todayExpensesStats.totalAll.toFixed(2)} ج.م${closingNotes ? ` | ${closingNotes}` : ""}`
+          : closingNotes
       );
 
       const res = await closeBusinessDay({
@@ -2077,6 +2101,7 @@ export function BusinessDayPanel({
         businessDate={effectiveBusinessDate}
         expectedCash={currentDayCashStats.expectedCash}
         openingCash={currentDayCashStats.openingCash}
+        dailyExpensesTotal={todayExpensesStats.cashDrawerTotal}
         counts={denomCounts}
         onChangeCounts={handleChangeDenomCounts}
         notes={closingNotes}
@@ -2084,6 +2109,34 @@ export function BusinessDayPanel({
         onApproveDay={handleCloseBusinessDay}
         approving={processingDay}
       />
+
+      {/* Daily Net Revenue Breakdown (إجمالي الكاشيرات − مصاريف اليوم = صافي إيراد اليوم) */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+          <div className="text-xs font-bold text-slate-500">
+            {pick("إجمالي مبيعات اليوم (قبل المصاريف)", "Gross Day Sales")}
+          </div>
+          <div className="mt-1 font-mono text-xl font-black text-slate-900">
+            {fmtMoney(totalsSummary.totalSales)}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-4 shadow-xs">
+          <div className="text-xs font-bold text-rose-700">
+            {pick(`− مصاريف اليوم للفرع (${todayExpensesStats.count})`, `− Branch Daily Expenses (${todayExpensesStats.count})`)}
+          </div>
+          <div className="mt-1 font-mono text-xl font-black text-rose-700">
+            -{fmtMoney(todayExpensesStats.totalAll)}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-emerald-300 bg-emerald-50/80 p-4 shadow-xs">
+          <div className="text-xs font-bold text-emerald-800">
+            {pick("= صافي إيراد اليوم للفرع", "= Net Daily Branch Revenue")}
+          </div>
+          <div className="mt-1 font-mono text-xl font-black text-emerald-700">
+            {fmtMoney(Math.max(0, totalsSummary.totalSales - todayExpensesStats.totalAll))}
+          </div>
+        </div>
+      </div>
 
       {/* Bottom Summary Bar + Review & Approve Day */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 items-stretch">

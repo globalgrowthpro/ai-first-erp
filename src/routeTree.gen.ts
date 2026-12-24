@@ -16,6 +16,7 @@ import { Route as AiModulesRouteImport } from './routes/ai-modules'
 import { Route as AssetsRouteImport } from './routes/assets'
 import { Route as AuditRouteImport } from './routes/audit'
 import { Route as BranchCallCenterOrdersRouteImport } from './routes/branch-call-center-orders'
+import { Route as BranchExpensesRouteImport } from './routes/branch-expenses'
 import { Route as BranchManagerRouteImport } from './routes/branch-manager'
 import { Route as BranchSalesRouteImport } from './routes/branch-sales'
 import { Route as BranchesUsersRouteImport } from './routes/branches-users'
@@ -75,6 +76,11 @@ const AuditRoute = AuditRouteImport.update({
 const BranchCallCenterOrdersRoute = BranchCallCenterOrdersRouteImport.update({
   id: '/branch-call-center-orders',
   path: '/branch-call-center-orders',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BranchExpensesRoute = BranchExpensesRouteImport.update({
+  id: '/branch-expenses',
+  path: '/branch-expenses',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BranchManagerRoute = BranchManagerRouteImport.update({
@@ -211,6 +217,7 @@ export interface FileRoutesByFullPath {
   '/assets': typeof AssetsRoute
   '/audit': typeof AuditRoute
   '/branch-call-center-orders': typeof BranchCallCenterOrdersRoute
+  '/branch-expenses': typeof BranchExpensesRoute
   '/branch-manager': typeof BranchManagerRoute
   '/branch-sales': typeof BranchSalesRoute
   '/branches-users': typeof BranchesUsersRoute
@@ -245,6 +252,7 @@ export interface FileRoutesByTo {
   '/assets': typeof AssetsRoute
   '/audit': typeof AuditRoute
   '/branch-call-center-orders': typeof BranchCallCenterOrdersRoute
+  '/branch-expenses': typeof BranchExpensesRoute
   '/branch-manager': typeof BranchManagerRoute
   '/branch-sales': typeof BranchSalesRoute
   '/branches-users': typeof BranchesUsersRoute
@@ -280,6 +288,7 @@ export interface FileRoutesById {
   '/assets': typeof AssetsRoute
   '/audit': typeof AuditRoute
   '/branch-call-center-orders': typeof BranchCallCenterOrdersRoute
+  '/branch-expenses': typeof BranchExpensesRoute
   '/branch-manager': typeof BranchManagerRoute
   '/branch-sales': typeof BranchSalesRoute
   '/branches-users': typeof BranchesUsersRoute
@@ -316,6 +325,7 @@ export interface FileRouteTypes {
     | '/assets'
     | '/audit'
     | '/branch-call-center-orders'
+    | '/branch-expenses'
     | '/branch-manager'
     | '/branch-sales'
     | '/branches-users'
@@ -350,6 +360,7 @@ export interface FileRouteTypes {
     | '/assets'
     | '/audit'
     | '/branch-call-center-orders'
+    | '/branch-expenses'
     | '/branch-manager'
     | '/branch-sales'
     | '/branches-users'
@@ -384,6 +395,7 @@ export interface FileRouteTypes {
     | '/assets'
     | '/audit'
     | '/branch-call-center-orders'
+    | '/branch-expenses'
     | '/branch-manager'
     | '/branch-sales'
     | '/branches-users'
@@ -419,6 +431,7 @@ export interface RootRouteChildren {
   AssetsRoute: typeof AssetsRoute
   AuditRoute: typeof AuditRoute
   BranchCallCenterOrdersRoute: typeof BranchCallCenterOrdersRoute
+  BranchExpensesRoute: typeof BranchExpensesRoute
   BranchManagerRoute: typeof BranchManagerRoute
   BranchSalesRoute: typeof BranchSalesRoute
   BranchesUsersRoute: typeof BranchesUsersRoute
@@ -495,6 +508,13 @@ declare module '@tanstack/react-router' {
       path: '/branch-call-center-orders'
       fullPath: '/branch-call-center-orders'
       preLoaderRoute: typeof BranchCallCenterOrdersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/branch-expenses': {
+      id: '/branch-expenses'
+      path: '/branch-expenses'
+      fullPath: '/branch-expenses'
+      preLoaderRoute: typeof BranchExpensesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/branch-manager': {
@@ -683,6 +703,7 @@ const rootRouteChildren: RootRouteChildren = {
   AssetsRoute: AssetsRoute,
   AuditRoute: AuditRoute,
   BranchCallCenterOrdersRoute: BranchCallCenterOrdersRoute,
+  BranchExpensesRoute: BranchExpensesRoute,
   BranchManagerRoute: BranchManagerRoute,
   BranchSalesRoute: BranchSalesRoute,
   BranchesUsersRoute: BranchesUsersRoute,

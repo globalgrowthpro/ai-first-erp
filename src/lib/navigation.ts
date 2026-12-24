@@ -48,6 +48,7 @@ export const SIDEBAR_NAV_CONFIG: SidebarNavConfigItem[] = [
   // 3. Branches
   { to: "/branch-sales", key: "nav_branch_sales", name: { ar: "مبيعات الفروع", en: "Branch Sales" }, badge: { ar: "فروع", en: "Branches" }, group: "branches" },
   { to: "/branch-manager", key: "nav_branch_manager", name: { ar: "لوحة مدير الفرع", en: "Branch Manager Panel" }, badge: { ar: "فرع", en: "Branch" }, group: "branches" },
+  { to: "/branch-expenses", key: "nav_branch_expenses", name: { ar: "مصاريف الفروع والاعتمادات", en: "Branch Expenses & Approvals" }, badge: { ar: "مصاريف", en: "Expenses" }, group: "branches", adminOnly: true },
   { to: "/branch-call-center-orders", key: "nav_branch_cc_orders", name: { ar: "أوردرات الكول سنتر للفرع", en: "Branch Call Center Orders" }, badge: { ar: "وارد", en: "Orders" }, group: "branches" },
   { to: "/branches-users", key: "nav_branches_users", name: { ar: "تعيين مديري وطاقم الفروع (Admin فقط)", en: "Branches User Management (Admin Only)" }, badge: { ar: "أدمن", en: "Admin" }, group: "branches", adminOnly: true },
 

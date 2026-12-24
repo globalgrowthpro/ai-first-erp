@@ -55,6 +55,7 @@ import { useCallCenterStore, playCallCenterChime, orderMatchesBranch } from "@/l
 import { BranchCallCenterOrdersTab } from "@/components/call-center/BranchCallCenterOrdersTab";
 import { BranchDriversTab } from "@/components/call-center/BranchDriversTab";
 import { BranchLogoSettingsCard } from "@/components/branch/BranchLogoSettingsCard";
+import { BranchExpensesTab } from "@/components/branch/BranchExpensesTab";
 import {
   IncomingOrderPopupModal,
   type IncomingCcOrderAlert,
@@ -281,13 +282,14 @@ function BranchManagerPage() {
       }
     }
   };
-  const [activeTab, setActiveTab] = useState<"report" | "day_closing_report" | "cashier_monthly" | "orders" | "shifts" | "daily_closing" | "branch_inventory" | "call_center_orders" | "drivers" | "receipt_logo">(() => {
+  const [activeTab, setActiveTab] = useState<"report" | "day_closing_report" | "cashier_monthly" | "orders" | "shifts" | "daily_closing" | "branch_inventory" | "call_center_orders" | "drivers" | "receipt_logo" | "expenses">(() => {
     if (typeof window !== "undefined") {
       const tab = new URLSearchParams(window.location.search).get("tab");
       if (
         tab === "call_center_orders" ||
         tab === "drivers" ||
         tab === "receipt_logo" ||
+        tab === "expenses" ||
         tab === "branch_inventory" ||
         tab === "daily_closing" ||
         tab === "shifts" ||
@@ -1552,6 +1554,12 @@ function BranchManagerPage() {
             badge: pick("الفرع", "Branch"),
           },
           {
+            id: "expenses",
+            icon: <Wallet className="w-4 h-4" />,
+            label: pick("مصاريف الفرع", "Branch Expenses"),
+            badge: pick("اعتماد", "Daily"),
+          },
+          {
             id: "branch_inventory",
             icon: <Package className="w-4 h-4" />,
             label: pick("مخزون الفرع والموافقات", "Branch Inventory"),
@@ -1704,6 +1712,16 @@ function BranchManagerPage() {
               branchCode={selectedBranchInfo?.id || selectedBranchId}
               branchNameAr={selectedBranchInfo?.ar || selectedBranchId}
               branchNameEn={selectedBranchInfo?.en || selectedBranchId}
+            />
+          )}
+
+          {activeTab === "expenses" && (
+            <BranchExpensesTab
+              branchId={selectedBranchInfo?.uuid || selectedBranchId}
+              branchCode={selectedBranchInfo?.id || selectedBranchId}
+              branchNameAr={selectedBranchInfo?.ar || selectedBranchId}
+              branchNameEn={selectedBranchInfo?.en || selectedBranchId}
+              actorName={pick(currentUser.name.ar, currentUser.name.en)}
             />
           )}
 
