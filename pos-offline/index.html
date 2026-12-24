@@ -749,6 +749,14 @@
           </div>
         </div>
 
+        <!-- Per-Branch Receipt / Queue Number Hero Box -->
+        <div id="rcpt-queue-box" class="text-center border-b border-dashed border-slate-300 py-2 hidden">
+          <p class="text-[10px] font-bold text-slate-700 mb-0.5">رقم الطلب</p>
+          <div class="inline-block border-2 border-black rounded-lg px-5 py-1">
+            <span id="rcpt-queue-num" class="text-3xl font-black font-mono tracking-wider leading-none">#01</span>
+          </div>
+        </div>
+
         <div class="text-[10px] space-y-0.5 border-b border-dashed border-slate-300 py-1.5">
           <div class="flex justify-between">
             <span class="text-slate-500">رقم الفاتورة:</span>
@@ -6801,6 +6809,7 @@
 
           const buildPayload = (includeBizDay = true) => ({
             order_number: order.id,
+            ...(order.receiptNumber != null ? { receipt_number: Number(order.receiptNumber) } : {}),
             branch_id: branchId,
             cashier_id: cashierId,
             cashier_name: cashierName,
@@ -8717,8 +8726,27 @@
         const selectedPlatform = (document.getElementById("pos-platform-select")?.value) || (typeof orderPlatform !== "undefined" ? orderPlatform : "direct") || "direct";
         const normalizedPm = normalizePaymentMethod(paymentMethod || "cash");
         const itemsSummary = cart.map(i => `${i.nameAr || i.sku} (${i.quantity})`).join('، ');
+        const receiptNumber = (() => {
+          const seqKey = `wazeer_pos_receipt_seq_${String(branchId || "default").toLowerCase()}`;
+          const todayCairo = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date());
+          try {
+            const raw = localStorage.getItem(seqKey);
+            const parsed = raw ? JSON.parse(raw) : null;
+            const maxSeq = Number(parsed?.max) > 0 ? Number(parsed.max) : 999;
+            const nextSeq = (!parsed || parsed.date !== todayCairo)
+              ? 1
+              : (Number(parsed.seq) || 0) >= maxSeq
+                ? 1
+                : (Number(parsed.seq) || 0) + 1;
+            localStorage.setItem(seqKey, JSON.stringify({ seq: nextSeq, date: todayCairo, max: maxSeq }));
+            return nextSeq;
+          } catch (e) {
+            return 1;
+          }
+        })();
         const newOrder = {
           id: orderNumber,
+          receiptNumber: receiptNumber,
           createdAt: nowIso,
           time: nowTime,
           branchId: branchId,
@@ -9137,6 +9165,16 @@
       };
 
       setTxt("rcpt-order-id", order.id || "-");
+      const qBox = document.getElementById("rcpt-queue-box");
+      const qNum = document.getElementById("rcpt-queue-num");
+      if (qBox && qNum) {
+        if (order.receiptNumber != null && Number(order.receiptNumber) > 0) {
+          qNum.textContent = "#" + String(order.receiptNumber).padStart(2, "0");
+          qBox.classList.remove("hidden");
+        } else {
+          qBox.classList.add("hidden");
+        }
+      }
       setTxt("rcpt-date-time", formattedDateTime || order.time || "-");
       setTxt("rcpt-cashier-label", order.cashier || "-");
       setTxt("rcpt-customer-name", order.customerName || "عميل نقدي / صالة");

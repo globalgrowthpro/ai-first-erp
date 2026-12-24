@@ -15,6 +15,7 @@ export interface PosOrderItemRecord {
 export interface AdminPosOrder {
   id: string;
   orderNumber: string;
+  receiptNumber?: number | undefined;
   branchId: string;
   branchName: { ar: string; en: string; phone?: string | undefined };
   cashierId: string;
@@ -410,7 +411,7 @@ async function fetchAllPaginated(
 }
 
 const POS_ORDERS_COLUMNS =
-  "id,order_number,branch_id,cashier_id,cashier_name,customer_name,customer_phone,order_type,order_platform,order_ref_number,table_number,delivery_notes,subtotal,tax_amount,discount_amount,delivery_fee,total,payment_method,tender_amount,change_amount,status,created_at,updated_at";
+  "id,order_number,receipt_number,branch_id,cashier_id,cashier_name,customer_name,customer_phone,order_type,order_platform,order_ref_number,table_number,delivery_notes,subtotal,tax_amount,discount_amount,delivery_fee,total,payment_method,tender_amount,change_amount,status,created_at,updated_at";
 
 export async function fetchLivePosOrders(force = false): Promise<AdminPosOrder[]> {
   if (!force && cachedLatestPosOrders.length > 0 && Date.now() - lastFetchedAtMs < POS_ORDERS_CACHE_TTL_MS) {
@@ -464,6 +465,7 @@ export async function fetchLivePosOrders(force = false): Promise<AdminPosOrder[]
         mappedDbOrders.push({
           id: row.id || `ord-${Math.random()}`,
           orderNumber: row.order_number || row.id || "INV-POS",
+          receiptNumber: row.receipt_number != null ? Number(row.receipt_number) : undefined,
           branchId: String(row.branch_id || "korba"),
           branchName: brInfo,
           cashierId: String(row.cashier_id || "usr_101"),

@@ -547,6 +547,7 @@ export const DEFAULT_PAYMENT_METHODS: PosPaymentMethodConfig[] = [
 
 export interface PosCompletedOrder {
   id: string;
+  receiptNumber?: number | undefined;
   date: string;
   branch: (typeof POS_BRANCHES)[number];
   cashierId: string;
@@ -2771,9 +2772,64 @@ export function PosPage() {
 
       const activeCashierDisplayName = pick(activeCashier.name.ar, activeCashier.name.en);
 
+      // Compute per-branch independent receipt / queue number (atomic RPC online, localStorage fallback offline)
+      const isUuidBranch = (v?: string | null) =>
+        Boolean(v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v));
+      const matchedSeqBranch = dbBranches.find(
+        (b: any) =>
+          b.id === selectedBranch.id ||
+          b.code?.toLowerCase() === selectedBranch.id?.toLowerCase() ||
+          b.name?.ar?.trim() === selectedBranch.ar?.trim()
+      );
+      const branchUuidForSeq = isUuidBranch(matchedSeqBranch?.id)
+        ? matchedSeqBranch!.id
+        : isUuidBranch(selectedBranch.id)
+          ? selectedBranch.id
+          : null;
+      const branchSeqKey = String(branchUuidForSeq || selectedBranch.id || "default").toLowerCase();
+      const cairoToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date());
+      let receiptNumber: number | undefined = undefined;
+      if (branchUuidForSeq) {
+        try {
+          const { data: rpcNum, error: rpcErr } = await supabase.rpc("next_branch_receipt_number", {
+            p_branch_id: branchUuidForSeq,
+          });
+          if (!rpcErr && typeof rpcNum === "number" && rpcNum > 0) {
+            receiptNumber = rpcNum;
+            try {
+              localStorage.setItem(
+                `wazeer_pos_receipt_seq_${branchSeqKey}`,
+                JSON.stringify({ seq: rpcNum, date: cairoToday, max: 999 })
+              );
+            } catch {}
+          }
+        } catch {}
+      }
+      if (receiptNumber == null) {
+        try {
+          const raw = localStorage.getItem(`wazeer_pos_receipt_seq_${branchSeqKey}`);
+          const parsed = raw ? JSON.parse(raw) : null;
+          const maxSeq = Number(parsed?.max) > 0 ? Number(parsed.max) : 999;
+          const nextLocal =
+            !parsed || parsed.date !== cairoToday
+              ? 1
+              : (Number(parsed.seq) || 0) >= maxSeq
+                ? 1
+                : (Number(parsed.seq) || 0) + 1;
+          receiptNumber = nextLocal;
+          localStorage.setItem(
+            `wazeer_pos_receipt_seq_${branchSeqKey}`,
+            JSON.stringify({ seq: nextLocal, date: cairoToday, max: maxSeq })
+          );
+        } catch {
+          receiptNumber = 1;
+        }
+      }
+
       // Record completed order for receipt and history
       const completedOrderRecord: PosCompletedOrder = {
         id: orderId,
+        receiptNumber,
         date: formatOrderDateTimeEnglish(new Date()),
         branch: selectedBranch,
         cashierId: activeCashier.id,
@@ -2837,6 +2893,7 @@ export function PosPage() {
             .from("pos_orders")
             .insert({
               order_number: orderId,
+              ...(receiptNumber != null ? { receipt_number: receiptNumber } : {}),
               branch_id: selectedBranch.id,
               cashier_id: activeCashier.id,
               cashier_name: activeCashierDisplayName,
@@ -4691,6 +4748,20 @@ export function PosPage() {
                   </div>
                 );
               })()}
+
+              {/* Per-Branch Receipt / Queue Number Hero Box */}
+              {lastCompletedOrder.receiptNumber != null && (
+                <div className="text-center border-b border-dashed border-zinc-400 py-2">
+                  <p className="text-[10px] font-bold text-zinc-700 mb-0.5">
+                    {lang === "ar" ? "رقم الطلب" : "Order No."}
+                  </p>
+                  <div className="inline-block border-2 border-black rounded-lg px-5 py-1">
+                    <span className="text-3xl font-black font-mono tracking-wider leading-none">
+                      #{String(lastCompletedOrder.receiptNumber).padStart(2, "0")}
+                    </span>
+                  </div>
+                </div>
+              )}
 
               {/* Order Meta */}
               <div className="text-[10px] space-y-0.5 border-b border-dashed border-zinc-400 pb-2">
