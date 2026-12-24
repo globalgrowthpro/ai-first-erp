@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Banknote,
   Calendar,
@@ -18,6 +18,7 @@ import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
 import { safeDownloadWorkbook } from "@/lib/excel-utils";
+import { supabase } from "@/integrations/supabase/client";
 import {
   DEFAULT_OPERATING_WINDOW,
   getBusinessDateKey,
@@ -48,6 +49,13 @@ export interface DayClosingReportViewProps {
 
 type PaymentBucketKey = "cash" | "card" | "wallet" | "talabat" | "waffarha" | "other";
 
+interface LiveMethodMeta {
+  id: string;
+  ar: string;
+  en: string;
+  icon: string;
+}
+
 interface PaymentTotals {
   ordersCount: number;
   totalAmount: number;
@@ -66,6 +74,7 @@ interface PaymentTotals {
   waffarha: number;
   otherCount: number;
   other: number;
+  byMethod: Record<string, { amount: number; count: number }>;
 }
 
 interface CashierClosingRow extends PaymentTotals {
@@ -94,6 +103,7 @@ function emptyTotals(): PaymentTotals {
     waffarha: 0,
     otherCount: 0,
     other: 0,
+    byMethod: {},
   };
 }
 
@@ -126,6 +136,11 @@ function classifyOrderPayment(o: AdminPosOrder): PaymentBucketKey {
 function addOrderToTotals(acc: PaymentTotals, o: AdminPosOrder) {
   const amt = Number(o.total) || 0;
   const bucket = classifyOrderPayment(o);
+  const rawPm = String(o.paymentMethod || "").toLowerCase().trim();
+  const rawPlat = String(o.orderPlatform || "").toLowerCase().trim();
+  const methodKey = rawPm || (rawPlat === "talabat" ? "talabat" : "cash");
+  const prevM = acc.byMethod[methodKey] || { amount: 0, count: 0 };
+  acc.byMethod[methodKey] = { amount: prevM.amount + amt, count: prevM.count + 1 };
   acc.ordersCount += 1;
   acc.totalAmount += amt;
   acc.subtotal += Number(o.subtotal) || 0;
@@ -249,73 +264,137 @@ export function DayClosingReportView({
 
   const activeTotals = reportScope === "cashier" && activeCashierRow ? activeCashierRow : branchTotals;
 
+  const [liveMethods, setLiveMethods] = useState<LiveMethodMeta[]>([]);
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [{ data: pmRows, error: pmErr }, { data: csRow }] = await Promise.all([
+          (supabase as any)
+            .from("pos_payment_methods")
+            .select("id, name_ar, name_en, icon, is_active, sort_order")
+            .order("sort_order", { ascending: true }),
+          supabase.from("company_settings").select("branding").limit(1).maybeSingle(),
+        ]);
+        if (!active) return;
+        let list: LiveMethodMeta[] = [];
+        if (!pmErr && Array.isArray(pmRows) && pmRows.length > 0) {
+          list = pmRows
+            .filter((m: any) => m.is_active !== false && m.id)
+            .map((m: any) => ({
+              id: String(m.id).toLowerCase().trim(),
+              ar: String(m.name_ar || m.name_en || m.id).trim(),
+              en: String(m.name_en || m.name_ar || m.id).trim(),
+              icon: String(m.icon || "💳").trim(),
+            }));
+        } else {
+          const cloudMethods = (csRow as any)?.branding?.posPaymentMethods;
+          if (Array.isArray(cloudMethods) && cloudMethods.length > 0) {
+            list = cloudMethods
+              .filter((m: any) => m && m.id)
+              .map((m: any) => ({
+                id: String(m.id).toLowerCase().trim(),
+                ar: String(m.name?.ar || m.name_ar || m.name?.en || m.id).trim(),
+                en: String(m.name?.en || m.name_en || m.name?.ar || m.id).trim(),
+                icon: String(m.icon || "💳").trim(),
+              }));
+          }
+        }
+        if (list.length > 0) setLiveMethods(list);
+      } catch {
+        // ignore
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const paymentCards = useMemo(() => {
     const pct = (val: number) =>
       activeTotals.totalAmount > 0 ? Math.round((val / activeTotals.totalAmount) * 100) : 0;
 
-    return [
-      {
-        key: "cash",
-        ar: "كاش (نقدي)",
-        en: "Cash",
-        count: activeTotals.cashCount,
-        amount: activeTotals.cash,
-        pct: pct(activeTotals.cash),
-        Icon: Banknote,
-        cls: "border-emerald-200 bg-emerald-50/70 dark:bg-emerald-950/25 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-300",
-      },
-      {
-        key: "card",
-        ar: "فيزا / بطاقة",
-        en: "Visa / Card",
-        count: activeTotals.cardCount,
-        amount: activeTotals.card,
-        pct: pct(activeTotals.card),
-        Icon: CreditCard,
-        cls: "border-blue-200 bg-blue-50/70 dark:bg-blue-950/25 dark:border-blue-800/50 text-blue-700 dark:text-blue-300",
-      },
-      {
-        key: "wallet",
-        ar: "محفظة / إنستاباي",
-        en: "Wallet / InstaPay",
-        count: activeTotals.walletCount,
-        amount: activeTotals.wallet,
-        pct: pct(activeTotals.wallet),
-        Icon: Wallet,
-        cls: "border-purple-200 bg-purple-50/70 dark:bg-purple-950/25 dark:border-purple-800/50 text-purple-700 dark:text-purple-300",
-      },
-      {
-        key: "talabat",
-        ar: "طلبات (Talabat)",
-        en: "Talabat",
-        count: activeTotals.talabatCount,
-        amount: activeTotals.talabat,
-        pct: pct(activeTotals.talabat),
-        Icon: Truck,
-        cls: "border-orange-200 bg-orange-50/70 dark:bg-orange-950/25 dark:border-orange-800/50 text-orange-700 dark:text-orange-300",
-      },
-      {
-        key: "waffarha",
-        ar: "وفرها (Waffarha)",
-        en: "Waffarha",
-        count: activeTotals.waffarhaCount,
-        amount: activeTotals.waffarha,
-        pct: pct(activeTotals.waffarha),
-        Icon: Ticket,
-        cls: "border-pink-200 bg-pink-50/70 dark:bg-pink-950/25 dark:border-pink-800/50 text-pink-700 dark:text-pink-300",
-      },
-      {
-        key: "other",
-        ar: "طرق أخرى",
-        en: "Other Methods",
-        count: activeTotals.otherCount,
-        amount: activeTotals.other,
-        pct: pct(activeTotals.other),
-        Icon: Coins,
-        cls: "border-slate-200 bg-slate-50/80 dark:bg-slate-900/40 dark:border-slate-800 text-slate-700 dark:text-slate-300",
-      },
+    const palette = [
+      "border-emerald-200 bg-emerald-50/70 dark:bg-emerald-950/25 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-300",
+      "border-blue-200 bg-blue-50/70 dark:bg-blue-950/25 dark:border-blue-800/50 text-blue-700 dark:text-blue-300",
+      "border-purple-200 bg-purple-50/70 dark:bg-purple-950/25 dark:border-purple-800/50 text-purple-700 dark:text-purple-300",
+      "border-orange-200 bg-orange-50/70 dark:bg-orange-950/25 dark:border-orange-800/50 text-orange-700 dark:text-orange-300",
+      "border-pink-200 bg-pink-50/70 dark:bg-pink-950/25 dark:border-pink-800/50 text-pink-700 dark:text-pink-300",
+      "border-cyan-200 bg-cyan-50/70 dark:bg-cyan-950/25 dark:border-cyan-800/50 text-cyan-700 dark:text-cyan-300",
     ];
-  }, [activeTotals]);
+    const fallbackMeta: Record<string, { ar: string; en: string; icon: string }> = {
+      cash: { ar: "كاش (نقدي)", en: "Cash", icon: "💵" },
+      card: { ar: "فيزا / بطاقة", en: "Visa / Card", icon: "💳" },
+      visa_bank_misr: { ar: "فيزا بنك مصر", en: "Banque Misr Visa", icon: "🏦" },
+      visa_talabat: { ar: "فيزا طلبات", en: "Talabat Visa", icon: "🛵" },
+      wallet: { ar: "إنستاباي / محفظة", en: "InstaPay / Wallet", icon: "📱" },
+      instapay: { ar: "إنستا باي", en: "InstaPay", icon: "📱" },
+      waffarha_voucher: { ar: "وفرها (Waffarha)", en: "Waffarha", icon: "🎟️" },
+      talabat: { ar: "طلبات (Talabat)", en: "Talabat", icon: "🛵" },
+      fawry: { ar: "فوري", en: "Fawry", icon: "⚡" },
+      credit: { ar: "آجل / حساب عميل", en: "Credit", icon: "🏢" },
+      valu: { ar: "تقسيط (ValU)", en: "ValU", icon: "🛍️" },
+      bank_transfer: { ar: "تحويل بنكي", en: "Bank Transfer", icon: "🏦" },
+      split: { ar: "دفع مجزأ", en: "Split", icon: "🔄" },
+    };
+
+    const metaMap = new Map<string, LiveMethodMeta>();
+    for (const m of liveMethods) metaMap.set(m.id, m);
+
+    const out: Array<{
+      key: string;
+      ar: string;
+      en: string;
+      emoji: string;
+      count: number;
+      amount: number;
+      pct: number;
+      cls: string;
+    }> = [];
+    const seen = new Set<string>();
+
+    // Show every method with real orders on this day first (sorted by amount desc)
+    const entries = Object.entries(activeTotals.byMethod || {})
+      .filter(([, s]) => s.amount > 0 || s.count > 0)
+      .sort((a, b) => b[1].amount - a[1].amount);
+
+    entries.forEach(([key, stat], idx) => {
+      seen.add(key);
+      const m = metaMap.get(key) || fallbackMeta[key] || { ar: key, en: key, icon: "💳" };
+      out.push({
+        key,
+        ar: m.ar,
+        en: m.en,
+        emoji: m.icon,
+        count: stat.count,
+        amount: stat.amount,
+        pct: pct(stat.amount),
+        cls: palette[idx % palette.length]!,
+      });
+    });
+
+    // If no orders yet, show the live active methods from DB
+    if (out.length === 0) {
+      const seedList =
+        liveMethods.length > 0
+          ? liveMethods.slice(0, 6)
+          : Object.entries(fallbackMeta).slice(0, 6).map(([id, m]) => ({ id, ...m }));
+      seedList.forEach((m, idx) => {
+        out.push({
+          key: m.id,
+          ar: m.ar,
+          en: m.en,
+          emoji: m.icon,
+          count: 0,
+          amount: 0,
+          pct: 0,
+          cls: palette[idx % palette.length]!,
+        });
+      });
+    }
+
+    return out;
+  }, [activeTotals, liveMethods]);
 
   const handleExportExcel = () => {
     const wb = XLSX.utils.book_new();
@@ -636,26 +715,23 @@ export function DayClosingReportView({
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-          {paymentCards.map((card) => {
-            const Icon = card.Icon;
-            return (
-              <div key={card.key} className={`rounded-xl border p-3 ${card.cls}`}>
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[11px] font-black truncate">{pick(card.ar, card.en)}</span>
-                  <Icon className="size-4 shrink-0 opacity-80" />
-                </div>
-                <div className="mt-1.5 font-mono font-black text-sm sm:text-base text-foreground">
-                  {money(card.amount)}
-                </div>
-                <div className="mt-1 flex items-center justify-between text-[10px] font-mono opacity-85">
-                  <span>
-                    {n(card.count)} {pick("طلب", "ord")}
-                  </span>
-                  <span>{card.pct}%</span>
-                </div>
+          {paymentCards.map((card) => (
+            <div key={card.key} className={`rounded-xl border p-3 ${card.cls}`}>
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] font-black truncate">{pick(card.ar, card.en)}</span>
+                <span className="text-sm shrink-0">{card.emoji}</span>
               </div>
-            );
-          })}
+              <div className="mt-1.5 font-mono font-black text-sm sm:text-base text-foreground">
+                {money(card.amount)}
+              </div>
+              <div className="mt-1 flex items-center justify-between text-[10px] font-mono opacity-85">
+                <span>
+                  {n(card.count)} {pick("طلب", "ord")}
+                </span>
+                <span>{card.pct}%</span>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
