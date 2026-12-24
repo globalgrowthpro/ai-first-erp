@@ -51,6 +51,7 @@ import {
   computeSchedulePreview,
   computeShiftDurationHours,
   formatTime12h,
+  getBusinessDateKey,
   isWithinBusinessWindow,
   timeToMinutes,
   usePosBusinessDayStore,
@@ -282,7 +283,40 @@ export function BusinessDayPanel({
   const currentOpenDay: PosBusinessDay | undefined = activeBusinessDay ?? businessDays[0];
 
   const businessDateStr = currentOpenDay?.businessDate ?? todayIso;
-  const effectiveBusinessDate = businessDateStr;
+  const crossesMidnight =
+    timeToMinutes(effectiveHours.closingTime) <= timeToMinutes(effectiveHours.openingTime);
+  const businessEndDateStr = crossesMidnight ? addOneDay(businessDateStr) : businessDateStr;
+  const businessDurationHours = durH(
+    effectiveHours.openingTime,
+    effectiveHours.closingTime
+  );
+
+  const mergedShifts = useMemo(
+    () =>
+      branchShifts.map((s) => ({
+        ...s,
+        ...(localShiftOverrides[s.id] ?? {}),
+      })),
+    [branchShifts, localShiftOverrides]
+  );
+
+  // Smart active business date: prefer currentOpenDay.businessDate if it has shifts/orders;
+  // otherwise use today's Cairo business date so live shifts/sales never drop to 0.00.
+  const activeDayDate = useMemo(() => {
+    const todayCairo = getBusinessDateKey(new Date());
+    const preferred = currentOpenDay?.businessDate || todayCairo;
+    const hasShiftOn = (d: string) => mergedShifts.some((s) => getBusinessDateKey(s.openedAt) === d);
+    const hasOrderOn = (d: string) => branchOrders.some((o) => getBusinessDateKey(o.createdAt) === d);
+    if (hasShiftOn(preferred) || hasOrderOn(preferred)) return preferred;
+    if (hasShiftOn(todayCairo) || hasOrderOn(todayCairo)) return todayCairo;
+    const latestShift = [...mergedShifts].sort(
+      (a, b) => new Date(b.openedAt).getTime() - new Date(a.openedAt).getTime()
+    )[0];
+    if (latestShift) return getBusinessDateKey(latestShift.openedAt);
+    return preferred;
+  }, [currentOpenDay?.businessDate, mergedShifts, branchOrders]);
+
+  const effectiveBusinessDate = activeDayDate;
 
   const [denomCounts, setDenomCounts] = useState<DenominationCounts>(() => {
     if (typeof window !== "undefined") {
@@ -302,22 +336,6 @@ export function BusinessDayPanel({
       } catch {}
     }
   };
-  const crossesMidnight =
-    timeToMinutes(effectiveHours.closingTime) <= timeToMinutes(effectiveHours.openingTime);
-  const businessEndDateStr = crossesMidnight ? addOneDay(businessDateStr) : businessDateStr;
-  const businessDurationHours = durH(
-    effectiveHours.openingTime,
-    effectiveHours.closingTime
-  );
-
-  const mergedShifts = useMemo(
-    () =>
-      branchShifts.map((s) => ({
-        ...s,
-        ...(localShiftOverrides[s.id] ?? {}),
-      })),
-    [branchShifts, localShiftOverrides]
-  );
 
   // Group live shifts & orders into active shift templates
   const shiftGroups: ShiftGroupRow[] = useMemo(() => {
@@ -333,28 +351,12 @@ export function BusinessDayPanel({
     }
 
     return activeTemplates.map((tpl) => {
-      const shiftsInGroup = (groups.get(tpl.id) ?? []).filter((s) =>
-        isWithinBusinessWindow(
-          s.openedAt,
-          effectiveBusinessDate,
-          effectiveBusinessDate,
-          effectiveHours.openingTime,
-          effectiveHours.closingTime
-        )
+      const shiftsInGroup = (groups.get(tpl.id) ?? []).filter(
+        (s) => getBusinessDateKey(s.openedAt) === effectiveBusinessDate
       );
       const cashierIds = new Set(shiftsInGroup.map((s) => s.cashierId));
       const ordersInGroup = branchOrders.filter((o) => {
-        if (
-          !isWithinBusinessWindow(
-            o.createdAt,
-            effectiveBusinessDate,
-            effectiveBusinessDate,
-            effectiveHours.openingTime,
-            effectiveHours.closingTime
-          )
-        ) {
-          return false;
-        }
+        if (getBusinessDateKey(o.createdAt) !== effectiveBusinessDate) return false;
         if (shiftsInGroup.length === 0) return false;
         if (o.cashierId && cashierIds.has(o.cashierId)) return true;
         const dt = new Date(o.createdAt);
@@ -498,23 +500,11 @@ export function BusinessDayPanel({
   };
 
   const currentDayCashStats = useMemo(() => {
-    const dayShifts = mergedShifts.filter((s) =>
-      isWithinBusinessWindow(
-        s.openedAt,
-        effectiveBusinessDate,
-        effectiveBusinessDate,
-        effectiveHours.openingTime,
-        effectiveHours.closingTime
-      )
+    const dayShifts = mergedShifts.filter(
+      (s) => getBusinessDateKey(s.openedAt) === effectiveBusinessDate
     );
-    const dayOrders = branchOrders.filter((o) =>
-      isWithinBusinessWindow(
-        o.createdAt,
-        effectiveBusinessDate,
-        effectiveBusinessDate,
-        effectiveHours.openingTime,
-        effectiveHours.closingTime
-      )
+    const dayOrders = branchOrders.filter(
+      (o) => getBusinessDateKey(o.createdAt) === effectiveBusinessDate
     );
     const isCashMethod = (pm?: string) => {
       const m = String(pm || "").toLowerCase().trim();
