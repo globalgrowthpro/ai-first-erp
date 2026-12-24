@@ -19,14 +19,30 @@ export const upsertAuthAccount = createServerFn({ method: "POST" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    // Find existing account by email
+    // 1. Fast direct lookup via public.profiles (avoids GoTrue listUsers scanning NULL token columns in auth.users)
     let existingId: string | null = null;
-    for (let page = 1; page <= 10 && !existingId; page++) {
-      const { data: list, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 200 });
-      if (error) throw new Error(error.message);
-      const hit = list.users.find((u) => (u.email || "").toLowerCase() === data.email);
-      if (hit) existingId = hit.id;
-      if (list.users.length < 200) break;
+    const { data: prof } = await supabaseAdmin
+      .from("profiles")
+      .select("id")
+      .ilike("email", data.email)
+      .maybeSingle();
+    if (prof?.id) existingId = prof.id;
+
+    // 2. Fallback to auth.admin.listUsers only if not found in profiles
+    if (!existingId) {
+      for (let page = 1; page <= 10 && !existingId; page++) {
+        const { data: list, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 200 });
+        if (error) {
+          throw new Error(
+            error.message === "Database error finding users"
+              ? "Database error finding users — run the auth.users NULL-token cleanup SQL in Supabase SQL Editor."
+              : error.message
+          );
+        }
+        const hit = list.users.find((u) => (u.email || "").toLowerCase() === data.email);
+        if (hit) existingId = hit.id;
+        if (list.users.length < 200) break;
+      }
     }
 
     if (existingId) {
