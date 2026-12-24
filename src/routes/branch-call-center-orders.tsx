@@ -202,7 +202,7 @@ function BranchCallCenterOrdersPage() {
   };
 
   return (
-    <div className="space-y-4 font-semibold [&_.font-normal]:font-semibold [&_.font-medium]:font-bold">
+    <div className="space-y-4 font-bold [&_.font-normal]:font-bold [&_.font-medium]:font-bold [&_.font-semibold]:font-extrabold [&_td]:font-bold [&_th]:font-extrabold [&_label]:font-bold [&_input]:font-bold [&_select]:font-bold [&_button]:font-bold">
       {/* Header */}
       <div className="rounded-2xl border border-border bg-card p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
