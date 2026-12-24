@@ -386,15 +386,32 @@ export function useDiscountsStore() {
       productSku?: string;
       categoryId?: string;
       categoryCode?: string;
+      categoryName?: string;
+      productGroup?: string;
       unitPrice: number;
       branchId?: string;
       branchCode?: string;
       targetDate?: string;
     }) => {
-      const { productId, productSku, categoryId, categoryCode, unitPrice, branchId, branchCode, targetDate } = params;
+      const {
+        productId,
+        productSku,
+        categoryId,
+        categoryCode,
+        categoryName,
+        productGroup,
+        unitPrice,
+        branchId,
+        branchCode,
+        targetDate,
+      } = params;
       if (unitPrice <= 0) {
         return { originalPrice: unitPrice, discountedPrice: unitPrice, discountAmount: 0, appliedRule: null };
       }
+
+      const norm = (v?: string) => String(v || "").trim().toLowerCase();
+      const prodCatNameNorm = norm(categoryName);
+      const prodGroupNorm = norm(productGroup);
 
       const candidates = discounts.filter((rule) => {
         if (computeDiscountStatus(rule, targetDate) !== "active") return false;
@@ -408,10 +425,31 @@ export function useDiscountsStore() {
         if (rule.scope === "all_products") return true;
 
         if (rule.scope === "categories") {
-          if (!rule.categoryIds || rule.categoryIds.length === 0) return false;
-          const matchCatId = categoryId && rule.categoryIds.includes(categoryId);
-          const matchCatCode = categoryCode && rule.categoryIds.includes(categoryCode);
-          return Boolean(matchCatId || matchCatCode);
+          const rIds = rule.categoryIds || [];
+          const rNames = rule.categoryNames || [];
+          if (rIds.length === 0 && rNames.length === 0) return false;
+
+          const matchCatId = Boolean(categoryId && rIds.includes(categoryId));
+          const matchCatCode = Boolean(categoryCode && rIds.includes(categoryCode));
+          const matchGrpId = rIds.some((raw) => {
+            const clean = String(raw || "").trim();
+            const unprefixed = norm(clean.startsWith("grp:") ? clean.slice(4) : clean);
+            if (!unprefixed) return false;
+            return (
+              (prodGroupNorm && unprefixed === prodGroupNorm) ||
+              (prodCatNameNorm && unprefixed === prodCatNameNorm)
+            );
+          });
+          const matchName = rNames.some((n) => {
+            const ar = norm(n?.ar);
+            const en = norm(n?.en);
+            return (
+              (prodCatNameNorm && (ar === prodCatNameNorm || en === prodCatNameNorm)) ||
+              (prodGroupNorm && (ar === prodGroupNorm || en === prodGroupNorm))
+            );
+          });
+
+          return matchCatId || matchCatCode || matchGrpId || matchName;
         }
 
         if (rule.scope === "products") {

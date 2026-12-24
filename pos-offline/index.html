@@ -5762,6 +5762,7 @@
               maxDiscountAmount: d.max_discount_amount ? Number(d.max_discount_amount) : undefined,
               scope: d.scope || "all_products",
               categories: d.category_ids || [],
+              categoryNames: d.category_names || [],
               skus: d.product_ids || [],
               branchIds: Array.isArray(d.branch_ids) && d.branch_ids.length > 0 ? d.branch_ids : ["all"],
               startDate: d.start_date || "",
@@ -7594,11 +7595,26 @@
         if (rule.scope === "all_products") {
           applies = true;
         } else if (rule.scope === "categories") {
-          applies = (rule.categories || []).some(c =>
-            c === prod.category ||
-            (prod.categoryId && c === prod.categoryId) ||
-            (prod.category && (prod.category.includes(c) || c.includes(prod.category)))
-          );
+          const normStr = (v) => String(v || "").trim().toLowerCase();
+          const pCat = normStr(prod.category);
+          const pCatId = normStr(prod.categoryId);
+          const pGrp = normStr(prod.group || prod.productGroup || prod.product_group);
+          const matchIds = (rule.categories || []).some(raw => {
+            const c = String(raw || "").trim();
+            const cNorm = normStr(c.startsWith("grp:") ? c.slice(4) : c);
+            if (!cNorm) return false;
+            return (
+              (pCatId && cNorm === pCatId) ||
+              (pCat && (cNorm === pCat || pCat.includes(cNorm) || cNorm.includes(pCat))) ||
+              (pGrp && cNorm === pGrp)
+            );
+          });
+          const matchNames = (rule.categoryNames || []).some(n => {
+            const ar = normStr(n && n.ar);
+            const en = normStr(n && n.en);
+            return (pCat && (ar === pCat || en === pCat)) || (pGrp && (ar === pGrp || en === pGrp));
+          });
+          applies = matchIds || matchNames;
         } else if (rule.scope === "products") {
           applies =
             (rule.skus || []).includes(prod.sku) ||
