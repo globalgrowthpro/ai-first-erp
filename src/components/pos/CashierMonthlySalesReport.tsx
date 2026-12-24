@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Banknote,
   Calendar,
@@ -16,6 +16,7 @@ import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
 import { safeDownloadWorkbook } from "@/lib/excel-utils";
+import { supabase } from "@/integrations/supabase/client";
 import { getBusinessDateKey, usePosBusinessDayStore } from "@/lib/pos-business-day-store";
 
 export interface MonthlySalesOrder {
@@ -43,6 +44,13 @@ export interface CashierMonthlySalesReportProps {
 
 type PeriodMode = "this_month" | "last_month" | "last_30d" | "custom_month";
 
+interface LiveMethodMeta {
+  id: string;
+  ar: string;
+  en: string;
+  icon: string;
+}
+
 interface DayBucket {
   dateKey: string; // YYYY-MM-DD (Cairo)
   dayNum: number;
@@ -51,6 +59,7 @@ interface DayBucket {
   visa: number;
   instapay: number;
   other: number;
+  byMethod: Record<string, { amount: number; count: number }>;
   total: number;
 }
 
@@ -187,6 +196,53 @@ export function CashierMonthlySalesReport({
 
   const activeKeySet = useMemo(() => new Set(daysList.map((d) => d.dateKey)), [daysList]);
 
+  // Fetch live active payment methods from database (pos_payment_methods -> branding fallback)
+  const [liveMethods, setLiveMethods] = useState<LiveMethodMeta[]>([]);
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [{ data: pmRows, error: pmErr }, { data: csRow }] = await Promise.all([
+          (supabase as any)
+            .from("pos_payment_methods")
+            .select("id, name_ar, name_en, icon, is_active, sort_order")
+            .order("sort_order", { ascending: true }),
+          supabase.from("company_settings").select("branding").limit(1).maybeSingle(),
+        ]);
+        if (!active) return;
+        let list: LiveMethodMeta[] = [];
+        if (!pmErr && Array.isArray(pmRows) && pmRows.length > 0) {
+          list = pmRows
+            .filter((m: any) => m.is_active !== false && m.id)
+            .map((m: any) => ({
+              id: String(m.id).toLowerCase().trim(),
+              ar: String(m.name_ar || m.name_en || m.id).trim(),
+              en: String(m.name_en || m.name_ar || m.id).trim(),
+              icon: String(m.icon || "💳").trim(),
+            }));
+        } else {
+          const cloudMethods = (csRow as any)?.branding?.posPaymentMethods;
+          if (Array.isArray(cloudMethods) && cloudMethods.length > 0) {
+            list = cloudMethods
+              .filter((m: any) => m && m.id)
+              .map((m: any) => ({
+                id: String(m.id).toLowerCase().trim(),
+                ar: String(m.name?.ar || m.name_ar || m.name?.en || m.id).trim(),
+                en: String(m.name?.en || m.name_en || m.name?.ar || m.id).trim(),
+                icon: String(m.icon || "💳").trim(),
+              }));
+          }
+        }
+        if (list.length > 0) setLiveMethods(list);
+      } catch {
+        // ignore
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Bucket orders per day for selected cashier & range
   const { dayBucketsMap, summaryTotals } = useMemo(() => {
     const map = new Map<string, DayBucket>();
@@ -199,6 +255,7 @@ export function CashierMonthlySalesReport({
         visa: 0,
         instapay: 0,
         other: 0,
+        byMethod: {},
         total: 0,
       });
     }
@@ -220,10 +277,15 @@ export function CashierMonthlySalesReport({
       if (!bucket) continue;
       const amt = Number(o.total) || 0;
       const kind = classifyPayment(o);
+      const rawPm = String(o.paymentMethod || "").toLowerCase().trim();
+      const rawPlat = String(o.orderPlatform || "").toLowerCase().trim();
+      const methodKey = rawPm || (rawPlat === "talabat" ? "talabat" : "cash");
 
       bucket.ordersCount += 1;
       bucket.total += amt;
       bucket[kind] += amt;
+      const prevM = bucket.byMethod[methodKey] || { amount: 0, count: 0 };
+      bucket.byMethod[methodKey] = { amount: prevM.amount + amt, count: prevM.count + 1 };
 
       ordersCount += 1;
       total += amt;
@@ -257,10 +319,52 @@ export function CashierMonthlySalesReport({
         visa: 0,
         instapay: 0,
         other: 0,
+        byMethod: {},
         total: 0,
       }
     );
   }, [dayBucketsMap, selectedDateKey, daysList, todayCairo]);
+
+  // Real dynamic payment rows for the active selected day
+  const activeDayMethodRows = useMemo(() => {
+    const byId = new Map<string, { id: string; ar: string; en: string; icon: string; amount: number; count: number }>();
+    const metaById = new Map<string, LiveMethodMeta>();
+    for (const m of liveMethods) metaById.set(m.id, m);
+
+    const fallbackLabels: Record<string, { ar: string; en: string; icon: string }> = {
+      cash: { ar: "نقداً (كاش)", en: "Cash", icon: "💵" },
+      card: { ar: "فيزا / بطاقة", en: "Visa / Card", icon: "💳" },
+      visa_bank_misr: { ar: "فيزا بنك مصر", en: "Banque Misr Visa", icon: "🏦" },
+      visa_talabat: { ar: "فيزا طلبات", en: "Talabat Visa", icon: "🛵" },
+      wallet: { ar: "إنستاباي / محفظة", en: "InstaPay / Wallet", icon: "📱" },
+      instapay: { ar: "إنستا باي", en: "InstaPay", icon: "📱" },
+      waffarha_voucher: { ar: "وفرها", en: "Waffarha", icon: "🎟️" },
+      talabat: { ar: "كاش طلبات", en: "Talabat Cash", icon: "🛵" },
+      fawry: { ar: "فوري", en: "Fawry", icon: "⚡" },
+      credit: { ar: "آجل / حساب عميل", en: "Credit", icon: "🏢" },
+      valu: { ar: "تقسيط (ValU)", en: "ValU", icon: "🛍️" },
+      bank_transfer: { ar: "تحويل بنكي", en: "Bank Transfer", icon: "🏦" },
+      split: { ar: "دفع مجزأ", en: "Split", icon: "🔄" },
+    };
+
+    // Include every method that has real sales on this day
+    for (const [key, stat] of Object.entries(activeDayBucket.byMethod || {})) {
+      if (stat.amount <= 0 && stat.count <= 0) continue;
+      const meta = metaById.get(key) || fallbackLabels[key] || { ar: key, en: key, icon: "💳" };
+      byId.set(key, { id: key, ar: meta.ar, en: meta.en, icon: meta.icon, amount: stat.amount, count: stat.count });
+    }
+
+    // Also include core cash/card if empty day so sidebar isn't blank
+    if (byId.size === 0) {
+      const seedKeys = liveMethods.length > 0 ? liveMethods.slice(0, 4).map((m) => m.id) : ["cash", "card", "wallet", "talabat"];
+      for (const key of seedKeys) {
+        const meta = metaById.get(key) || fallbackLabels[key] || { ar: key, en: key, icon: "💳" };
+        byId.set(key, { id: key, ar: meta.ar, en: meta.en, icon: meta.icon, amount: 0, count: 0 });
+      }
+    }
+
+    return Array.from(byId.values()).sort((a, b) => b.amount - a.amount);
+  }, [activeDayBucket.byMethod, liveMethods]);
 
   const selectedDayFormatted = useMemo(() => {
     try {
@@ -568,75 +672,36 @@ export function CashierMonthlySalesReport({
             <ShoppingCart className="h-6 w-6 text-purple-700" />
           </div>
 
-          {/* Payment Breakdown Rows */}
-          <div className="space-y-2">
-            {/* Cash */}
-            <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2.5">
-              <div className="flex items-center gap-2">
-                <Banknote className="h-4 w-4 text-emerald-600 shrink-0" />
-                <span className="text-xs font-bold text-slate-700">{pick("الكاش", "Cash")}</span>
+          {/* Dynamic Real Payment Methods Breakdown */}
+          <div className="space-y-2 max-h-80 overflow-y-auto pe-0.5">
+            {activeDayMethodRows.map((row) => (
+              <div
+                key={row.id}
+                className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2.5 gap-2"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-sm shrink-0">{row.icon}</span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-700 truncate">
+                      {pick(row.ar, row.en)}
+                    </div>
+                    {row.count > 0 && (
+                      <div className="text-[10px] font-semibold text-slate-400">
+                        {row.count} {pick("طلب", "orders")}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs font-black text-slate-900 font-mono" dir="ltr">
+                    {fmtEgp(row.amount)}
+                  </span>
+                  <span className="rounded-md bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 font-mono">
+                    {pct(row.amount, activeDayBucket.total)}
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-black text-slate-900" dir="ltr">
-                  {fmtEgp(activeDayBucket.cash)}
-                </span>
-                <span className="rounded-md bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
-                  {pct(activeDayBucket.cash, activeDayBucket.total)}
-                </span>
-              </div>
-            </div>
-
-            {/* Visa */}
-            <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2.5">
-              <div className="flex items-center gap-2">
-                <CreditCard className="h-4 w-4 text-blue-600 shrink-0" />
-                <span className="text-xs font-bold text-slate-700">{pick("الفيزا", "Visa")}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-black text-slate-900" dir="ltr">
-                  {fmtEgp(activeDayBucket.visa)}
-                </span>
-                <span className="rounded-md bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
-                  {pct(activeDayBucket.visa, activeDayBucket.total)}
-                </span>
-              </div>
-            </div>
-
-            {/* InstaPay */}
-            <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2.5">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-black italic text-purple-700 w-4 text-center">IP</span>
-                <span className="text-xs font-bold text-slate-700">
-                  {pick("إنستا باي", "InstaPay")}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-black text-slate-900" dir="ltr">
-                  {fmtEgp(activeDayBucket.instapay)}
-                </span>
-                <span className="rounded-md bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
-                  {pct(activeDayBucket.instapay, activeDayBucket.total)}
-                </span>
-              </div>
-            </div>
-
-            {/* Other */}
-            <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2.5">
-              <div className="flex items-center gap-2">
-                <Wallet className="h-4 w-4 text-amber-600 shrink-0" />
-                <span className="text-xs font-bold text-slate-700">
-                  {pick("طرق دفع أخرى", "Other")}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-black text-slate-900" dir="ltr">
-                  {fmtEgp(activeDayBucket.other)}
-                </span>
-                <span className="rounded-md bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
-                  {pct(activeDayBucket.other, activeDayBucket.total)}
-                </span>
-              </div>
-            </div>
+            ))}
           </div>
 
           {/* Day Total Sales */}
