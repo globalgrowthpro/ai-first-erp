@@ -201,7 +201,7 @@ function CallCenterPage() {
   };
 
   return (
-    <div className="space-y-5 pb-10">
+    <div className="space-y-5 pb-10 font-semibold [&_.font-normal]:font-semibold [&_.font-medium]:font-bold">
       {/* Top Page Header (Matching Reference Call Center Dashboard) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
