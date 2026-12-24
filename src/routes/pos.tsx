@@ -1940,6 +1940,20 @@ export function PosPage() {
       window.removeEventListener(BRANCH_LOGOS_UPDATED_EVENT, onUpdate);
     };
   }, []);
+
+  // Re-fetch latest branch receipt branding whenever the receipt preview opens
+  useEffect(() => {
+    if (!showReceiptModal) return;
+    let active = true;
+    fetchBranchReceiptData().then(({ logos, branding }) => {
+      if (!active) return;
+      setBranchLogos(logos);
+      setBranchBranding(branding);
+    });
+    return () => {
+      active = false;
+    };
+  }, [showReceiptModal]);
   const [lastCompletedOrder, setLastCompletedOrder] = useState<PosCompletedOrder | null>(null);
 
   // Shift & Cash Drawer Modal
@@ -4625,6 +4639,8 @@ export function PosPage() {
                   (b: any) =>
                     b.id === lastCompletedOrder.branch.id ||
                     b.code?.toLowerCase() === lastCompletedOrder.branch.id?.toLowerCase() ||
+                    b.name?.ar?.trim() === lastCompletedOrder.branch.ar?.trim() ||
+                    b.name?.en?.trim().toLowerCase() === lastCompletedOrder.branch.en?.trim().toLowerCase() ||
                     b.name_ar?.trim() === lastCompletedOrder.branch.ar?.trim()
                 );
                 const rcptBrand = resolveBranchReceiptBranding(
@@ -4632,6 +4648,8 @@ export function PosPage() {
                     lastCompletedOrder.branch.id,
                     matchedRcptDbBranch?.id,
                     matchedRcptDbBranch?.code,
+                    lastCompletedOrder.branch.ar,
+                    matchedRcptDbBranch?.name?.ar,
                   ],
                   branchLogos,
                   branchBranding,
@@ -4837,6 +4855,8 @@ export function PosPage() {
                         (b: any) =>
                           b.id === lastCompletedOrder.branch.id ||
                           b.code?.toLowerCase() === lastCompletedOrder.branch.id?.toLowerCase() ||
+                          b.name?.ar?.trim() === lastCompletedOrder.branch.ar?.trim() ||
+                          b.name?.en?.trim().toLowerCase() === lastCompletedOrder.branch.en?.trim().toLowerCase() ||
                           b.name_ar?.trim() === lastCompletedOrder.branch.ar?.trim()
                       );
                       const { footerText } = resolveBranchReceiptBranding(
@@ -4844,6 +4864,8 @@ export function PosPage() {
                           lastCompletedOrder.branch.id,
                           matchedRcptDbBranch?.id,
                           matchedRcptDbBranch?.code,
+                          lastCompletedOrder.branch.ar,
+                          matchedRcptDbBranch?.name?.ar,
                         ],
                         branchLogos,
                         branchBranding,

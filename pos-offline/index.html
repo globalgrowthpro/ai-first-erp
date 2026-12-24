@@ -8760,6 +8760,7 @@
 
         // Populate Receipt Modal (unified with Online POS + per-row tax)
         populateReceiptModal(newOrder, new Date().toLocaleString("en-US", { timeZone: "Africa/Cairo", hour12: false }));
+        if (typeof applyReceiptBranchLogo === "function") applyReceiptBranchLogo();
 
         // Open Receipt Modal
         const modal = document.getElementById("receipt-modal");
@@ -9204,6 +9205,7 @@
       if (!order) return;
 
       populateReceiptModal(order, order.time);
+      if (typeof applyReceiptBranchLogo === "function") applyReceiptBranchLogo();
       const modal = document.getElementById("receipt-modal");
       if (modal) {
         modal.style.display = "";
@@ -10295,6 +10297,21 @@
           localStorage.getItem("wazeer_pos_branch_id") || "",
           localStorage.getItem("wazeer_pos_branch_code") || "",
         ].map((k) => String(k || "").trim().toLowerCase()).filter(Boolean);
+
+        // Also match UUID / code via loaded branches list (using currentBranchName or cashier branch)
+        try {
+          if (typeof matchBranchFromList === "function") {
+            const nameCandidate = (typeof currentBranchName === "string" && currentBranchName) ||
+              (document.getElementById("rcpt-branch-name")?.textContent || "").trim();
+            const matched = matchBranchFromList(nameCandidate) ||
+              matchBranchFromList(keys[0]) ||
+              matchBranchFromList(keys[1]);
+            if (matched) {
+              if (matched.id) keys.unshift(String(matched.id).trim().toLowerCase());
+              if (matched.code) keys.unshift(String(matched.code).trim().toLowerCase());
+            }
+          }
+        } catch (e) {}
 
         let customLogo = "";
         let customBrand = null;
