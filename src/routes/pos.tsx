@@ -4840,7 +4840,32 @@ export function PosPage() {
                 <div className="flex justify-center">
                   <div className="p-2 border border-zinc-400 rounded-xl inline-block bg-white shadow-2xs">
                     <RealQrCode
-                      value={`مصلحة الضرائب المصرية | الفاتورة الإلكترونية\nالمورد: ${settings.nameAr || "شركة وزير الحلو للحلويات والمواد الغذائية"}\nرقم التسجيل: 492-810-332\nفاتورة: ${lastCompletedOrder.id}\nالتاريخ: ${lastCompletedOrder.date}\nالإجمالي: ${lastCompletedOrder.total.toFixed(2)} ج.م\nالضريبة: ${lastCompletedOrder.vat.toFixed(2)} ج.م\nالفرع: ${lastCompletedOrder.branch.ar}`}
+                      value={(() => {
+                        const matchedQrBranch = dbBranches.find(
+                          (b: any) =>
+                            b.id === lastCompletedOrder.branch.id ||
+                            b.code?.toLowerCase() === lastCompletedOrder.branch.id?.toLowerCase() ||
+                            b.name?.ar?.trim() === lastCompletedOrder.branch.ar?.trim() ||
+                            b.name?.en?.trim().toLowerCase() === lastCompletedOrder.branch.en?.trim().toLowerCase() ||
+                            b.name_ar?.trim() === lastCompletedOrder.branch.ar?.trim()
+                        );
+                        const qrBrand = resolveBranchReceiptBranding(
+                          [
+                            lastCompletedOrder.branch.id,
+                            matchedQrBranch?.id,
+                            matchedQrBranch?.code,
+                            lastCompletedOrder.branch.ar,
+                            matchedQrBranch?.name?.ar,
+                          ],
+                          branchLogos,
+                          branchBranding,
+                          {
+                            nameAr: settings.nameAr || "شركة وزير الحلو للحلويات والمواد الغذائية",
+                            branchSubtitle: lastCompletedOrder.branch.ar,
+                          }
+                        );
+                        return `مصلحة الضرائب المصرية | الفاتورة الإلكترونية\nالمورد: ${qrBrand.nameAr}\nرقم التسجيل: 492-810-332\nفاتورة: ${lastCompletedOrder.id}\nالتاريخ: ${lastCompletedOrder.date}\nالإجمالي: ${lastCompletedOrder.total.toFixed(2)} ج.م\nالضريبة: ${lastCompletedOrder.vat.toFixed(2)} ج.م\nالفرع: ${qrBrand.branchSubtitle}`;
+                      })()}
                       size={110}
                       level="M"
                       bordered={false}

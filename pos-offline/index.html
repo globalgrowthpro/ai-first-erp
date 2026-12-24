@@ -740,6 +740,7 @@
           <h2 id="rcpt-brand-title" class="font-bold text-sm" data-i18n="rcptBrandTitle">سلسلة حلويات وزير الحلو</h2>
           <p id="rcpt-company-sub" class="text-[10px] text-slate-700" data-i18n="rcptCompanySub">شركة وزير الحلو للحلويات والمواد الغذائية ش.م.م</p>
           <p class="text-[10px] font-bold text-slate-900" id="rcpt-branch-name">فرع الكوربة — مصر الجديدة</p>
+          <p id="rcpt-branch-phone" class="text-[9px] font-mono text-slate-700 hidden"></p>
           <p id="rcpt-tax-reg" class="text-[9px] text-slate-700 font-mono" data-i18n="rcptTaxReg">ب.ض: 492-810-332 • س.ت: 89412</p>
           <div id="receipt-network-tag" class="inline-block px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[9px] font-bold border border-emerald-300">
             🟢 فاتورة متزامنة سحابياً (ONLINE)
@@ -823,7 +824,7 @@
         </div>
 
         <div class="text-center pt-3 border-t border-dashed border-slate-300 text-[10px] text-slate-500 space-y-1">
-          <p class="font-bold text-slate-700">شكراً لزيارتكم وزير الحلو — أصل الحلاوة المصرية!</p>
+          <p id="rcpt-footer-text" class="font-bold text-slate-700">شكراً لزيارتكم وزير الحلو — أصل الحلاوة المصرية!</p>
           <p>خدمة العملاء: 19999 • الخط الساخن</p>
         </div>
       </div>
@@ -10245,6 +10246,41 @@
             applySettings(rows[0]);
           }
         }
+        // Also merge per-branch receipt branding directly from public.branches (when migration columns exist)
+        try {
+          const bRes = await fetch(
+            `${SUPABASE_CONFIG.url}/rest/v1/branches?select=id,code,logo_url,receipt_name_ar,receipt_name_en,receipt_subtitle,receipt_phone,receipt_footer_text`,
+            { headers: { "apikey": SUPABASE_CONFIG.anonKey, "Authorization": `Bearer ${SUPABASE_CONFIG.anonKey}` } }
+          );
+          if (bRes.ok) {
+            const bRows = await bRes.json();
+            if (Array.isArray(bRows)) {
+              let mergedLogos = {};
+              let mergedBranding = {};
+              try { mergedLogos = JSON.parse(localStorage.getItem("wazeer_pos_branch_logos_v1") || "{}") || {}; } catch (e) {}
+              try { mergedBranding = JSON.parse(localStorage.getItem("wazeer_pos_branch_branding_v1") || "{}") || {}; } catch (e) {}
+              for (const b of bRows) {
+                const entry = {};
+                if (b.logo_url && String(b.logo_url).trim()) entry.logoUrl = String(b.logo_url).trim();
+                if (b.receipt_name_ar && String(b.receipt_name_ar).trim()) entry.nameAr = String(b.receipt_name_ar).trim();
+                if (b.receipt_name_en && String(b.receipt_name_en).trim()) entry.nameEn = String(b.receipt_name_en).trim();
+                if (b.receipt_subtitle && String(b.receipt_subtitle).trim()) entry.branchSubtitle = String(b.receipt_subtitle).trim();
+                if (b.receipt_phone && String(b.receipt_phone).trim()) entry.phone = String(b.receipt_phone).trim();
+                if (b.receipt_footer_text && String(b.receipt_footer_text).trim()) entry.footerText = String(b.receipt_footer_text).trim();
+                const bKeys = [b.id, b.code].map(k => String(k || "").trim().toLowerCase()).filter(Boolean);
+                for (const k of bKeys) {
+                  if (entry.logoUrl) mergedLogos[k] = entry.logoUrl;
+                  if (Object.keys(entry).length > 0) mergedBranding[k] = { ...(mergedBranding[k] || {}), ...entry };
+                }
+              }
+              try {
+                localStorage.setItem("wazeer_pos_branch_logos_v1", JSON.stringify(mergedLogos));
+                localStorage.setItem("wazeer_pos_branch_branding_v1", JSON.stringify(mergedBranding));
+              } catch (e) {}
+              if (typeof applyReceiptBranchLogo === "function") applyReceiptBranchLogo();
+            }
+          }
+        } catch (e) {}
       } catch (e) {}
     }
 
@@ -10338,10 +10374,12 @@
           }
         }
 
-        // Apply custom branch receipt name & subtitle text (fallback to company defaults)
+        // Apply custom branch receipt name, subtitle, phone & footer text (fallback to company defaults)
         const bt = document.getElementById("rcpt-brand-title");
         const csEl = document.getElementById("rcpt-company-sub");
         const brEl = document.getElementById("rcpt-branch-name");
+        const phEl = document.getElementById("rcpt-branch-phone");
+        const ftEl = document.getElementById("rcpt-footer-text");
         if (bt) {
           const nextTitle = (customBrand && customBrand.nameAr) || defaultNameAr;
           if (nextTitle) bt.textContent = nextTitle;
@@ -10352,6 +10390,19 @@
         }
         if (brEl && customBrand && customBrand.branchSubtitle) {
           brEl.textContent = customBrand.branchSubtitle;
+        }
+        if (phEl) {
+          const nextPhone = (customBrand && customBrand.phone) || "";
+          if (nextPhone) {
+            phEl.textContent = "Tel: " + nextPhone;
+            phEl.classList.remove("hidden");
+          } else {
+            phEl.classList.add("hidden");
+          }
+        }
+        if (ftEl) {
+          const nextFooter = (customBrand && customBrand.footerText) || "شكراً لزيارتكم وزير الحلو — أصل الحلاوة المصرية!";
+          ftEl.textContent = nextFooter;
         }
       } catch (e) {}
     }
