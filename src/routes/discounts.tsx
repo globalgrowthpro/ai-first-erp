@@ -126,20 +126,59 @@ function DiscountsPage() {
     fetchLiveCategories();
   }, [fetchLiveCategories]);
 
-  const categories = useMemo(
-    () => (liveDbCategories.length > 0 ? liveDbCategories : storeCategories),
-    [liveDbCategories, storeCategories]
-  );
+  // Merge live DB categories + any distinct product_group values from products (deduplicated)
+  const categories = useMemo(() => {
+    const base = liveDbCategories.length > 0 ? liveDbCategories : storeCategories;
+    const result: Array<{ id: string; code: string; name: { ar: string; en: string } }> = [];
+    const seenNames = new Set<string>();
+    const normalize = (v?: string) => String(v || "").trim().toLowerCase();
+
+    for (const c of base) {
+      const ar = String(c.name?.ar || c.name?.en || c.code || "").trim();
+      const en = String(c.name?.en || ar).trim();
+      const key = normalize(ar);
+      if (!key) continue;
+      if (seenNames.has(key)) continue;
+      seenNames.add(key);
+      result.push({ id: c.id, code: c.code || c.id, name: { ar, en } });
+    }
+
+    for (const p of products as any[]) {
+      const rawGroup = String(p.group || p.productGroup || p.product_group || "").trim();
+      const key = normalize(rawGroup);
+      if (!key || seenNames.has(key)) continue;
+      seenNames.add(key);
+      result.push({
+        id: `grp:${rawGroup}`,
+        code: `grp:${rawGroup}`,
+        name: { ar: rawGroup, en: rawGroup },
+      });
+    }
+
+    return result.sort((a, b) => a.name.ar.localeCompare(b.name.ar, "ar"));
+  }, [liveDbCategories, storeCategories, products]);
 
   const productCountByCategory = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const p of products) {
+    const normalize = (v?: string) => String(v || "").trim().toLowerCase();
+    for (const p of products as any[]) {
       if (p.categoryId) {
         counts.set(p.categoryId, (counts.get(p.categoryId) || 0) + 1);
       }
+      const rawGroup = String(p.group || p.productGroup || p.product_group || "").trim();
+      if (rawGroup) {
+        const gKey = `grp:${rawGroup}`;
+        counts.set(gKey, (counts.get(gKey) || 0) + 1);
+        const matchedCat = categories.find(
+          (c) => normalize(c.name.ar) === normalize(rawGroup) && c.id !== gKey
+        );
+        if (matchedCat && matchedCat.id !== p.categoryId) {
+          counts.set(matchedCat.id, (counts.get(matchedCat.id) || 0) + 1);
+        }
+      }
     }
     return counts;
-  }, [products]);
+  }, [products, categories]);
 
   // Filter States
   const [searchQuery, setSearchQuery] = useState("");
@@ -162,6 +201,7 @@ function DiscountsPage() {
   const [formValue, setFormValue] = useState<number>(10);
   const [formScope, setFormScope] = useState<DiscountScope>("all_products");
   const [formCategoryIds, setFormCategoryIds] = useState<string[]>([]);
+  const [categorySearchQuery, setCategorySearchQuery] = useState("");
   const [formProductIds, setFormProductIds] = useState<string[]>([]);
   const [productSearchQuery, setProductSearchQuery] = useState("");
   const [formBranchScope, setFormBranchScope] = useState<"all" | "selected">("all");
@@ -1112,8 +1152,29 @@ function DiscountsPage() {
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto p-2 rounded-lg border border-border bg-background">
-                    {categories.map((cat) => {
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-muted-foreground absolute start-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={categorySearchQuery}
+                      onChange={(e) => setCategorySearchQuery(e.target.value)}
+                      placeholder={pick("ابحث عن فئة أو مجموعة (مثل: شرقي أبو طه)...", "Search category or group...")}
+                      className="w-full rounded-lg border border-border bg-background ps-8 pe-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-primary/25"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-56 overflow-y-auto p-2 rounded-lg border border-border bg-background">
+                    {categories
+                      .filter((cat) => {
+                        const q = categorySearchQuery.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          cat.name.ar.toLowerCase().includes(q) ||
+                          cat.name.en.toLowerCase().includes(q) ||
+                          cat.code.toLowerCase().includes(q)
+                        );
+                      })
+                      .map((cat) => {
                       const isChecked = formCategoryIds.includes(cat.id) || formCategoryIds.includes(cat.code);
                       const count = productCountByCategory.get(cat.id) || 0;
                       return (
