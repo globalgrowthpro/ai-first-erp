@@ -164,7 +164,8 @@ export function CashDenominationCounter({
   onApproveDay,
   approving = false,
 }: CashDenominationCounterProps) {
-  const { pick, isRtl } = useI18n();
+  const { pick, lang } = useI18n();
+  const isRtl = lang === "ar";
 
   const { totalAmount, totalNotes, breakdown } = useMemo(
     () => computeDenominationSummary(counts),
