@@ -224,25 +224,6 @@ export function BusinessDayPanel({
 
   // Business day action states
   const [closingNotes, setClosingNotes] = useState("");
-  const effectiveBusinessDate = currentOpenDay?.businessDate || new Date().toISOString().slice(0, 10);
-  const [denomCounts, setDenomCounts] = useState<DenominationCounts>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const saved = localStorage.getItem(`wazeer_daily_denom_${branchId}_${effectiveBusinessDate}`);
-        if (saved) return { ...emptyDenominationCounts(), ...JSON.parse(saved) };
-      } catch {}
-    }
-    return emptyDenominationCounts();
-  });
-
-  const handleChangeDenomCounts = (next: DenominationCounts) => {
-    setDenomCounts(next);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem(`wazeer_daily_denom_${branchId}_${effectiveBusinessDate}`, JSON.stringify(next));
-      } catch {}
-    }
-  };
   const [processingDay, setProcessingDay] = useState(false);
 
   // Reconciliation states
@@ -295,6 +276,26 @@ export function BusinessDayPanel({
   const currentOpenDay: PosBusinessDay | undefined = activeBusinessDay ?? businessDays[0];
 
   const businessDateStr = currentOpenDay?.businessDate ?? todayIso;
+  const effectiveBusinessDate = businessDateStr;
+
+  const [denomCounts, setDenomCounts] = useState<DenominationCounts>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem(`wazeer_daily_denom_${branchId}_${effectiveBusinessDate}`);
+        if (saved) return { ...emptyDenominationCounts(), ...JSON.parse(saved) };
+      } catch {}
+    }
+    return emptyDenominationCounts();
+  });
+
+  const handleChangeDenomCounts = (next: DenominationCounts) => {
+    setDenomCounts(next);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(`wazeer_daily_denom_${branchId}_${effectiveBusinessDate}`, JSON.stringify(next));
+      } catch {}
+    }
+  };
   const crossesMidnight =
     timeToMinutes(effectiveHours.closingTime) <= timeToMinutes(effectiveHours.openingTime);
   const businessEndDateStr = crossesMidnight ? addOneDay(businessDateStr) : businessDateStr;
