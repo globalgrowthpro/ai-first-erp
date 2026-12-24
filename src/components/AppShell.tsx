@@ -57,6 +57,7 @@ import { OnlineUsersModal } from "@/components/presence/OnlineUsersModal";
 import { LoginOverlay } from "@/components/auth/LoginOverlay";
 import { AccessDeniedView } from "./AccessDeniedView";
 import { cn } from "@/lib/utils";
+import { OverdueClosingAlert } from "@/components/OverdueClosingAlert";
 import { Btn } from "@/components/kit";
 import {
   Dialog,
@@ -1346,6 +1347,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         onlineUsers={onlineUsers}
         onSwitchUser={() => setIsUserMenuOpen(true)}
       />
+
+      {/* Admin 2-hour Overdue Shift / Business Day Closing Popup Alert */}
+      <OverdueClosingAlert enabled={authReady && isAuthenticated && isAdmin} />
     </div>
   );
 }
