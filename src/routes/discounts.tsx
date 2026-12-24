@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   BadgePercent,
@@ -28,6 +28,7 @@ import {
 import * as XLSX from "xlsx";
 import { safeDownloadWorkbook } from "@/lib/excel-utils";
 import { useI18n } from "@/lib/i18n";
+import { supabase } from "@/integrations/supabase/client";
 import {
   Btn,
   DataTable,
@@ -95,7 +96,50 @@ function DiscountsPage() {
     toggleDiscountStatus,
     resetToSeedDiscounts,
   } = useDiscountsStore();
-  const { categories, products, branches = [] } = useInventoryStore();
+  const { categories: storeCategories, products, branches = [] } = useInventoryStore();
+  const [liveDbCategories, setLiveDbCategories] = useState<Array<{ id: string; code: string; name: { ar: string; en: string } }>>([]);
+
+  const fetchLiveCategories = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from("categories")
+        .select("id, code, name_ar, name_en")
+        .order("name_ar", { ascending: true });
+      if (!error && Array.isArray(data)) {
+        setLiveDbCategories(
+          data.map((c: any) => ({
+            id: String(c.id),
+            code: String(c.code || c.id),
+            name: {
+              ar: String(c.name_ar || c.name_en || c.code || "").trim(),
+              en: String(c.name_en || c.name_ar || c.code || "").trim(),
+            },
+          }))
+        );
+      }
+    } catch {
+      // fall back to store categories
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchLiveCategories();
+  }, [fetchLiveCategories]);
+
+  const categories = useMemo(
+    () => (liveDbCategories.length > 0 ? liveDbCategories : storeCategories),
+    [liveDbCategories, storeCategories]
+  );
+
+  const productCountByCategory = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of products) {
+      if (p.categoryId) {
+        counts.set(p.categoryId, (counts.get(p.categoryId) || 0) + 1);
+      }
+    }
+    return counts;
+  }, [products]);
 
   // Filter States
   const [searchQuery, setSearchQuery] = useState("");
@@ -159,6 +203,7 @@ function DiscountsPage() {
     setFormMinOrder(0);
     setFormMaxDiscount(0);
     setFormIsActive(true);
+    fetchLiveCategories();
     setIsFormModalOpen(true);
   };
 
@@ -190,6 +235,7 @@ function DiscountsPage() {
     setFormMinOrder(rule.minOrderAmount || 0);
     setFormMaxDiscount(rule.maxDiscountAmount || 0);
     setFormIsActive(rule.isActive);
+    fetchLiveCategories();
     setIsFormModalOpen(true);
   };
 
@@ -1069,29 +1115,35 @@ function DiscountsPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto p-2 rounded-lg border border-border bg-background">
                     {categories.map((cat) => {
                       const isChecked = formCategoryIds.includes(cat.id) || formCategoryIds.includes(cat.code);
+                      const count = productCountByCategory.get(cat.id) || 0;
                       return (
                         <label
                           key={cat.id}
                           className={cn(
-                            "flex items-center gap-2 p-1.5 rounded-md text-xs cursor-pointer hover:bg-secondary/60 transition-colors",
+                            "flex items-center justify-between gap-2 p-1.5 rounded-md text-xs cursor-pointer hover:bg-secondary/60 transition-colors",
                             isChecked && "bg-primary/5 font-semibold text-primary"
                           )}
                         >
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={(e) => {
-                              if (e.target.checked) {
-                                setFormCategoryIds([...formCategoryIds, cat.id]);
-                              } else {
-                                setFormCategoryIds(
-                                  formCategoryIds.filter((id) => id !== cat.id && id !== cat.code)
-                                );
-                              }
-                            }}
-                            className="rounded border-input text-primary focus:ring-primary size-4"
-                          />
-                          <span className="truncate">{pick(cat.name.ar, cat.name.en)}</span>
+                          <span className="flex items-center gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setFormCategoryIds([...formCategoryIds, cat.id]);
+                                } else {
+                                  setFormCategoryIds(
+                                    formCategoryIds.filter((id) => id !== cat.id && id !== cat.code)
+                                  );
+                                }
+                              }}
+                              className="rounded border-input text-primary focus:ring-primary size-4"
+                            />
+                            <span className="truncate">{pick(cat.name.ar, cat.name.en)}</span>
+                          </span>
+                          <span className="text-[10px] font-mono text-muted-foreground shrink-0">
+                            {count}
+                          </span>
                         </label>
                       );
                     })}
