@@ -4632,7 +4632,7 @@ export function PosPage() {
             </div>
 
             {/* Authentic 80mm Xprinter Receipt Content */}
-            <div id="printable-receipt" className="flex-1 overflow-y-auto p-3.5 font-sans font-bold text-black bg-white select-text space-y-2.5 text-xs leading-relaxed">
+            <div id="printable-receipt" className="flex-1 overflow-y-auto px-2 py-2.5 font-sans font-bold text-black bg-white select-text space-y-2 text-[11px] leading-snug">
               {/* Receipt Header */}
               {(() => {
                 const matchedRcptDbBranch = dbBranches.find(

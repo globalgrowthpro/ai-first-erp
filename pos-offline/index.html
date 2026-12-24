@@ -128,7 +128,7 @@
     }
     .shake-anim { animation: shake 0.4s ease-in-out; }
     @media print {
-      @page { size: 80mm auto; margin: 1.5mm; }
+      @page { size: 80mm auto; margin: 0; }
       html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
       body > *:not(#receipt-modal) { display: none !important; }
       #receipt-modal {
@@ -169,14 +169,16 @@
       }
       #printable-receipt {
         position: static !important;
-        width: 72mm !important;
-        max-width: 72mm !important;
-        padding: 2mm 1.5mm !important;
+        width: 100% !important;
+        max-width: 68mm !important;
+        padding: 1mm 0.5mm !important;
         margin: 0 !important;
+        box-sizing: border-box !important;
         background: #fff !important;
         font-family: 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif !important;
         font-weight: 700 !important;
-        line-height: 1.4 !important;
+        font-size: 11px !important;
+        line-height: 1.35 !important;
         overflow: visible !important;
       }
     }
@@ -732,7 +734,7 @@
       </div>
 
       <!-- Printable 80mm Xprinter Receipt Body -->
-      <div id="printable-receipt" class="p-3.5 bg-white text-black font-sans font-bold text-xs leading-relaxed overflow-y-auto space-y-2 select-text">
+      <div id="printable-receipt" class="px-2 py-2.5 bg-white text-black font-sans font-bold text-[11px] leading-snug overflow-y-auto space-y-2 select-text">
         <div class="text-center space-y-1 border-b border-dashed border-slate-300 pb-2">
           <div id="rcpt-logo-container" data-company-logo-container class="flex justify-center mb-1">
             <img id="rcpt-branch-logo" src="wazeer-logo.png" alt="شعار الشركة" class="dynamic-company-logo h-12 w-auto max-w-[160px] object-contain" onerror="this.onerror=null; this.src='wazeer-logo.png';" />
@@ -8827,7 +8829,7 @@
       if (!receiptEl) return;
       const win = window.open("", "_blank", "width=340,height=640");
       if (win) {
-        win.document.write(`<!DOCTYPE html><html dir="${document.documentElement.dir || 'rtl'}"><head><meta charset="utf-8"><title>Receipt</title><style>@page{size:80mm auto;margin:2mm}body{font-family:Cairo,Tahoma,Arial,sans-serif;width:72mm;margin:0 auto;color:#000;font-weight:700;font-size:12px}</style></head><body>${receiptEl.innerHTML}</body></html>`);
+        win.document.write(`<!DOCTYPE html><html dir="${document.documentElement.dir || 'rtl'}"><head><meta charset="utf-8"><title>Receipt</title><style>@page{size:80mm auto;margin:0}body{font-family:Cairo,Tahoma,Arial,sans-serif;width:100%;max-width:68mm;margin:0;padding:1mm 0.5mm;box-sizing:border-box;color:#000;font-weight:700;font-size:11px;line-height:1.35}</style></head><body>${receiptEl.innerHTML}</body></html>`);
         win.document.close();
         win.focus();
         setTimeout(() => { win.print(); win.close(); }, 200);
