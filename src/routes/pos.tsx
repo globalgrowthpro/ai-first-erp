@@ -4743,11 +4743,11 @@ export function PosPage() {
 
               {/* Items Table */}
               <div className="space-y-1.5 border-b border-dashed border-zinc-400 pb-3">
-                <div className="flex items-center justify-between text-[10px] font-bold border-b border-zinc-300 pb-1">
-                  <span className="flex-1 text-start">الصنف</span>
-                  <span className="w-10 text-center shrink-0">الكمية</span>
-                  <span className="w-14 text-center shrink-0">الضريبة</span>
-                  <span className="w-16 text-end shrink-0">الإجمالي</span>
+                <div className="flex items-center justify-between text-[9.5px] font-bold border-b border-zinc-300 pb-1 gap-1">
+                  <span className="flex-1 min-w-0 text-start">الصنف</span>
+                  <span className="w-8 text-center shrink-0">الكمية</span>
+                  <span className="w-11 text-center shrink-0">الضريبة</span>
+                  <span className="w-14 text-end shrink-0">الإجمالي</span>
                 </div>
 
                 {lastCompletedOrder.items.map((item) => {
@@ -4756,18 +4756,30 @@ export function PosPage() {
                     lastCompletedOrder.vat > 0 && lastCompletedOrder.subtotal > 0
                       ? (lineTotal / lastCompletedOrder.subtotal) * lastCompletedOrder.vat
                       : 0;
+                  const words = String(pick(item.product.name.ar, item.product.name.en) || "")
+                    .trim()
+                    .split(/\s+/)
+                    .filter(Boolean);
+                  const nameLines: string[] = [];
+                  for (let i = 0; i < words.length; i += 2) {
+                    nameLines.push(words.slice(i, i + 2).join(" "));
+                  }
                   return (
-                    <div key={item.id} className="flex items-center justify-between text-[10px]">
-                      <span className="flex-1 text-start truncate pe-2 font-sans font-bold">
-                        {pick(item.product.name.ar, item.product.name.en)}
+                    <div key={item.id} className="flex items-start justify-between text-[9.5px] gap-1">
+                      <span className="flex-1 min-w-0 text-start pe-1 font-sans font-bold leading-tight whitespace-normal break-words">
+                        {nameLines.map((line, idx) => (
+                          <span key={idx} className="block">
+                            {line}
+                          </span>
+                        ))}
                       </span>
-                      <span className="w-10 text-center font-mono shrink-0">
+                      <span className="w-8 text-center font-mono shrink-0 tabular-nums">
                         {item.quantity}
                       </span>
-                      <span className="w-14 text-center font-mono shrink-0">
+                      <span className="w-11 text-center font-mono shrink-0 tabular-nums">
                         {rowTax.toFixed(2)}
                       </span>
-                      <span className="w-16 text-end font-bold font-mono shrink-0">
+                      <span className="w-14 text-end font-bold font-mono shrink-0 tabular-nums">
                         {lineTotal.toFixed(2)}
                       </span>
                     </div>
