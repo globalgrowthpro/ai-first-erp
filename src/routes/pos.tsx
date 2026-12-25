@@ -915,7 +915,7 @@ export function PosPage() {
     return {
       shiftNumber: `SHIFT-${branchCode}-${activeCashier.code}`,
       openedAt: "09:00 ص",
-      openingCash: 1000,
+      openingCash: 0,
       totalSales: 0,
       cashSales: 0,
       cardSales: 0,
@@ -1959,7 +1959,7 @@ export function PosPage() {
 
   // Shift & Cash Drawer Modal
   const [showShiftModal, setShowShiftModal] = useState(false);
-  const [openingCashInput, setOpeningCashInput] = useState<string>("0");
+  const [openingCashInput, setOpeningCashInput] = useState<string>("");
 
   // Filtered Products
   const filteredProducts = useMemo(() => {
@@ -5258,7 +5258,7 @@ export function PosPage() {
                               step="any"
                               value={openingCashInput}
                               onChange={(e) => setOpeningCashInput(e.target.value)}
-                              placeholder={String(activeShift.openingCash)}
+                              placeholder="0.00"
                               className="w-24 px-2 py-1 text-xs font-mono font-bold rounded-lg border border-border bg-card text-foreground text-center"
                             />
                             <button

@@ -8,6 +8,7 @@ import {
   X,
   ArrowUpRight,
   BellRing,
+  RefreshCw,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useI18n } from "@/lib/i18n";
@@ -65,6 +66,7 @@ export function OverdueClosingAlert({ enabled }: { enabled: boolean }) {
       return false;
     }
   });
+  const [refreshing, setRefreshing] = useState(false);
   const timerRef = useRef<number | null>(null);
 
   const toggleMute = () => {
@@ -82,6 +84,7 @@ export function OverdueClosingAlert({ enabled }: { enabled: boolean }) {
     async (allowPopup: boolean) => {
       if (!enabled) return;
       try {
+        const cutoff48hIso = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
         const [brRes, dayRes, shfRes] = await Promise.all([
           supabase.from("branches").select("id, code, name_ar, name_en, manager_name"),
           supabase
@@ -91,7 +94,9 @@ export function OverdueClosingAlert({ enabled }: { enabled: boolean }) {
           supabase
             .from("pos_shifts")
             .select("id, branch_id, shift_number, cashier_name, status, opened_at")
-            .eq("status", "open"),
+            .eq("status", "open")
+            .gte("opened_at", cutoff48hIso)
+            .order("opened_at", { ascending: false }),
         ]);
 
         const branches = Array.isArray(brRes.data) ? brRes.data : [];
@@ -158,7 +163,7 @@ export function OverdueClosingAlert({ enabled }: { enabled: boolean }) {
             ? pick(br.name_ar || br.code, br.name_en || br.name_ar || br.code)
             : String(s.branch_id || "—");
           const mgr = s.cashier_name || br?.manager_name || pick("الكاشير", "Cashier");
-          const shfRef = s.shift_number ? `#${s.shift_number}` : "";
+          const shfRef = s.shift_number ? `#${String(s.shift_number).slice(-8)}` : "";
           const label = pick(
             `وردية ${shfRef} لم تُقفل (${hoursOpen} س)`.replace(/\s+/g, " "),
             `Shift ${shfRef} open (${hoursOpen}h)`.replace(/\s+/g, " ")
@@ -275,6 +280,18 @@ export function OverdueClosingAlert({ enabled }: { enabled: boolean }) {
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={async () => {
+                  setRefreshing(true);
+                  await checkOverdue(false);
+                  setRefreshing(false);
+                }}
+                title={pick("تحديث الآن", "Refresh now")}
+                className="size-8 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-slate-900 hover:bg-slate-50 flex items-center justify-center transition cursor-pointer"
+              >
+                <RefreshCw className={cn("size-3.5", refreshing && "animate-spin")} />
+              </button>
               <button
                 type="button"
                 onClick={toggleMute}

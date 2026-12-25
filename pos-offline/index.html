@@ -9981,7 +9981,7 @@
                 <strong class="font-mono text-sm">${openingCash.toFixed(2)} ${ccy}</strong>
               </div>
               <div class="flex items-center gap-1.5">
-                <input type="number" min="0" step="any" id="shift-opening-input" value="${openingCash}" class="w-24 px-2 py-1 rounded-lg border border-slate-300 font-mono font-bold text-center bg-white" />
+                <input type="number" min="0" step="any" id="shift-opening-input" value="${openingCash > 0 ? openingCash : ""}" placeholder="0.00" class="w-24 px-2 py-1 rounded-lg border border-slate-300 font-mono font-bold text-center bg-white" />
                 <button type="button" onclick="saveOfflineOpeningCash()" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">${isAr ? "حفظ" : "Save"}</button>
               </div>
             </div>
