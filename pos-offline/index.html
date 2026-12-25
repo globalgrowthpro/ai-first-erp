@@ -834,7 +834,7 @@
         </div>
 
         <div class="text-center pt-3 border-t border-dashed border-slate-300 text-[10px] text-slate-500 space-y-1">
-          <p id="rcpt-footer-text" class="font-bold text-slate-700">شكراً لزيارتكم وزير الحلو — أصل الحلاوة المصرية!</p>
+          <p id="rcpt-footer-text" class="font-bold text-slate-700 whitespace-pre-line leading-snug">شكراً لزيارتكم وزير الحلو — أصل الحلاوة المصرية!</p>
           <p id="rcpt-footer-phone">خدمة العملاء: 19062 • الخط الساخن</p>
         </div>
       </div>
@@ -10432,9 +10432,9 @@
         const phEl = document.getElementById("rcpt-branch-phone");
         const ftEl = document.getElementById("rcpt-footer-text");
         const ftPhEl = document.getElementById("rcpt-footer-phone");
+        const resolvedNameAr = (customBrand && customBrand.nameAr) || defaultNameAr || "وزير الحلو";
         if (bt) {
-          const nextTitle = (customBrand && customBrand.nameAr) || defaultNameAr;
-          if (nextTitle) bt.textContent = nextTitle;
+          if (resolvedNameAr) bt.textContent = resolvedNameAr;
         }
         if (csEl) {
           const nextSub = (customBrand && customBrand.nameEn) || defaultNameEn;
@@ -10448,14 +10448,24 @@
           phEl.textContent = "Tel: " + resolvedPhone;
           phEl.classList.remove("hidden");
         }
+        const nextFooter = (customBrand && customBrand.footerText && String(customBrand.footerText).trim())
+          ? String(customBrand.footerText).trim()
+          : ("شكراً لزيارتكم " + resolvedNameAr + "!");
         if (ftEl) {
-          const nextFooter = (customBrand && customBrand.footerText) || "شكراً لزيارتكم وزير الحلو — أصل الحلاوة المصرية!";
           ftEl.textContent = nextFooter;
         }
         if (ftPhEl) {
-          ftPhEl.textContent = (typeof currentLanguage !== "undefined" && currentLanguage === "en")
-            ? ("Customer Service: " + resolvedPhone + " • Hotline")
-            : ("خدمة العملاء: " + resolvedPhone + " • الخط الساخن");
+          const footerAlreadyHasHotline =
+            nextFooter.includes("خدمة العملاء") ||
+            (resolvedPhone && nextFooter.includes(resolvedPhone));
+          if (footerAlreadyHasHotline) {
+            ftPhEl.classList.add("hidden");
+          } else {
+            ftPhEl.textContent = (typeof currentLanguage !== "undefined" && currentLanguage === "en")
+              ? ("Customer Service: " + resolvedPhone + " • Hotline")
+              : ("خدمة العملاء: " + resolvedPhone + " • الخط الساخن");
+            ftPhEl.classList.remove("hidden");
+          }
         }
       } catch (e) {}
     }

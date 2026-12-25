@@ -4977,18 +4977,27 @@ export function PosPage() {
                       branchLogos,
                       branchBranding,
                       {
+                        nameAr: settings.nameAr || "وزير الحلو",
                         phone: lastCompletedOrder.branch.phone || settings.phone || "19062",
-                        footerText: "شكراً لزيارتكم — وزير الحلو أصل الطعم الملكي!",
+                        footerText: "",
                       }
                     );
+                    const effectiveFooter =
+                      ftBrand.footerText ||
+                      `شكراً لزيارتكم ${ftBrand.nameAr || "وزير الحلو"}!`;
+                    const footerAlreadyHasHotline =
+                      effectiveFooter.includes("خدمة العملاء") ||
+                      (ftBrand.phone && effectiveFooter.includes(ftBrand.phone));
                     return (
                       <>
-                        <p className="text-[10px] font-sans font-black">
-                          {ftBrand.footerText}
+                        <p className="text-[10px] font-sans font-black whitespace-pre-line leading-snug">
+                          {effectiveFooter}
                         </p>
-                        <p className="text-[10px] font-sans font-bold">
-                          خدمة العملاء: {ftBrand.phone} • الخط الساخن
-                        </p>
+                        {!footerAlreadyHasHotline && (
+                          <p className="text-[10px] font-sans font-bold">
+                            خدمة العملاء: {ftBrand.phone} • الخط الساخن
+                          </p>
+                        )}
                       </>
                     );
                   })()}
