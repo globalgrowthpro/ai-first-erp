@@ -8687,6 +8687,13 @@
         lockTerminal();
         return;
       }
+      if (typeof checkStandaloneOperatingHours === "function") {
+        const hrsCheck = checkStandaloneOperatingHours();
+        if (!hrsCheck.allowed) {
+          renderStandaloneHoursOverlay(hrsCheck);
+          return;
+        }
+      }
 
       if (!cart || cart.length === 0) {
         showToast("⚠️ سلة الطلبات فارغة! الرجاء اختيار صنف من القائمة أولاً لإتمام السداد والطباعة", "warning");
@@ -10502,6 +10509,260 @@
       }
     });
 
+
+    // ===== OPERATING HOURS ENFORCEMENT (COUNTDOWN + HARD CLOSE) =====
+    function getStandaloneOperatingSchedule() {
+      try {
+        const raw = localStorage.getItem("wazeer_erp_operating_hours_cache_v1");
+        const branchCode = (typeof resolveBranchId === "function" ? resolveBranchId() : "default").toLowerCase();
+        if (raw) {
+          const obj = JSON.parse(raw);
+          if (obj && obj[branchCode]) return obj[branchCode];
+          if (obj && obj.default) return obj.default;
+        }
+      } catch (e) {}
+      return { opensAt: "09:00", closesAt: "05:00", timezone: "Africa/Cairo", allowOvertimeSales: false };
+    }
+
+    function checkStandaloneOperatingHours() {
+      const sched = getStandaloneOperatingSchedule();
+      const opensAt = String(sched.opensAt || "09:00").slice(0, 5);
+      const closesAt = String(sched.closesAt || "05:00").slice(0, 5);
+      const tz = String(sched.timezone || "Africa/Cairo");
+      const fmt = new Intl.DateTimeFormat("en-GB", {
+        timeZone: tz,
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+      });
+      let nowStr = fmt.format(new Date());
+      if (nowStr.startsWith("24:")) nowStr = "00:" + nowStr.slice(3);
+      const [hh, mm, ss] = nowStr.split(":").map(Number);
+      const [oh, om] = opensAt.split(":").map(Number);
+      const [ch, cm] = closesAt.split(":").map(Number);
+      const nowSec = hh * 3600 + mm * 60 + ss;
+      const openSec = oh * 3600 + om * 60;
+      const closeSec = ch * 3600 + cm * 60;
+      const isOvernight = closeSec <= openSec;
+      const isOpen = isOvernight ? (nowSec >= openSec || nowSec < closeSec) : (nowSec >= openSec && nowSec < closeSec);
+      let secsLeft = openSec - nowSec;
+      if (secsLeft < 0) secsLeft += 86400;
+      const hRem = String(Math.floor(secsLeft / 3600)).padStart(2, "0");
+      const mRem = String(Math.floor((secsLeft % 3600) / 60)).padStart(2, "0");
+      const sRem = String(secsLeft % 60).padStart(2, "0");
+      if (isOpen || sched.allowOvertimeSales) {
+        return { allowed: true, reason: "ok", opensAt, closesAt, nowStr, hRem, mRem, sRem };
+      }
+      const reason = isOvernight
+        ? (nowSec < closeSec + (openSec - closeSec) / 2 ? "ended" : "not_started")
+        : (nowSec < openSec ? "not_started" : "ended");
+      return { allowed: false, reason, opensAt, closesAt, nowStr, hRem, mRem, sRem };
+    }
+
+    function renderStandaloneHoursOverlay(st) {
+      let el = document.getElementById("pos-hours-lock-overlay");
+      if (isTerminalLocked || st.allowed) {
+        if (el) el.remove();
+        return;
+      }
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "pos-hours-lock-overlay";
+        el.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(2,6,23,0.92);backdrop-filter:blur(10px);font-family:inherit;";
+        document.body.appendChild(el);
+      }
+      const branchLabel = (typeof currentBranchName === "string" && currentBranchName) ? currentBranchName : "الفرع";
+      const safeBranch = branchLabel.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      if (st.reason === "not_started") {
+        el.innerHTML = `
+          <div style="width:100%;max-width:480px;background:#ffffff;color:#0f172a;border:2px solid #f59e0b;border-radius:24px;padding:32px;text-align:center;box-shadow:0 25px 50px rgba(0,0,0,0.4);">
+            <div style="font-size:42px;margin-bottom:8px;">⏰</div>
+            <h2 style="margin:0 0 6px;font-size:22px;font-weight:900;">الفترة الصباحية لم تبدأ بعد</h2>
+            <p style="margin:0 0 20px;font-size:13px;color:#475569;">لا يمكن فتح الكاشير أو تسجيل أوردرات قبل بدء موعد العمل الرسمي</p>
+            <div style="font-size:12px;font-weight:700;color:#b45309;margin-bottom:8px;">الوقت المتبقي لفتح نقطة البيع</div>
+            <div dir="ltr" style="display:flex;justify-content:center;align-items:center;gap:8px;font-family:monospace;margin-bottom:20px;">
+              <div style="width:74px;padding:12px 0;border-radius:14px;background:#fef3c7;border:1px solid #f59e0b;">
+                <div style="font-size:28px;font-weight:900;">${st.hRem}</div>
+                <div style="font-size:10px;color:#78350f;">ساعة</div>
+              </div>
+              <span style="font-size:24px;font-weight:900;color:#f59e0b;">:</span>
+              <div style="width:74px;padding:12px 0;border-radius:14px;background:#fef3c7;border:1px solid #f59e0b;">
+                <div style="font-size:28px;font-weight:900;">${st.mRem}</div>
+                <div style="font-size:10px;color:#78350f;">دقيقة</div>
+              </div>
+              <span style="font-size:24px;font-weight:900;color:#f59e0b;">:</span>
+              <div style="width:74px;padding:12px 0;border-radius:14px;background:#fef3c7;border:1px solid #f59e0b;">
+                <div style="font-size:28px;font-weight:900;color:#d97706;">${st.sRem}</div>
+                <div style="font-size:10px;color:#78350f;">ثانية</div>
+              </div>
+            </div>
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:12px;font-size:12px;margin-bottom:18px;text-align:right;">
+              <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>الفرع:</span><strong>${safeBranch}</strong></div>
+              <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>موعد العمل:</span><strong>${st.opensAt} — ${st.closesAt}</strong></div>
+              <div style="display:flex;justify-content:space-between;"><span>الوقت الآن:</span><strong style="color:#d97706;">${st.nowStr}</strong></div>
+            </div>
+            <button type="button" onclick="lockTerminal(); renderStandaloneHoursOverlay({allowed:true});" style="width:100%;padding:12px;border:none;border-radius:14px;background:#0f172a;color:#fff;font-weight:800;font-size:14px;cursor:pointer;">تسجيل خروج</button>
+          </div>
+        `;
+      } else {
+        el.innerHTML = `
+          <div style="width:100%;max-width:480px;background:#ffffff;color:#0f172a;border:2px solid #e11d48;border-radius:24px;padding:32px;text-align:center;box-shadow:0 25px 50px rgba(0,0,0,0.45);">
+            <div style="font-size:42px;margin-bottom:8px;">🔒</div>
+            <h2 style="margin:0 0 6px;font-size:22px;font-weight:900;">تم انتهاء موعد العمل</h2>
+            <p style="margin:0 0 20px;font-size:13px;color:#475569;">تم إغلاق نقطة البيع تلقائياً ولا يمكن عمل أي أوردر جديد</p>
+            <div style="background:#fff1f2;border:1px solid #fecdd3;border-radius:14px;padding:12px;font-size:12px;margin-bottom:18px;text-align:right;">
+              <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>الفرع:</span><strong>${safeBranch}</strong></div>
+              <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>موعد الإغلاق:</span><strong style="color:#e11d48;">${st.closesAt}</strong></div>
+              <div style="display:flex;justify-content:space-between;"><span>الوقت الآن:</span><strong style="color:#e11d48;">${st.nowStr}</strong></div>
+            </div>
+            <button type="button" onclick="lockTerminal(); try{window.close();}catch(e){} renderStandaloneHoursOverlay({allowed:true});" style="width:100%;padding:13px;border:none;border-radius:14px;background:#e11d48;color:#fff;font-weight:900;font-size:14px;cursor:pointer;">إغلاق الكاشير وتسجيل الخروج</button>
+          </div>
+        `;
+      }
+    }
+
+    setInterval(() => {
+      try {
+        if (!isTerminalLocked) {
+          renderStandaloneHoursOverlay(checkStandaloneOperatingHours());
+        } else {
+          const el = document.getElementById("pos-hours-lock-overlay");
+          if (el) el.remove();
+        }
+      } catch (e) {}
+    }, 1000);
+
+    // ===== SAFE OTA SELF-UPDATE CHECKER (CODE/UI ONLY — ORDERS & LOCALSTORAGE UNTOUCHED) =====
+    let otaAvailableManifest = null;
+    let otaLocalVersion = "1.0.0";
+
+    function getOtaManifestUrl() {
+      try {
+        const custom = localStorage.getItem("wazeer_pos_ota_manifest_url");
+        if (custom && custom.startsWith("http")) return custom;
+        if (typeof SUPABASE_URL === "string" && SUPABASE_URL.startsWith("http")) {
+          return SUPABASE_URL.replace(/\/$/, "") + "/storage/v1/object/public/pos-releases/latest/version.json";
+        }
+      } catch (e) {}
+      return "";
+    }
+
+    function compareVersions(a, b) {
+      const pa = String(a || "0.0.0").split(".").map((n) => parseInt(n, 10) || 0);
+      const pb = String(b || "0.0.0").split(".").map((n) => parseInt(n, 10) || 0);
+      for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+        if ((pa[i] || 0) > (pb[i] || 0)) return 1;
+        if ((pa[i] || 0) < (pb[i] || 0)) return -1;
+      }
+      return 0;
+    }
+
+    function ensureOtaButton(manifest) {
+      let btn = document.getElementById("ota-update-floating-btn");
+      if (!manifest) {
+        if (btn) btn.remove();
+        return;
+      }
+      if (!btn) {
+        btn = document.createElement("button");
+        btn.id = "ota-update-floating-btn";
+        btn.type = "button";
+        btn.onclick = () => showOtaUpdateModal(otaAvailableManifest);
+        btn.style.cssText = "position:fixed;bottom:16px;left:16px;z-index:9990;display:flex;align-items:center;gap:8px;padding:10px 14px;border:none;border-radius:14px;background:#2563eb;color:#fff;font-size:12px;font-weight:800;box-shadow:0 10px 25px rgba(37,99,235,0.4);cursor:pointer;font-family:inherit;";
+        document.body.appendChild(btn);
+      }
+      btn.textContent = "⬆️ تحديث متاح للنظام (v" + manifest.version + ")";
+    }
+
+    function showOtaUpdateModal(manifest) {
+      if (!manifest) return;
+      let modal = document.getElementById("ota-update-modal");
+      if (!modal) {
+        modal = document.createElement("div");
+        modal.id = "ota-update-modal";
+        modal.style.cssText = "position:fixed;inset:0;z-index:99998;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(2,6,23,0.75);backdrop-filter:blur(6px);font-family:inherit;";
+        document.body.appendChild(modal);
+      }
+      const cartBusy = Array.isArray(cart) && cart.length > 0;
+      const safeNotes = String(manifest.notes || "تحسينات في الواجهة ومنطق التشغيل")
+        .replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      modal.innerHTML = `
+        <div style="width:100%;max-width:440px;background:#fff;color:#0f172a;border-radius:22px;padding:26px;text-align:center;box-shadow:0 25px 50px rgba(0,0,0,0.35);">
+          <div style="font-size:36px;margin-bottom:8px;">🚀</div>
+          <h3 style="margin:0 0 6px;font-size:19px;font-weight:900;">يتوفر تحديث جديد لنظام الكاشير</h3>
+          <p style="margin:0 0 14px;font-size:12px;color:#475569;">الإصدار الحالي: <strong>v${otaLocalVersion}</strong> ← الجديد: <strong style="color:#2563eb;">v${manifest.version}</strong></p>
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;font-size:12px;text-align:right;margin-bottom:14px;color:#334155;">${safeNotes}</div>
+          <div style="font-size:11px;color:#059669;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:8px;margin-bottom:16px;">🔒 آمن تماماً: لن تُمسح أي أوردرات أو ورديات أو أسعار محفوظة، ويتم أخذ نسخة احتياطية تلقائياً.</div>
+          ${cartBusy ? `<div style="font-size:12px;font-weight:700;color:#b45309;background:#fef3c7;border:1px solid #f59e0b;border-radius:10px;padding:10px;margin-bottom:14px;">⚠️ أنهِ الأوردر الحالي في السلة أولاً قبل التحديث</div>` : ""}
+          <div style="display:flex;gap:10px;">
+            <button type="button" id="ota-apply-btn" ${cartBusy ? "disabled" : ""} onclick="applyOtaUpdateNow()" style="flex:1;padding:12px;border:none;border-radius:12px;background:${cartBusy ? "#94a3b8" : "#16a34a"};color:#fff;font-weight:900;font-size:13px;cursor:${cartBusy ? "not-allowed" : "pointer"};">تحديث الآن</button>
+            ${manifest.mandatory ? "" : `<button type="button" onclick="document.getElementById('ota-update-modal')?.remove()" style="flex:1;padding:12px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc;color:#0f172a;font-weight:700;font-size:13px;cursor:pointer;">لاحقاً</button>`}
+          </div>
+          <div id="ota-status-msg" style="margin-top:10px;font-size:11px;color:#64748b;"></div>
+        </div>
+      `;
+    }
+
+    async function applyOtaUpdateNow() {
+      if (!otaAvailableManifest) return;
+      if (Array.isArray(cart) && cart.length > 0) {
+        showOtaUpdateModal(otaAvailableManifest);
+        return;
+      }
+      const btn = document.getElementById("ota-apply-btn");
+      const msg = document.getElementById("ota-status-msg");
+      if (btn) btn.disabled = true;
+      if (msg) msg.textContent = "جاري تحميل التحديث والتحقق من سلامة الملف (SHA-256)...";
+      try {
+        const res = await fetch("/api/apply-update", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(otaAvailableManifest),
+        });
+        const data = await res.json();
+        if (data && data.ok) {
+          if (msg) msg.textContent = "✅ تم التحديث بنجاح! جاري إعادة تحميل الكاشير...";
+          setTimeout(() => window.location.reload(), 900);
+        } else {
+          if (msg) msg.textContent = "❌ تعذر التحديث (لم يتغير أي ملف): " + (data?.error || "خطأ غير معروف");
+          if (btn) btn.disabled = false;
+        }
+      } catch (err) {
+        if (msg) msg.textContent = "❌ تعذر الاتصال بالخادم المحلي للتحديث";
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function checkForOtaUpdate(silent = true) {
+      if (!navigator.onLine) return;
+      const manifestUrl = getOtaManifestUrl();
+      if (!manifestUrl) return;
+      try {
+        const localRes = await fetch("/api/app-version?_=" + Date.now());
+        if (localRes.ok) {
+          const localData = await localRes.json();
+          if (localData && localData.version) otaLocalVersion = localData.version;
+        }
+        const remoteRes = await fetch(manifestUrl + "?_=" + Date.now(), { cache: "no-store" });
+        if (!remoteRes.ok) return;
+        const remote = await remoteRes.json();
+        if (remote && remote.version && compareVersions(remote.version, otaLocalVersion) > 0) {
+          otaAvailableManifest = remote;
+          ensureOtaButton(remote);
+          if (!silent || remote.mandatory) {
+            showOtaUpdateModal(remote);
+          }
+        } else {
+          otaAvailableManifest = null;
+          ensureOtaButton(null);
+        }
+      } catch (e) {}
+    }
+
+    setTimeout(() => checkForOtaUpdate(false), 8000);
+    setInterval(() => checkForOtaUpdate(true), 10 * 60 * 1000);
+    window.addEventListener("online", () => setTimeout(() => checkForOtaUpdate(true), 4000));
 
   </script>
 </body>

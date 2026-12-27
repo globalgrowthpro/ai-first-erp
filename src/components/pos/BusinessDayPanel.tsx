@@ -55,6 +55,7 @@ import {
   isWithinBusinessWindow,
   timeToMinutes,
   usePosBusinessDayStore,
+  canManageBranchOperatingHours,
   validateShiftTemplates,
 } from "@/lib/pos-business-day-store";
 
@@ -195,6 +196,7 @@ export function BusinessDayPanel({
   const isAr = lang === "ar";
   const pick = (ar: string, en: string) => (isAr ? ar : en);
   const { currentUser } = useAuthStore();
+  const canEditOperatingHours = canManageBranchOperatingHours(currentUser);
   const { expenses: allBranchExpenses } = useBranchExpensesStore();
   const actorName =
     typeof currentUser?.name === "string"
@@ -420,6 +422,15 @@ export function BusinessDayPanel({
 
   // Handlers
   const handleSaveConfig = async () => {
+    if (!canEditOperatingHours) {
+      toast.error(
+        pick(
+          "غير مسموح لمدير الفرع تعديل مواعيد الفتح والإغلاق (صلاحية الأدمن فقط)",
+          "Branch managers are not allowed to edit opening and closing times (Admin only)"
+        )
+      );
+      return;
+    }
     if (!configValidation.valid) {
       toast.error(pick("يرجى تصحيح أخطاء الإعدادات قبل الحفظ", "Please fix configuration errors before saving"));
       return;
@@ -854,6 +865,17 @@ export function BusinessDayPanel({
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {!canEditOperatingHours && (
+                  <div className="sm:col-span-2 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-800">
+                    <Lock className="h-4 w-4 shrink-0" />
+                    <span>
+                      {pick(
+                        "للقراءة فقط: تعديل مواعيد الفتح والإغلاق متاح للأدمن فقط",
+                        "Read-only: Only Admin can edit opening and closing times"
+                      )}
+                    </span>
+                  </div>
+                )}
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                     {pick("بداية يوم التشغيل (Opening Time)", "Opening Time")}
@@ -862,6 +884,7 @@ export function BusinessDayPanel({
                     type="time"
                     value={draftOpen}
                     onChange={(e) => {
+                      if (!canEditOperatingHours) return;
                       const nextOpen = e.target.value;
                       setDraftOpen(nextOpen);
                       if (nextOpen) {
@@ -874,8 +897,8 @@ export function BusinessDayPanel({
                         );
                       }
                     }}
-                    disabled={!isAdminMode && branchId === "all"}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
+                    disabled={!canEditOperatingHours}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                   />
                   <div className="mt-1 text-[11px] text-slate-500">{fmt12(draftOpen)}</div>
                 </div>
@@ -889,6 +912,7 @@ export function BusinessDayPanel({
                       type="time"
                       value={draftClose}
                       onChange={(e) => {
+                        if (!canEditOperatingHours) return;
                         const nextClose = e.target.value;
                         setDraftClose(nextClose);
                         if (nextClose) {
@@ -901,8 +925,8 @@ export function BusinessDayPanel({
                           );
                         }
                       }}
-                      disabled={!isAdminMode && branchId === "all"}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
+                      disabled={!canEditOperatingHours}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                     />
                   </div>
                   <div className="mt-1 flex items-center gap-2">
@@ -1304,9 +1328,9 @@ export function BusinessDayPanel({
 
           <button
             type="button"
-            disabled={savingConfig || !configValidation.valid}
+            disabled={!canEditOperatingHours || savingConfig || !configValidation.valid}
             onClick={handleSaveConfig}
-            className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-6 py-4 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-6 py-4 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Save className="h-4 w-4" />
             {savingConfig ? pick("جاري الحفظ...", "Saving...") : pick("حفظ التغييرات", "Save Changes")}

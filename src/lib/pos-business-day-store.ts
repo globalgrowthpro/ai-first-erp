@@ -64,6 +64,211 @@ export const DEFAULT_OPERATING_WINDOW: OperatingScheduleWindow = {
   timezone: "Africa/Cairo",
 };
 
+export interface OperatingHoursCheckResult {
+  allowed: boolean;
+  reason: "ok" | "not_started" | "ended" | "overtime_allowed";
+  opensAt: string;
+  closesAt: string;
+  currentTime: string;
+  currentTimeWithSeconds: string;
+  secondsUntilOpen: number;
+  hoursRemaining: string;
+  minutesRemaining: string;
+  secondsRemaining: string;
+  timezone: string;
+  messageAr: string;
+  messageEn: string;
+}
+
+const OPERATING_HOURS_LS_KEY = "wazeer_erp_operating_hours_cache_v1";
+
+export function persistOperatingHoursCache(map: Map<string, OperatingScheduleWindow & { allowOvertimeSales?: boolean }>) {
+  if (typeof window === "undefined") return;
+  try {
+    const obj: Record<string, OperatingScheduleWindow & { allowOvertimeSales?: boolean }> = {};
+    for (const [k, v] of map.entries()) obj[k] = v;
+    localStorage.setItem(OPERATING_HOURS_LS_KEY, JSON.stringify(obj));
+  } catch {}
+}
+
+export function loadCachedOperatingHours(
+  branchId?: string | null
+): (OperatingScheduleWindow & { allowOvertimeSales?: boolean }) | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(OPERATING_HOURS_LS_KEY);
+    if (!raw) return null;
+    const obj = JSON.parse(raw);
+    if (branchId && obj[branchId]) return obj[branchId];
+    if (branchId && obj[String(branchId).toLowerCase()]) return obj[String(branchId).toLowerCase()];
+    if (obj.default) return obj.default;
+  } catch {}
+  return null;
+}
+
+/**
+ * Returns true only for the IT Manager (role "it_manager" or position/action grant)
+ * and System Admin ("admin"). Branch managers, cashiers, and all other roles are denied.
+ */
+export function canManageBranchOperatingHours(
+  user?: {
+    role?: string | null;
+    allowedActions?: string[] | null;
+    positionTitle?: string | { ar?: string; en?: string } | null;
+  } | null
+): boolean {
+  if (!user) return false;
+  const role = String(user.role || "").toLowerCase();
+  if (role === "it_manager" || role === "admin") return true;
+  if (Array.isArray(user.allowedActions) && (user.allowedActions.includes("pos.operating_hours.manage") || user.allowedActions.includes("*"))) {
+    return true;
+  }
+  const posRaw =
+    typeof user.positionTitle === "string"
+      ? user.positionTitle
+      : `${user.positionTitle?.ar || ""} ${user.positionTitle?.en || ""}`;
+  const posLow = posRaw.toLowerCase();
+  if (
+    posLow.includes("it manager") ||
+    posLow.includes("مدير الـ it") ||
+    posLow.includes("مدير it") ||
+    posLow.includes("مدير تقنية المعلومات") ||
+    posLow.includes("مدير نظم المعلومات")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Checks whether creating a POS order is currently allowed under the branch's
+ * configured operating hours. Blocks orders before opening time ("not_started")
+ * and after closing time ("ended") unless allowOvertimeSales is explicitly enabled.
+ */
+export function checkOperatingHoursStatus(
+  schedule?: {
+    opensAt?: string | null;
+    closesAt?: string | null;
+    timezone?: string | null;
+    allowOvertimeSales?: boolean | null;
+  } | null,
+  dateInput: Date | string | number = new Date()
+): OperatingHoursCheckResult {
+  const opensAt = String(schedule?.opensAt || DEFAULT_OPERATING_WINDOW.opensAt).slice(0, 5);
+  const closesAt = String(schedule?.closesAt || DEFAULT_OPERATING_WINDOW.closesAt).slice(0, 5);
+  const timezone = String(schedule?.timezone || DEFAULT_OPERATING_WINDOW.timezone);
+  const allowOvertime = Boolean(schedule?.allowOvertimeSales);
+
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  const hmsFmt = new Intl.DateTimeFormat("en-GB", {
+    timeZone: timezone,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+  let currentTimeWithSeconds = hmsFmt.format(d);
+  if (currentTimeWithSeconds.startsWith("24:")) currentTimeWithSeconds = `00:${currentTimeWithSeconds.slice(3)}`;
+  const [hh = 0, mm = 0, ss = 0] = currentTimeWithSeconds.split(":").map(Number);
+  const currentTime = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+
+  const nowSec = hh * 3600 + mm * 60 + ss;
+  const openSec = timeToMinutes(opensAt) * 60;
+  const closeSec = timeToMinutes(closesAt) * 60;
+  const isOvernight = closeSec <= openSec;
+
+  const isOpen = isOvernight
+    ? nowSec >= openSec || nowSec < closeSec
+    : nowSec >= openSec && nowSec < closeSec;
+
+  // Exact seconds until next opening time
+  let secondsUntilOpen = openSec - nowSec;
+  if (secondsUntilOpen < 0) secondsUntilOpen += 24 * 3600;
+  if (isOpen) secondsUntilOpen = 0;
+
+  const hoursRemaining = String(Math.floor(secondsUntilOpen / 3600)).padStart(2, "0");
+  const minutesRemaining = String(Math.floor((secondsUntilOpen % 3600) / 60)).padStart(2, "0");
+  const secondsRemaining = String(secondsUntilOpen % 60).padStart(2, "0");
+
+  if (isOpen) {
+    return {
+      allowed: true,
+      reason: "ok",
+      opensAt,
+      closesAt,
+      currentTime,
+      currentTimeWithSeconds,
+      secondsUntilOpen: 0,
+      hoursRemaining: "00",
+      minutesRemaining: "00",
+      secondsRemaining: "00",
+      timezone,
+      messageAr: `موعد العمل مفتوح (${opensAt} - ${closesAt})`,
+      messageEn: `Operating hours are open (${opensAt} - ${closesAt})`,
+    };
+  }
+
+  if (allowOvertime) {
+    return {
+      allowed: true,
+      reason: "overtime_allowed",
+      opensAt,
+      closesAt,
+      currentTime,
+      currentTimeWithSeconds,
+      secondsUntilOpen,
+      hoursRemaining,
+      minutesRemaining,
+      secondsRemaining,
+      timezone,
+      messageAr: `خارج موعد العمل (${opensAt} - ${closesAt}) ولكن مسموح بالعمل الإضافي`,
+      messageEn: `Outside operating hours (${opensAt} - ${closesAt}) but overtime sales are enabled`,
+    };
+  }
+
+  let reason: "not_started" | "ended";
+  if (isOvernight) {
+    const gapMid = closeSec + (openSec - closeSec) / 2;
+    reason = nowSec < gapMid ? "ended" : "not_started";
+  } else {
+    reason = nowSec < openSec ? "not_started" : "ended";
+  }
+
+  if (reason === "not_started") {
+    return {
+      allowed: false,
+      reason,
+      opensAt,
+      closesAt,
+      currentTime,
+      currentTimeWithSeconds,
+      secondsUntilOpen,
+      hoursRemaining,
+      minutesRemaining,
+      secondsRemaining,
+      timezone,
+      messageAr: `الفترة الصباحية لم تبدأ بعد (يبدأ العمل ${opensAt} وينتهي ${closesAt})`,
+      messageEn: `Morning shift has not started yet (opens ${opensAt}, closes ${closesAt})`,
+    };
+  }
+
+  return {
+    allowed: false,
+    reason,
+    opensAt,
+    closesAt,
+    currentTime,
+    currentTimeWithSeconds,
+    secondsUntilOpen,
+    hoursRemaining,
+    minutesRemaining,
+    secondsRemaining,
+    timezone,
+    messageAr: `تم انتهاء موعد العمل (${opensAt} - ${closesAt}) ولا يمكن تسجيل أي أوردر جديد`,
+    messageEn: `Operating hours have ended (${opensAt} - ${closesAt}). No more orders can be created.`,
+  };
+}
+
 const CAIRO_YMD_FMT = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Africa/Cairo",
   year: "numeric",
@@ -425,6 +630,18 @@ export function usePosBusinessDayStore(branchId?: string) {
           timezone: h.timezone,
         });
       }
+      // Persist latest schedules (including allowOvertimeSales) for Offline POS
+      const lsMap = new Map<string, OperatingScheduleWindow & { allowOvertimeSales?: boolean }>();
+      for (const h of mappedHours) {
+        if (lsMap.has(h.branchId)) continue;
+        lsMap.set(h.branchId, {
+          opensAt: h.opensAt,
+          closesAt: h.closesAt,
+          timezone: h.timezone,
+          allowOvertimeSales: h.allowOvertimeSales,
+        });
+      }
+      persistOperatingHoursCache(lsMap);
       setOperatingHours(mappedHours);
       setBusinessDays(Array.isArray(dRes.data) ? dRes.data.map(mapBusinessDay) : []);
     } catch {

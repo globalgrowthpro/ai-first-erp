@@ -97,7 +97,10 @@ import {
   type BranchLogoMap,
   type BranchReceiptBrandingMap,
 } from "@/lib/branch-logos";
-import { usePosBusinessDayStore } from "@/lib/pos-business-day-store";
+import {
+  usePosBusinessDayStore,
+  checkOperatingHoursStatus,
+} from "@/lib/pos-business-day-store";
 import { useBranchInventoryStore } from "@/lib/branch-inventory-store";
 import {
   useCallCenterStore,
@@ -849,7 +852,25 @@ export function PosPage() {
     };
   }, [activeBranch]);
 
-  const { activeBusinessDay } = usePosBusinessDayStore(selectedBranch.id);
+  const { activeBusinessDay, activeSchedule, refresh: refreshBusinessDay } = usePosBusinessDayStore(selectedBranch.id);
+
+  // Live operating hours enforcement clock (ticks every 1s for live countdown + syncs schedule every 60s)
+  const [liveHoursNow, setLiveHoursNow] = useState(() => new Date());
+  useEffect(() => {
+    const tick = setInterval(() => setLiveHoursNow(new Date()), 1000);
+    const sync = setInterval(() => {
+      refreshBusinessDay?.();
+    }, 60000);
+    return () => {
+      clearInterval(tick);
+      clearInterval(sync);
+    };
+  }, [refreshBusinessDay]);
+
+  const liveOperatingHoursStatus = useMemo(
+    () => checkOperatingHoursStatus(activeSchedule, liveHoursNow),
+    [activeSchedule, liveHoursNow]
+  );
 
   // Multi-Users / Cashiers for this branch
   const [allCashiers, setAllCashiers] = useState<PosCashierUser[]>(POS_BRANCH_CASHIERS);
@@ -1743,6 +1764,13 @@ export function PosPage() {
 
   // Checkout & Payment Modal
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+
+  // Immediately close open payment modal if operating hours expire or haven't started
+  useEffect(() => {
+    if (!liveOperatingHoursStatus.allowed && showPaymentModal) {
+      setShowPaymentModal(false);
+    }
+  }, [liveOperatingHoursStatus.allowed, showPaymentModal]);
   const [paymentMethod, setPaymentMethod] = useState<string>("cash");
   const [tenderAmount, setTenderAmount] = useState<number>(0);
 
@@ -2656,6 +2684,14 @@ export function PosPage() {
   // Complete Payment & Generate Invoice
   const handleCompletePayment = async () => {
     if (cart.length === 0 || isSubmittingOrderRef.current) return;
+
+    // Enforce operating hours: block orders before opening time or after closing time
+    const hoursStatus = checkOperatingHoursStatus(activeSchedule);
+    if (!hoursStatus.allowed) {
+      toast.error(pick(hoursStatus.messageAr, hoursStatus.messageEn));
+      return;
+    }
+
     isSubmittingOrderRef.current = true;
     setIsSubmittingOrder(true);
 
@@ -6399,6 +6435,193 @@ export function PosPage() {
           window.open("/branch-manager", "_blank");
         }}
       />
+
+      {/* Full-Screen POS Lock Overlay when outside operating hours */}
+      {!liveOperatingHoursStatus.allowed && (
+        <div
+          className={`fixed inset-0 z-[9999] flex items-center justify-center backdrop-blur-md p-4 ${
+            liveOperatingHoursStatus.reason === "not_started"
+              ? "bg-slate-950/90"
+              : "bg-slate-950/95"
+          }`}
+          role="dialog"
+          aria-modal="true"
+        >
+          {liveOperatingHoursStatus.reason === "not_started" ? (
+            /* SCREEN 1: Morning Shift Has Not Started Yet + Live Countdown (HH:MM:SS) */
+            <div className="w-full max-w-lg rounded-3xl border border-amber-500/35 bg-card p-8 text-center shadow-2xl space-y-6">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-500 border border-amber-500/30">
+                <Clock className="h-8 w-8" />
+              </div>
+
+              <div className="space-y-1.5">
+                <h2 className="text-2xl font-black text-foreground">
+                  {pick("الفترة الصباحية لم تبدأ بعد", "Morning Shift Has Not Started Yet")}
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  {pick(
+                    "لا يمكن فتح الكاشير أو تسجيل أوردرات قبل بدء موعد العمل الرسمي",
+                    "POS cannot be opened or accept orders before scheduled opening time"
+                  )}
+                </p>
+              </div>
+
+              {/* Live Seconds Countdown */}
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-amber-600 dark:text-amber-400">
+                  {pick("الوقت المتبقي لفتح نقطة البيع", "Time Remaining Until Opening")}
+                </div>
+                <div className="flex items-center justify-center gap-2.5 font-mono" dir="ltr">
+                  <div className="w-20 rounded-2xl border border-amber-500/30 bg-amber-500/10 py-3">
+                    <div className="text-3xl font-black text-foreground">
+                      {liveOperatingHoursStatus.hoursRemaining}
+                    </div>
+                    <div className="text-[10px] font-sans font-semibold text-muted-foreground">
+                      {pick("ساعة", "HRS")}
+                    </div>
+                  </div>
+                  <span className="text-2xl font-black text-amber-500">:</span>
+                  <div className="w-20 rounded-2xl border border-amber-500/30 bg-amber-500/10 py-3">
+                    <div className="text-3xl font-black text-foreground">
+                      {liveOperatingHoursStatus.minutesRemaining}
+                    </div>
+                    <div className="text-[10px] font-sans font-semibold text-muted-foreground">
+                      {pick("دقيقة", "MIN")}
+                    </div>
+                  </div>
+                  <span className="text-2xl font-black text-amber-500">:</span>
+                  <div className="w-20 rounded-2xl border border-amber-500/30 bg-amber-500/10 py-3">
+                    <div className="text-3xl font-black text-amber-600 dark:text-amber-400">
+                      {liveOperatingHoursStatus.secondsRemaining}
+                    </div>
+                    <div className="text-[10px] font-sans font-semibold text-muted-foreground">
+                      {pick("ثانية", "SEC")}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-border/70 bg-muted/40 p-4 text-xs space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">{pick("الفرع", "Branch")}</span>
+                  <span className="font-bold text-foreground">{pick(selectedBranch.ar, selectedBranch.en)}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">{pick("موعد العمل الرسمي", "Scheduled Hours")}</span>
+                  <span className="font-mono font-bold text-foreground">
+                    {liveOperatingHoursStatus.opensAt} — {liveOperatingHoursStatus.closesAt}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">{pick("الوقت الآن (القاهرة)", "Current Time (Cairo)")}</span>
+                  <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                    {liveOperatingHoursStatus.currentTimeWithSeconds}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">{pick("حالة الاتصال", "Connection")}</span>
+                  <span className="inline-flex items-center gap-1.5 font-bold text-emerald-600">
+                    <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                    {typeof navigator !== "undefined" && navigator.onLine ? "Online" : "Offline"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    refreshBusinessDay?.();
+                    setLiveHoursNow(new Date());
+                  }}
+                  className="rounded-2xl border border-border bg-muted/60 px-4 py-3 text-sm font-bold text-foreground hover:bg-muted transition"
+                >
+                  {pick("تحديث الموعد", "Refresh")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => logout()}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-bold text-white hover:bg-slate-800 transition"
+                >
+                  <LogOut className="h-4 w-4" />
+                  {pick("تسجيل خروج", "Logout")}
+                </button>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                {pick(
+                  "سيتم فتح الكاشير تلقائياً فور وصول العداد إلى 00:00:00",
+                  "POS will unlock automatically when the countdown reaches 00:00:00"
+                )}
+              </p>
+            </div>
+          ) : (
+            /* SCREEN 2: Operating Hours Have Ended — Hard Close */
+            <div className="w-full max-w-lg rounded-3xl border border-rose-500/40 bg-card p-8 text-center shadow-2xl space-y-6">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-600 border border-rose-500/30">
+                <Lock className="h-8 w-8" />
+              </div>
+
+              <div className="space-y-1.5">
+                <h2 className="text-2xl font-black text-foreground">
+                  {pick("تم انتهاء موعد العمل", "Operating Hours Have Ended")}
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  {pick(
+                    "تم إغلاق نقطة البيع تلقائياً ولا يمكن عمل أي أوردر جديد الآن",
+                    "POS has been closed automatically and no new orders can be created"
+                  )}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-border/70 bg-muted/40 p-4 text-xs space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">{pick("الفرع", "Branch")}</span>
+                  <span className="font-bold text-foreground">{pick(selectedBranch.ar, selectedBranch.en)}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">{pick("موعد العمل الرسمي", "Scheduled Hours")}</span>
+                  <span className="font-mono font-bold text-foreground">
+                    {liveOperatingHoursStatus.opensAt} — {liveOperatingHoursStatus.closesAt}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">{pick("وقت الإغلاق", "Closing Time")}</span>
+                  <span className="font-mono font-bold text-rose-600">
+                    {liveOperatingHoursStatus.closesAt}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">{pick("الوقت الآن (القاهرة)", "Current Time (Cairo)")}</span>
+                  <span className="font-mono font-bold text-rose-600">
+                    {liveOperatingHoursStatus.currentTimeWithSeconds}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  logout();
+                  try {
+                    window.close();
+                  } catch {}
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-rose-600 px-5 py-3.5 text-sm font-black text-white shadow-lg hover:bg-rose-700 transition"
+              >
+                <LogOut className="h-4 w-4" />
+                {pick("إغلاق الكاشير وتسجيل الخروج", "Close POS & Sign Out")}
+              </button>
+
+              <p className="text-[11px] text-muted-foreground">
+                {pick(
+                  "تعديل مواعيد فتح وإغلاق الفروع متاح فقط لمدير تقنية المعلومات (IT Manager).",
+                  "Editing branch opening and closing hours is restricted to the IT Manager."
+                )}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

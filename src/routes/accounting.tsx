@@ -158,32 +158,49 @@ function Accounting() {
     }
   };
 
-  // Filter entries for Trial Balance
+  // Filter entries for Trial Balance (strict branch & date matching)
   const trialFilteredEntries = useMemo(() => {
+    const selectedBranchObj =
+      trialBranch !== "all"
+        ? branchesList.find((b) => b.id === trialBranch || b.code === trialBranch)
+        : undefined;
+    const targetBranchKeys = new Set<string>();
+    if (trialBranch !== "all") {
+      targetBranchKeys.add(trialBranch.toLowerCase());
+      if (selectedBranchObj?.id) targetBranchKeys.add(selectedBranchObj.id.toLowerCase());
+      if (selectedBranchObj?.code) targetBranchKeys.add(selectedBranchObj.code.toLowerCase());
+    }
+
     return entries.filter((item) => {
-      if (trialBranch !== "all" && item.branchId && item.branchId !== trialBranch) {
-        return false;
+      if (trialBranch !== "all") {
+        const entryBranch = String(item.branchId || "").trim().toLowerCase();
+        if (!entryBranch || !targetBranchKeys.has(entryBranch)) {
+          return false;
+        }
       }
       if (trialDateFrom || trialDateTo) {
-        const itemDateOnly = item.date ? (item.date.includes("T") ? item.date.slice(0, 10) : item.date) : "";
-        if (itemDateOnly) {
-          if (trialDateFrom && itemDateOnly < trialDateFrom) return false;
-          if (trialDateTo && itemDateOnly > trialDateTo) return false;
-        }
+        const itemDateOnly = item.date
+          ? item.date.includes("T")
+            ? item.date.slice(0, 10)
+            : item.date.slice(0, 10)
+          : "";
+        if (!itemDateOnly) return false;
+        if (trialDateFrom && itemDateOnly < trialDateFrom) return false;
+        if (trialDateTo && itemDateOnly > trialDateTo) return false;
       }
       return true;
     });
-  }, [entries, trialBranch, trialDateFrom, trialDateTo]);
+  }, [entries, trialBranch, trialDateFrom, trialDateTo, branchesList]);
 
-  // Dynamic Real Trial Balance calculated by Totals and Net Balances
-  const realTrialBalance = useMemo(() => {
+  // Full Trial Balance aggregated across all filtered entries (independent of search box)
+  const fullTrialBalanceRows = useMemo(() => {
     const map = new Map<
       string,
       { code: string; name: { ar: string; en: string }; debit: number; credit: number }
     >();
 
     for (const item of trialFilteredEntries) {
-      const code = item.accountCode || "1000";
+      const code = String(item.accountCode || "1000").trim();
       const curr = map.get(code) || {
         code,
         name: item.account || { ar: "حساب", en: "Account" },
@@ -195,51 +212,75 @@ function Accounting() {
       map.set(code, curr);
     }
 
-    const q = trialSearch.toLowerCase().trim();
-
     return Array.from(map.values())
       .map((item) => {
-        const diff = item.debit - item.credit;
-        const netDebit = diff > 0 ? diff : 0;
-        const netCredit = diff < 0 ? Math.abs(diff) : 0;
+        const debit = Math.round(item.debit * 100) / 100;
+        const credit = Math.round(item.credit * 100) / 100;
+        const diff = Math.round((debit - credit) * 100) / 100;
         return {
           ...item,
-          netDebit,
-          netCredit,
+          debit,
+          credit,
+          netDebit: diff > 0 ? diff : 0,
+          netCredit: diff < 0 ? Math.abs(diff) : 0,
         };
       })
-      .filter((item) => {
-        if (hideZeroBalances && item.debit === 0 && item.credit === 0) return false;
-        if (!q) return true;
-        const codeMatch = item.code.toLowerCase().includes(q);
-        const arMatch = (item.name.ar || "").toLowerCase().includes(q);
-        const enMatch = (item.name.en || "").toLowerCase().includes(q);
-        return codeMatch || arMatch || enMatch;
-      })
       .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
-  }, [trialFilteredEntries, trialSearch, hideZeroBalances]);
+  }, [trialFilteredEntries]);
 
-  // Trial Balance Totals
+  // Visible Trial Balance rows after search & hide-zero toggle
+  const realTrialBalance = useMemo(() => {
+    const q = trialSearch.toLowerCase().trim();
+    return fullTrialBalanceRows.filter((item) => {
+      if (hideZeroBalances && item.debit === 0 && item.credit === 0) return false;
+      if (!q) return true;
+      const codeMatch = item.code.toLowerCase().includes(q);
+      const arMatch = (item.name.ar || "").toLowerCase().includes(q);
+      const enMatch = (item.name.en || "").toLowerCase().includes(q);
+      return codeMatch || arMatch || enMatch;
+    });
+  }, [fullTrialBalanceRows, trialSearch, hideZeroBalances]);
+
+  // Displayed table totals (for visible rows)
   const trialTotalDebit = useMemo(
-    () => realTrialBalance.reduce((s, r) => s + (Number(r.debit) || 0), 0),
+    () => Math.round(realTrialBalance.reduce((s, r) => s + (Number(r.debit) || 0), 0) * 100) / 100,
     [realTrialBalance],
   );
   const trialTotalCredit = useMemo(
-    () => realTrialBalance.reduce((s, r) => s + (Number(r.credit) || 0), 0),
+    () => Math.round(realTrialBalance.reduce((s, r) => s + (Number(r.credit) || 0), 0) * 100) / 100,
     [realTrialBalance],
   );
   const trialNetDebit = useMemo(
-    () => realTrialBalance.reduce((s, r) => s + (Number(r.netDebit) || 0), 0),
+    () => Math.round(realTrialBalance.reduce((s, r) => s + (Number(r.netDebit) || 0), 0) * 100) / 100,
     [realTrialBalance],
   );
   const trialNetCredit = useMemo(
-    () => realTrialBalance.reduce((s, r) => s + (Number(r.netCredit) || 0), 0),
+    () => Math.round(realTrialBalance.reduce((s, r) => s + (Number(r.netCredit) || 0), 0) * 100) / 100,
     [realTrialBalance],
   );
 
+  // True ledger equilibrium check (computed on FULL filtered period, never distorted by search box!)
+  const fullTotalDebit = useMemo(
+    () => Math.round(fullTrialBalanceRows.reduce((s, r) => s + r.debit, 0) * 100) / 100,
+    [fullTrialBalanceRows],
+  );
+  const fullTotalCredit = useMemo(
+    () => Math.round(fullTrialBalanceRows.reduce((s, r) => s + r.credit, 0) * 100) / 100,
+    [fullTrialBalanceRows],
+  );
+  const fullNetDebit = useMemo(
+    () => Math.round(fullTrialBalanceRows.reduce((s, r) => s + r.netDebit, 0) * 100) / 100,
+    [fullTrialBalanceRows],
+  );
+  const fullNetCredit = useMemo(
+    () => Math.round(fullTrialBalanceRows.reduce((s, r) => s + r.netCredit, 0) * 100) / 100,
+    [fullTrialBalanceRows],
+  );
+  const trialBalanceDiff = Math.round((fullTotalDebit - fullTotalCredit) * 100) / 100;
+
   const isTrialBalanced =
-    Math.abs(trialTotalDebit - trialTotalCredit) < 0.01 &&
-    Math.abs(trialNetDebit - trialNetCredit) < 0.01;
+    Math.abs(fullTotalDebit - fullTotalCredit) < 0.01 &&
+    Math.abs(fullNetDebit - fullNetCredit) < 0.01;
 
   // Pagination for trial balance
   const {
@@ -247,6 +288,11 @@ function Accounting() {
     setCurrentPage: setTrialPage,
     paginatedItems: paginatedTrialRows,
   } = usePagination(realTrialBalance, 40);
+
+  // Reset pagination to page 1 whenever Trial Balance filters change
+  useEffect(() => {
+    setTrialPage(1);
+  }, [trialSearch, trialBranch, trialDateFrom, trialDateTo, hideZeroBalances, setTrialPage]);
 
   // Excel Export for Trial Balance
   const handleExportTrialBalanceExcel = () => {
@@ -642,7 +688,9 @@ function Accounting() {
                 )}
               </div>
               <span className="text-[10px] text-muted-foreground block">
-                {isTrialBalanced ? pick("المجاميع والأرصدة مطابقة", "Totals and balances match") : pick("يرجى مراجعة قيود التسوية", "Review adjustments")}
+                {isTrialBalanced
+                  ? pick("المجاميع والأرصدة مطابقة", "Totals and balances match")
+                  : `${pick("فارق التسوية:", "Diff:")} ${money(Math.abs(trialBalanceDiff))}`}
               </span>
             </div>
           </div>
@@ -671,7 +719,6 @@ function Accounting() {
                   onChange={(e) => setTrialBranch(e.target.value)}
                   className="bg-transparent text-foreground text-xs font-bold focus:outline-none cursor-pointer"
                 >
-                  <option value="all">{pick("جميع الفروع والمراكز", "All Branches")}</option>
                   {branchFilterOptions.map((b) => (
                     <option key={b.id} value={b.id}>
                       {pick(b.label.ar, b.label.en)}
@@ -799,9 +846,28 @@ function Accounting() {
               "General Ledger Trial Balance by Totals & Net Balances"
             )}
             aside={
-              <span className="text-xs font-semibold text-muted-foreground">
-                {realTrialBalance.length} {pick("حساب معتمد", "accounts verified")}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className={cn(
+                  "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold border",
+                  isLive
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400"
+                    : "bg-amber-50 text-amber-700 border-amber-200"
+                )}>
+                  <span className={cn("size-1.5 rounded-full", isLive ? "bg-emerald-500 animate-pulse" : "bg-amber-500")} />
+                  {isLive ? pick("بيانات حية", "Live") : pick("مزامنة", "Sync")}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => fetchJournal()}
+                  disabled={loading}
+                  className="rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-muted disabled:opacity-50 cursor-pointer"
+                >
+                  {loading ? pick("جاري التحديث...", "Refreshing...") : pick("تحديث مباشر", "Refresh")}
+                </button>
+                <span className="text-xs font-semibold text-muted-foreground">
+                  {realTrialBalance.length} {pick("حساب معتمد", "accounts verified")}
+                </span>
+              </div>
             }
           >
             {/* Mobile Trial Balance Cards (< md) */}

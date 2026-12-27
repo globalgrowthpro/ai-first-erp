@@ -1,0 +1,821 @@
+{
+  "srs_document": {
+    "standard": "ISO/IEC/IEEE 29148:2018 (Software Requirements Specification)",
+    "format_version": "1.0.0",
+    "generated_date": "2026-12-26",
+    "document_status": "Baseline Specification",
+    "project_name": "AI-First ERP",
+    "target_domain": "Confectionery Retail, Central Kitchen Manufacturing, Multi-Branch POS & Call Center Operations (Wazeer El-Helw)",
+    "author": "Mr. Hafez Rahim",
+    "contact": {
+      "email": "info@odooteams.com",
+      "phone": "+201007419344"
+    },
+    "sections_index": [
+      "section_1_introduction",
+      "section_2_overall_description",
+      "section_3_system_architecture_and_tech_stack",
+      "section_4_user_roles_and_rbac",
+      "section_5_functional_requirements",
+      "section_6_database_schema_and_persistence",
+      "section_7_external_interface_requirements",
+      "section_8_non_functional_requirements",
+      "section_9_security_and_compliance",
+      "section_10_offline_pos_and_hardware",
+      "section_11_business_rules_and_workflows",
+      "section_12_known_gaps_and_roadmap",
+      "section_13_appendices"
+    ]
+  },
+
+  "section_1_introduction": {
+    "section_id": "1.0",
+    "title": "Introduction",
+    "1_1_purpose": "This Software Requirements Specification (SRS) defines the complete functional, architectural, data, security, interface, and non-functional requirements for the AI-First ERP platform. It serves as the single authoritative reference for developers, QA engineers, database administrators, operations managers, and AI-assisted development agents.",
+    "1_2_scope": {
+      "in_scope": [
+        "Executive Command Center & AI Operations Center with configurable AI agents/modules",
+        "Multi-branch Web Point of Sale (POS), POS shifts, business days, payment methods, and receipt numbering",
+        "Standalone Offline POS desktop/browser package (pos-offline/) with local caching and sync queue",
+        "Call Center ordering workspace and branch-scoped incoming call center order fulfillment",
+        "Commercial Sales, Invoicing, Discounts/Promotions, Credit/Debit Notes (Returns), and CRM/Loyalty",
+        "Procurement, Purchase Orders, Suppliers Directory, and 3-Way Matching (PO, GRN, Vendor Bill)",
+        "Multi-warehouse Inventory Management, On-Demand Assembly, Multi-level BOMs, Stock Transfers, Wastage/Spoilage, and Branch Inventory Approvals",
+        "Central Kitchen Manufacturing, Production Work Orders, and Recipe Costing",
+        "Fleet Dispatch & Delivery Routing",
+        "Double-Entry Accounting, Chart of Accounts, Journal Entries, Fiscal Periods, and Automated COGS",
+        "Treasury, Safes, Bank Reconciliation, and Post-Dated Checks (PDC)",
+        "Fixed Assets & Custody Management",
+        "HR, Employee Records, Attendance, Leave Requests, and Payroll GL Accruals",
+        "Branch Manager Panel, Branch Sales, Branch Expenses & Approvals, and Admin Branch User Assignment",
+        "BI Reports, Sales Analysis, Custom Report Studio, Audit Trail, To-Do Monthly Commitments, and Helpdesk Support",
+        "Bilingual Arabic (RTL) / English (LTR) User Interface"
+      ],
+      "out_of_scope": [
+        "Direct third-party payment gateway settlement processing beyond clearing account tracking",
+        "Native iOS/Android mobile applications (responsive web app covers mobile viewports)",
+        "External statutory tax authority e-invoicing API transmission (schema stores VAT fields; external API submission is a future roadmap item)"
+      ]
+    },
+    "1_3_definitions_acronyms_abbreviations": [
+      { "term": "ERP", "definition": "Enterprise Resource Planning" },
+      { "term": "POS", "definition": "Point of Sale terminal/screen for retail cashiers" },
+      { "term": "BOM", "definition": "Bill of Materials / recipe defining component quantities for production or on-demand assembly" },
+      { "term": "ON_DEMAND_ASSEMBLY", "definition": "Product type not stocked as finished goods; components are consumed dynamically at sale time" },
+      { "term": "COGS", "definition": "Cost of Goods Sold" },
+      { "term": "FIFO", "definition": "First In, First Out inventory costing method" },
+      { "term": "FEFO", "definition": "First Expired, First Out picking policy for perishable goods" },
+      { "term": "GRN", "definition": "Goods Receipt Note" },
+      { "term": "PDC", "definition": "Post-Dated Check" },
+      { "term": "RBAC", "definition": "Role-Based Access Control (page-level and action-level)" },
+      { "term": "RLS", "definition": "PostgreSQL Row-Level Security enforced in Supabase" },
+      { "term": "COA", "definition": "Chart of Accounts" },
+      { "term": "GL", "definition": "General Ledger" },
+      { "term": "VAT", "definition": "Value-Added Tax" },
+      { "term": "UOM", "definition": "Unit of Measure (PCS, KG, GRAM, LITER, ML, BOX, PACK, PORTION)" },
+      { "term": "VIP Pricing", "definition": "Alternate price tier (e.g. delivery aggregators / Talabat / VIP customers)" },
+      { "term": "RTL / LTR", "definition": "Right-to-Left (Arabic) and Left-to-Right (English) layout directions" },
+      { "term": "SRS", "definition": "Software Requirements Specification" }
+    ],
+    "1_4_references": [
+      { "title": "Project README", "path": "README.md" },
+      { "title": "Data Persistence & Storage Audit", "path": "docs/DATA_PERSISTENCE_AUDIT.md" },
+      { "title": "Inventory & On-Demand Products Implementation Guide", "path": "docs/Antigravity_Inventory_On_Demand_Products_Guide.md" },
+      { "title": "Enterprise Gap Analysis", "path": "docs/ERP_GAP_ANALYSIS.md" },
+      { "title": "Security Audit Report", "path": "docs/SECURITY_AUDIT.md" },
+      { "title": "cPanel / hPanel Deployment Guide", "path": "docs/CPANEL_HPANEL_DEPLOY_GUIDE.md" }
+    ]
+  },
+
+  "section_2_overall_description": {
+    "section_id": "2.0",
+    "title": "Overall Description",
+    "2_1_product_perspective": "AI-First ERP is a cloud-backed, web-based enterprise management platform paired with a standalone offline POS client. It replaces fragmented spreadsheets and legacy retail software with a unified Supabase PostgreSQL backend, Realtime synchronization channels, and AI-assisted operational workflows.",
+    "2_2_product_functions_summary": [
+      "Unified executive KPI monitoring and AI-driven anomaly/insight generation",
+      "Real-time multi-branch retail POS, shift control, and call center order routing",
+      "Central kitchen manufacturing and factory-to-branch replenishment transfers",
+      "Automated financial accounting, treasury safes, asset tracking, and payroll accruals",
+      "Granular role-based access control across 7 sidebar navigation groups and 29+ routes",
+      "Full Arabic/English bilingual localization with synchronized branding and settings"
+    ],
+    "2_3_user_classes_and_characteristics": [
+      { "class": "System Administrator (admin)", "technical_level": "High", "primary_responsibility": "Full system governance, user/branch assignment, RBAC configuration, settings, security matrix, AI configuration, and all-branch oversight" },
+      { "class": "Branch Manager (branch_manager)", "technical_level": "Medium", "primary_responsibility": "Branch operations, shift/opening-cash approval, branch inventory approvals, incoming call center orders, branch expenses, and branch-scoped reporting" },
+      { "class": "POS Cashier (pos_cashier)", "technical_level": "Basic to Medium", "primary_responsibility": "Fast order entry, payment collection, shift opening/closing, receipt printing, and offline POS operation" },
+      { "class": "Call Center Agent", "technical_level": "Medium", "primary_responsibility": "Multi-branch customer order intake, customer lookup, and dispatch routing to branches" },
+      { "class": "Accountant / Finance Officer", "technical_level": "High", "primary_responsibility": "Chart of Accounts, journal vouchers, fiscal periods, treasury safes, bank reconciliation, PDC tracking, and financial statements" },
+      { "class": "Inventory & Kitchen Manager", "technical_level": "Medium", "primary_responsibility": "Raw materials, BOMs, production work orders, warehouse transfers, wastage recording, and stock approvals" },
+      { "class": "HR Officer", "technical_level": "Medium", "primary_responsibility": "Employee records, attendance, leave requests, and payroll processing/GL posting" },
+      { "class": "IT / Helpdesk Technician", "technical_level": "High", "primary_responsibility": "Internal and customer support ticket triage, response, and resolution" },
+      { "class": "Auditor", "technical_level": "High", "primary_responsibility": "Read-only inspection of audit logs, financial entries, compliance records, and monthly commitments" }
+    ],
+    "2_4_operating_environment": {
+      "client_browser": "Modern evergreen Chromium, Firefox, Safari, or Edge browsers",
+      "runtime_server": "Node.js v20+ serving built application via app.js (compatible with cPanel / hPanel Passenger)",
+      "database_and_backend": "Supabase (PostgreSQL + Auth + Realtime Channels + Storage + RLS)",
+      "offline_pos_environment": "Windows desktop browser/kiosk via pos-offline/ launcher scripts (START-POS-OFFLINE.bat, launch-kiosk.bat, server.ps1)"
+    },
+    "2_5_design_and_implementation_constraints": [
+      "Zero static demo data fallbacks in production operational views; all metrics must derive from live Supabase tables",
+      "Legacy localStorage keys for auth/settings/compact mode must remain migrated to Supabase",
+      "Strict protection of secrets: no hardcoded passwords or API keys in client-side bundles; Gemini calls must run server-side",
+      "Arabic (RTL) and English (LTR) labels must be supported across navigation, forms, reports, and error states",
+      "Supabase RLS must protect financial, HR, operational, and audit tables by role and branch scope"
+    ],
+    "2_6_assumptions_and_dependencies": [
+      "Supabase project instance is provisioned with all migrations in supabase/migrations/ applied in chronological order",
+      "Reliable internet connectivity is available for Web ERP real-time sync; offline operation uses pos-offline/",
+      "Server environment provides GEMINI_API_KEY for AI server functions without exposing VITE_GEMINI_API_KEY to clients",
+      "Branches operate with unique receipt numbering sequences and assigned warehouses"
+    ]
+  },
+
+  "section_3_system_architecture_and_tech_stack": {
+    "section_id": "3.0",
+    "title": "System Architecture & Technology Stack",
+    "3_1_architecture_pattern": "Full-stack TypeScript React application using TanStack Start/Router (file-based routing), TanStack React Query for server state, modular store adapters in src/lib/*-store.ts, and Supabase as the Backend-as-a-Service (PostgreSQL, Auth, Realtime, Storage). Server-side functions handle sensitive operations such as Gemini AI calls and account management.",
+    "3_2_technology_stack": {
+      "frontend": {
+        "framework": "React 19.2.0",
+        "language": "TypeScript 5.8.3",
+        "routing_and_ssr": "TanStack Router 1.170.41, TanStack Start 1.168.60, TanStack Router Plugin 1.168.42",
+        "data_fetching": "TanStack React Query 5.101.1",
+        "styling": "Tailwind CSS 4.2.1, @tailwindcss/vite, tw-animate-css, tailwind-merge, class-variance-authority, clsx",
+        "ui_components": "Radix UI primitives (Accordion, AlertDialog, Avatar, Checkbox, Collapsible, ContextMenu, Dialog, DropdownMenu, HoverCard, Label, Menubar, NavigationMenu, Popover, Progress, RadioGroup, ScrollArea, Select, Separator, Slider, Switch, Tabs, Toggle, ToggleGroup, Tooltip), vaul, cmdk, sonner, input-otp, embla-carousel-react, react-resizable-panels",
+        "forms_and_validation": "react-hook-form 7.71.2, @hookform/resolvers 5.2.2, zod 3.25.76",
+        "icons_and_charts": "lucide-react 0.575.0, recharts 2.15.4",
+        "dates_qr_export": "date-fns 4.1.0, react-day-picker 9.14.0, qrcode 1.5.4, xlsx 0.18.5"
+      },
+      "build_and_deployment": {
+        "bundler": "Vite 8.1.5, Nitro 3.0.260603-beta, vite-tsconfig-paths 6.0.2",
+        "rolldown_override": "1.2.1",
+        "production_entry": "app.js (Node.js server runner for cPanel / hPanel)",
+        "post_build_script": "scripts/post-build.mjs",
+        "lint_and_format": "ESLint 9.32.0, typescript-eslint 8.56.1, Prettier 3.7.3"
+      },
+      "backend_and_database": {
+        "platform": "Supabase (@supabase/supabase-js 2.116.0)",
+        "database": "PostgreSQL with Row-Level Security (RLS) and PL/pgSQL triggers",
+        "auth": "Supabase Auth (JWT sessions + auth state listener)",
+        "realtime": "Supabase Realtime Channels (orders, invoices, online_erp_presence)",
+        "server_functions": [
+          "src/lib/gemini.functions.ts",
+          "src/lib/accounts.functions.ts"
+        ]
+      }
+    },
+    "3_3_repository_structure": {
+      "docs": "Technical docs, audits, deployment guide, gap analysis, and SRS",
+      "public": "Static assets: avatars/, logos/, products/",
+      "scripts": "post-build.mjs, seed_supabase.mjs, seed_rich_real_moves.mjs",
+      "src/components": "Modular UI components grouped by domain (accounting, audit, auth, branch, call-center, dispatch, documents, hr, inventory, manufacturing, partners, pos, presence, reports, sales, settings, treasury, ui) plus AppShell.tsx, AccessDeniedView.tsx, kit.tsx, OverdueClosingAlert.tsx",
+      "src/hooks": "Custom React hooks",
+      "src/integrations": "Supabase client and backend service integrations",
+      "src/lib": "Business stores (*-store.ts), RBAC (rbac.ts), navigation (navigation.ts), i18n (i18n.tsx), server functions, Excel/date/security utilities, master data JSON/TS",
+      "src/routes": "File-based TanStack routes (34 route files covering all ERP modules and detail views)",
+      "supabase/migrations": "70 chronological SQL migration files defining schema, triggers, RLS policies, and seed data",
+      "pos-offline": "Standalone offline POS application, Service Worker, local DB engine, hardware bridge, Excel export, kiosk launchers, and product assets"
+    },
+    "3_4_browser_storage_policy": {
+      "localStorage_migrated_to_supabase": [
+        { "legacy_key": "hafez_provisioned_accounts", "new_target": "profiles & user_roles tables" },
+        { "legacy_key": "hafez_active_user_session", "new_target": "supabase.auth.getSession() / onAuthStateChange()" },
+        { "legacy_key": "hafez_erp_compact_mode", "new_target": "profiles.sidebar_visible" },
+        { "legacy_key": "erp-lang", "new_target": "company_settings.branding.defaultLanguage" }
+      ],
+      "sessionStorage_active": [
+        { "key": "hafez_erp_presence_tab_id", "purpose": "Unique browser tab identifier for Supabase Realtime presence" },
+        { "key": "hafez_erp_presence_connected_at", "purpose": "Connection timestamp for presence telemetry" }
+      ],
+      "remaining_client_cache": [
+        { "key": "wazeer_erp_roles_v1", "purpose": "Optional role definitions merged with defaultRoles in src/lib/rbac.ts" }
+      ]
+    }
+  },
+
+  "section_4_user_roles_and_rbac": {
+    "section_id": "4.0",
+    "title": "User Roles, Navigation Groups & Access Control (RBAC)",
+    "4_1_authorization_model": {
+      "implementation_file": "src/lib/rbac.ts",
+      "page_access_function": "canAccessPage(user, path)",
+      "action_access_function": "canPerformAction(user, actionId)",
+      "role_resolution_function": "resolveRoleDefaults(roleKey)",
+      "special_rules": [
+        "Users with role 'admin' receive wildcard access ['*'] for both allowedPages and allowedActions",
+        "Route '/branches-users' is strictly Admin-only",
+        "Users with role 'branch_manager' are blocked from full multi-branch '/call-center' and routed instead to branch-scoped '/branch-call-center-orders'",
+        "Route '/discounts' inherits access from '/sales'",
+        "Routes '/sales-analysis' and '/branch-sales' inherit access from '/sales', '/reports', or '/sales-analysis'",
+        "Routes '/customers' and '/suppliers' inherit access from '/partners'",
+        "Sub-routes (e.g., '/sales/:invoiceId') inherit access from their parent route prefix",
+        "Role 'pos_cashier' defaults to allowedPages ['/pos'] and allowedActions ['invoice.create', 'pos.shift_open', 'pos.shift_close']"
+      ]
+    },
+    "4_2_navigation_groups": [
+      {
+        "group_id": "command",
+        "label_en": "Command & AI",
+        "label_ar": "القيادة والذكاء الاصطناعي",
+        "routes": [
+          { "path": "/", "key": "nav_dashboard", "name_en": "Executive Dashboard", "adminOnly": false },
+          { "path": "/ai", "key": "nav_ai", "name_en": "AI Operations Center", "adminOnly": false },
+          { "path": "/ai-modules", "key": "nav_ai_modules", "name_en": "AI Modules & Agents", "adminOnly": false }
+        ]
+      },
+      {
+        "group_id": "sales_pos",
+        "label_en": "Sales & POS",
+        "label_ar": "المبيعات ونقاط البيع",
+        "routes": [
+          { "path": "/pos", "key": "nav_pos", "name_en": "Point of Sale (POS)", "adminOnly": false },
+          { "path": "/call-center", "key": "nav_call_center", "name_en": "Call Center", "adminOnly": false },
+          { "path": "/pos-shifts", "key": "nav_pos_shifts", "name_en": "POS Shifts & Drawers", "adminOnly": false },
+          { "path": "/sales", "key": "nav_sales", "name_en": "Sales & Invoices", "adminOnly": false },
+          { "path": "/discounts", "key": "nav_discounts", "name_en": "Discounts & Offers", "adminOnly": false },
+          { "path": "/customers", "key": "nav_customers", "name_en": "Customers", "adminOnly": false }
+        ]
+      },
+      {
+        "group_id": "branches",
+        "label_en": "Branches",
+        "label_ar": "إدارة الفروع",
+        "routes": [
+          { "path": "/branch-sales", "key": "nav_branch_sales", "name_en": "Branch Sales", "adminOnly": false },
+          { "path": "/branch-manager", "key": "nav_branch_manager", "name_en": "Branch Manager Panel", "adminOnly": false },
+          { "path": "/branch-expenses", "key": "nav_branch_expenses", "name_en": "Branch Expenses & Approvals", "adminOnly": true },
+          { "path": "/branch-call-center-orders", "key": "nav_branch_cc_orders", "name_en": "Branch Call Center Orders", "adminOnly": false },
+          { "path": "/branches-users", "key": "nav_branches_users", "name_en": "Branches User Management (Admin Only)", "adminOnly": true }
+        ]
+      },
+      {
+        "group_id": "supply_ops",
+        "label_en": "Supply, Kitchen & Fleet",
+        "label_ar": "المشتريات والمخازن والتشغيل",
+        "routes": [
+          { "path": "/purchases", "key": "nav_purchases", "name_en": "Purchases & Orders", "adminOnly": false },
+          { "path": "/suppliers", "key": "nav_suppliers", "name_en": "Suppliers", "adminOnly": false },
+          { "path": "/inventory", "key": "nav_inventory", "name_en": "Inventory & Sweets", "adminOnly": false },
+          { "path": "/manufacturing", "key": "nav_manufacturing", "name_en": "Manufacturing & Kitchen", "adminOnly": false },
+          { "path": "/dispatch", "key": "nav_dispatch", "name_en": "Dispatch & Fleet", "adminOnly": false }
+        ]
+      },
+      {
+        "group_id": "finance",
+        "label_en": "Finance & Audit",
+        "label_ar": "المالية والتقارير والرقابة",
+        "routes": [
+          { "path": "/accounting", "key": "nav_accounting", "name_en": "Accounting & Ledger", "adminOnly": false },
+          { "path": "/treasury", "key": "nav_treasury", "name_en": "Treasury & Cash", "adminOnly": false },
+          { "path": "/assets", "key": "nav_assets", "name_en": "Assets Management", "adminOnly": false },
+          { "path": "/reports", "key": "nav_reports", "name_en": "Reports & Profitability", "adminOnly": false },
+          { "path": "/audit", "key": "nav_audit", "name_en": "Audit Trail & Compliance", "adminOnly": false }
+        ]
+      },
+      {
+        "group_id": "team_support",
+        "label_en": "HR & Support",
+        "label_ar": "الموارد البشرية والدعم",
+        "routes": [
+          { "path": "/hr", "key": "nav_hr", "name_en": "HR & Employee Records", "adminOnly": false },
+          { "path": "/todo", "key": "nav_todo", "name_en": "To-Do & Monthly Commitments", "adminOnly": false },
+          { "path": "/helpdesk", "key": "nav_helpdesk", "name_en": "Helpdesk & Support", "adminOnly": false }
+        ]
+      },
+      {
+        "group_id": "system",
+        "label_en": "System & Settings",
+        "label_ar": "النظام والإعدادات",
+        "routes": [
+          { "path": "/settings", "key": "nav_settings", "name_en": "Settings & Branding", "adminOnly": false }
+        ]
+      }
+    ],
+    "4_3_additional_non_sidebar_routes": [
+      { "path": "/partners", "purpose": "Unified Partners Directory (Customers & Suppliers)" },
+      { "path": "/sales/$invoiceId", "purpose": "Sales Invoice detail view" },
+      { "path": "/purchases/$orderId", "purpose": "Purchase Order detail view" },
+      { "path": "/hr/$employeeId", "purpose": "Employee profile detail view" },
+      { "path": "/sales-analysis", "purpose": "Advanced Sales Analytics view" }
+    ]
+  },
+
+  "section_5_functional_requirements": {
+    "section_id": "5.0",
+    "title": "Functional Requirements by Module",
+    "modules": {
+      "5_1_executive_dashboard": {
+        "route": "/",
+        "priority": "High",
+        "stores": ["pos-orders-store", "accounting-store", "inventory-store", "hr-store", "manufacturing-store"],
+        "requirements": [
+          { "id": "FR-DASH-01", "title": "Live KPI Cards", "description": "Display 10 dynamically computed executive KPI summary cards aggregated directly from live Supabase stores with zero static demo fallbacks." },
+          { "id": "FR-DASH-02", "title": "Sales Trend Visualization", "description": "Render a 7-day sales trend chart using live POS and sales invoice records." },
+          { "id": "FR-DASH-03", "title": "Pending Approvals & Overdue Alerts", "description": "Surface pending approvals and overdue business-day closing alerts (OverdueClosingAlert)." },
+          { "id": "FR-DASH-04", "title": "AI Operational Insights", "description": "Present AI-generated operational insights derived from live inventory, sales, and finance data." }
+        ]
+      },
+      "5_2_ai_operations_and_modules": {
+        "routes": ["/ai", "/ai-modules"],
+        "priority": "High",
+        "stores": ["ai-modules-store.ts", "gemini.functions.ts"],
+        "requirements": [
+          { "id": "FR-AI-01", "title": "AI Operations Center", "description": "Provide interactive AI workflow execution and operational Q&A powered by server-side Gemini API functions." },
+          { "id": "FR-AI-02", "title": "AI Agents & Modules Registry", "description": "Load, configure, enable/disable, and persist AI agent/model definitions in the Supabase ai_modules table." },
+          { "id": "FR-AI-03", "title": "AI Execution Logging", "description": "Record AI run histories and metadata in the ai_runs table for auditability." },
+          { "id": "FR-AI-04", "title": "Server-Side Key Isolation", "description": "Route all Gemini requests through authenticated TanStack Start server functions reading server-only GEMINI_API_KEY." }
+        ]
+      },
+      "5_3_point_of_sale_and_shifts": {
+        "routes": ["/pos", "/pos-shifts"],
+        "priority": "Critical",
+        "stores": ["pos-orders-store.ts", "pos-business-day-store.ts", "discounts-store.ts", "loyalty-store.ts"],
+        "requirements": [
+          { "id": "FR-POS-01", "title": "Fast Order Entry & Catalog", "description": "Display branch-assigned sellable products with categories, VAT flags, images, and VIP/standard pricing tiers." },
+          { "id": "FR-POS-02", "title": "Payment Methods", "description": "Support configurable POS payment methods stored in pos_payment_methods (e.g., Cash, Card Terminal clearing 1125, InstaPay clearing 1128, split payments)." },
+          { "id": "FR-POS-03", "title": "Duplicate Order Prevention", "description": "Enforce server/database uniqueness guards (migration 20261215000001) to prevent accidental duplicate POS order submissions." },
+          { "id": "FR-POS-04", "title": "Branch Receipt Numbering", "description": "Assign sequential, branch-specific receipt numbers (migration 20261224000003)." },
+          { "id": "FR-POS-05", "title": "Shift Open/Close & Business Day Control", "description": "Manage cashier shifts, opening cash balances, expected vs. counted drawer totals, variances, and business day closing (pos_business_days)." },
+          { "id": "FR-POS-06", "title": "Opening Cash Approval & Lock Enforcement", "description": "Require manager/admin approval for opening cash and lock closed/approved shifts via Postgres BEFORE UPDATE trigger (trg_enforce_pos_shift_security)." },
+          { "id": "FR-POS-07", "title": "QR Code & Printable Receipt", "description": "Generate receipts with embedded QR codes using the qrcode library." },
+          { "id": "FR-POS-08", "title": "Discounts & Loyalty Integration", "description": "Apply active promotional rules from discounts table and integrate customer loyalty/wallet points." }
+        ]
+      },
+      "5_4_call_center": {
+        "routes": ["/call-center", "/branch-call-center-orders"],
+        "priority": "High",
+        "stores": ["call-center-store.ts"],
+        "requirements": [
+          { "id": "FR-CC-01", "title": "Multi-Branch Order Intake", "description": "Allow authorized Call Center agents to create orders, select target delivery/pickup branch, and attach customer contact details." },
+          { "id": "FR-CC-02", "title": "Branch-Scoped Order Queue", "description": "Restrict branch managers to /branch-call-center-orders showing only orders routed to their assigned branch." },
+          { "id": "FR-CC-03", "title": "Order Lifecycle Tracking", "description": "Track call center order status transitions from intake through branch acceptance, preparation, dispatch, and completion." }
+        ]
+      },
+      "5_5_sales_discounts_customers_returns": {
+        "routes": ["/sales", "/sales/$invoiceId", "/discounts", "/customers", "/partners", "/sales-analysis"],
+        "priority": "Critical",
+        "stores": ["discounts-store.ts", "partners-store.ts", "returns-store.ts", "loyalty-store.ts", "sales-categories.ts"],
+        "requirements": [
+          { "id": "FR-SAL-01", "title": "Sales Invoices & Lines", "description": "Create, view, edit (subject to fiscal period lock), and print B2B/B2C sales invoices with real-time Supabase synchronization." },
+          { "id": "FR-SAL-02", "title": "Discounts & Promotions", "description": "Configure percentage/fixed/promotional discounts backed by the discounts table and apply them to eligible orders." },
+          { "id": "FR-SAL-03", "title": "Customers & Partners Directory", "description": "Manage customer/partner profiles, contact details, balances, and VIP pricing eligibility." },
+          { "id": "FR-SAL-04", "title": "Credit Limits & Loyalty", "description": "Support CRM credit limit tracking and loyalty/wallet mechanics (migration 20261127000008)." },
+          { "id": "FR-SAL-05", "title": "Sales Returns & Credit Notes", "description": "Process sales returns linked to original invoices, determining restock vs. spoilage disposition and reversing VAT/GL entries." },
+          { "id": "FR-SAL-06", "title": "Sales Analysis", "description": "Provide category-wise, branch-wise, and time-series sales profitability analysis." }
+        ]
+      },
+      "5_6_branch_management": {
+        "routes": ["/branch-sales", "/branch-manager", "/branch-expenses", "/branches-users"],
+        "priority": "High",
+        "stores": ["branch-inventory-store.ts", "branch-expenses-store.ts", "branch-transfer-store.ts", "branch-report-export.ts", "branch-logos.ts"],
+        "requirements": [
+          { "id": "FR-BRN-01", "title": "Branch Sales Overview", "description": "Aggregate and compare sales performance, payment breakdowns, and receipt totals across branches with export capability." },
+          { "id": "FR-BRN-02", "title": "Branch Manager Panel", "description": "Provide branch managers with branch-scoped shift oversight, opening cash approvals, daily business day checks, and inventory request approvals." },
+          { "id": "FR-BRN-03", "title": "Branch Expenses & Approvals (Admin Only)", "description": "Record branch operational expenses in branch_expenses table with admin approval workflow." },
+          { "id": "FR-BRN-04", "title": "Branch User Assignment (Admin Only)", "description": "Allow administrators to assign managers, cashiers, and staff to specific branches with RLS enforcement." },
+          { "id": "FR-BRN-05", "title": "Branch Branding", "description": "Support per-branch logo URLs (migration 20261224000001)." }
+        ]
+      },
+      "5_7_purchases_and_suppliers": {
+        "routes": ["/purchases", "/purchases/$orderId", "/suppliers"],
+        "priority": "High",
+        "stores": ["partners-store.ts", "three-way-match-store.ts", "returns-store.ts"],
+        "requirements": [
+          { "id": "FR-PUR-01", "title": "Purchase Orders & Supply Tracking", "description": "Create and manage supplier purchase orders, line items, receipt status, and detail views (/purchases/$orderId)." },
+          { "id": "FR-PUR-02", "title": "Suppliers Directory", "description": "Maintain vendor master records, balances, and purchase history." },
+          { "id": "FR-PUR-03", "title": "3-Way Matching", "description": "Support schema and store workflows linking Purchase Order, Goods Receipt Note (GRN), and Vendor Bill before approving supplier payment." },
+          { "id": "FR-PUR-04", "title": "Purchase Returns & Debit Notes", "description": "Support returning defective/excess goods to suppliers with debit note accounting adjustments." }
+        ]
+      },
+      "5_8_inventory_and_warehouses": {
+        "routes": ["/inventory"],
+        "priority": "Critical",
+        "stores": ["inventory-store.ts", "branch-inventory-store.ts", "branch-transfer-store.ts", "wastage-store.ts"],
+        "requirements": [
+          { "id": "FR-INV-01", "title": "Product Classifications", "description": "Support four technical product types: RAW_MATERIAL, SEMI_FINISHED, FINISHED, and ON_DEMAND_ASSEMBLY." },
+          { "id": "FR-INV-02", "title": "Product Master & Branch Availability", "description": "Manage SKUs, barcodes, UOMs, categories, standard costs, selling prices, VIP prices, VAT rates, and branch_ids assignments." },
+          { "id": "FR-INV-03", "title": "Multi-Warehouse Stock & Ledger", "description": "Track stock quantities per (product_id, warehouse_id) in stock_levels and record immutable movements in stock_moves." },
+          { "id": "FR-INV-04", "title": "On-Demand Assembly", "description": "Allow sellable ON_DEMAND_ASSEMBLY products with zero finished stock; validate and deduct BOM components dynamically at sale time." },
+          { "id": "FR-INV-05", "title": "Branch Replenishment & Transfers", "description": "Execute inter-warehouse/factory-to-branch transfers through DRAFT -> REQUESTED -> APPROVED -> SHIPPED (in-transit) -> RECEIVED states." },
+          { "id": "FR-INV-06", "title": "Branch Inventory Approvals", "description": "Require approval workflows for branch inventory adjustments and requests (migration 20261217000001)." },
+          { "id": "FR-INV-07", "title": "Wastage & Spoilage Tracking", "description": "Record daily branch/kitchen wastage and spoilage with reason codes and automatic GL write-off support." },
+          { "id": "FR-INV-08", "title": "Units of Measure Conversion", "description": "Normalize quantities across PCS, KG, GRAM, LITER, ML, BOX, PACK, and PORTION." }
+        ]
+      },
+      "5_9_manufacturing_and_central_kitchen": {
+        "routes": ["/manufacturing"],
+        "priority": "High",
+        "stores": ["manufacturing-store.ts", "wazeer-factory-data-2026.ts"],
+        "requirements": [
+          { "id": "FR-MFG-01", "title": "Multi-Level BOM / Recipes", "description": "Maintain factory production BOMs and branch on-demand assembly BOMs with component quantities, scrap percentages, and versioning." },
+          { "id": "FR-MFG-02", "title": "Work Orders Lifecycle", "description": "Manage production work orders across DRAFT, CONFIRMED, IN_PROGRESS, PARTIALLY_COMPLETED, COMPLETED, and CANCELLED states." },
+          { "id": "FR-MFG-03", "title": "Material Consumption & Costing", "description": "Dynamically join work_orders with boms, bom_lines, and products to compute ingredient allocations, validate stock availability, and calculate production cost." },
+          { "id": "FR-MFG-04", "title": "Seeded 2026 Factory BOM Catalog", "description": "Include master confectionery BOM catalog seeded via migration 20261121000001." }
+        ]
+      },
+      "5_10_dispatch_and_fleet": {
+        "routes": ["/dispatch"],
+        "priority": "Medium",
+        "stores": ["dispatch-store.ts"],
+        "requirements": [
+          { "id": "FR-DSP-01", "title": "Shipment Dispatch Management", "description": "Create, assign, and track delivery shipments from central kitchen or branches using dispatch_shipments." },
+          { "id": "FR-DSP-02", "title": "Delivery Status Tracking", "description": "Update transit, delivery confirmation, and variance notes per shipment." }
+        ]
+      },
+      "5_11_accounting_and_general_ledger": {
+        "routes": ["/accounting"],
+        "priority": "Critical",
+        "stores": ["accounting-store.ts", "fiscal-periods-store.ts"],
+        "requirements": [
+          { "id": "FR-ACC-01", "title": "Chart of Accounts (COA)", "description": "Maintain hierarchical financial accounts in the accounts table including asset, liability, equity, revenue, expense, and POS clearing accounts (1125 Card Terminals, 1128 InstaPay)." },
+          { "id": "FR-ACC-02", "title": "Double-Entry Journal Vouchers", "description": "Create and persist balanced journal vouchers in journal_entries and journal_lines; aggregate operational journals from pos_orders, pos_shifts, and stock_moves." },
+          { "id": "FR-ACC-03", "title": "Fiscal Periods & Locking", "description": "Manage open, soft_closed, and locked fiscal periods (migration 20261127000002) to prevent unauthorized backdated entries." },
+          { "id": "FR-ACC-04", "title": "Automated Costing (COGS)", "description": "Support automated COGS ledger schema and costing layers (Weighted Average / FIFO, migration 20261127000003)." }
+        ]
+      },
+      "5_12_treasury_and_banking": {
+        "routes": ["/treasury"],
+        "priority": "High",
+        "stores": ["treasury-store.ts", "treasury-reconcile-store.ts"],
+        "requirements": [
+          { "id": "FR-TRS-01", "title": "Safes & Bank Accounts", "description": "Track cash safes, bank accounts, and treasury transactions in treasury_safes and treasury_transactions." },
+          { "id": "FR-TRS-02", "title": "Bank Reconciliation", "description": "Provide schema and store support for statement import and reconciliation matching." },
+          { "id": "FR-TRS-03", "title": "Post-Dated Checks (PDC)", "description": "Track PDC lifecycle states (Received -> Deposited -> Cleared / Bounced)." }
+        ]
+      },
+      "5_13_assets_management": {
+        "routes": ["/assets"],
+        "priority": "Medium",
+        "stores": ["assets-store.ts"],
+        "requirements": [
+          { "id": "FR-AST-01", "title": "Fixed Asset Registry", "description": "Manage company equipment, machinery, IT assets, and custody records in assets." },
+          { "id": "FR-AST-02", "title": "Assignments, Maintenance & History", "description": "Track employee/branch asset assignments (asset_assignments), maintenance logs (asset_maintenance), and lifecycle history (asset_history)." }
+        ]
+      },
+      "5_14_reports_and_bi": {
+        "routes": ["/reports"],
+        "priority": "High",
+        "stores": ["reports-store.ts", "excel-utils.ts"],
+        "requirements": [
+          { "id": "FR-RPT-01", "title": "Live Profitability & CEO Reports", "description": "Compute executive BI summaries and AI briefing blocks from live Supabase financial and operational stores." },
+          { "id": "FR-RPT-02", "title": "Custom BI Report Studio", "description": "Save and synchronize custom report definitions in company_settings.branding.custom_reports." },
+          { "id": "FR-RPT-03", "title": "Excel Export", "description": "Export reports, branch sales, and tables to XLSX format using the xlsx library." }
+        ]
+      },
+      "5_15_audit_trail": {
+        "routes": ["/audit"],
+        "priority": "High",
+        "stores": ["audit-store.ts", "security-center-store.ts"],
+        "requirements": [
+          { "id": "FR-AUD-01", "title": "Immutable Audit Logging", "description": "Record sensitive system, POS, and financial events in audit_log with Postgres trigger populating actor_id = auth.uid() and blocking UPDATE/DELETE." },
+          { "id": "FR-AUD-02", "title": "Role-Restricted Read Access", "description": "Restrict audit_log SELECT access to admins, managers, auditors, or users viewing their own actions." }
+        ]
+      },
+      "5_16_hr_and_payroll": {
+        "routes": ["/hr", "/hr/$employeeId"],
+        "priority": "High",
+        "stores": ["hr-store.ts", "org-store.ts"],
+        "requirements": [
+          { "id": "FR-HR-01", "title": "Employee Master & Bulk Import", "description": "Maintain employee records, departments, positions, and bulk employee onboarding in employees, departments, and positions tables." },
+          { "id": "FR-HR-02", "title": "Attendance & Leave Management", "description": "Track employee attendance logs and leave approval workflows in attendance and leave_requests." },
+          { "id": "FR-HR-03", "title": "Payroll Runs & GL Accruals", "description": "Process payroll_runs and post balanced accrual entries directly into journal_entries and journal_lines via postPayrollToGl()." }
+        ]
+      },
+      "5_17_todo_commitments": {
+        "routes": ["/todo"],
+        "priority": "Medium",
+        "stores": ["todo-store.ts"],
+        "requirements": [
+          { "id": "FR-TODO-01", "title": "Monthly Commitments & Tasks", "description": "Track recurring monthly obligations, compliance deadlines, and operational tasks in todo_commitments." }
+        ]
+      },
+      "5_18_helpdesk_and_support": {
+        "routes": ["/helpdesk"],
+        "priority": "Medium",
+        "stores": ["helpdesk-store.ts"],
+        "requirements": [
+          { "id": "FR-HLP-01", "title": "Ticketing System", "description": "Create, assign, categorize, and track support tickets in helpdesk_tickets." },
+          { "id": "FR-HLP-02", "title": "Ticket Responses & Scope", "description": "Support threaded replies in helpdesk_ticket_responses with role/technician scope rules (migration 20261022000001)." }
+        ]
+      },
+      "5_19_settings_and_admin": {
+        "routes": ["/settings"],
+        "priority": "Critical",
+        "stores": ["settings-store.ts", "auth-store.ts", "security-store.ts", "gateways-store.ts", "documents-store.ts", "ui-prefs.ts", "i18n.tsx"],
+        "requirements": [
+          { "id": "FR-SET-01", "title": "Company Branding & Language", "description": "Manage company profile, branding assets, default language (ar/en), and custom reports inside company_settings.branding." },
+          { "id": "FR-SET-02", "title": "Security Matrix & RBAC Editor", "description": "Configure role permissions (allowedPages, allowedActions) and persist security_matrix in company_settings and user_pages/user_roles." },
+          { "id": "FR-SET-03", "title": "User Provisioning & Profiles", "description": "Provision ERP user accounts linked to Supabase Auth, profiles, and user_roles." },
+          { "id": "FR-SET-04", "title": "Realtime Presence Monitoring", "description": "Display online active users and tabs via Supabase Realtime channel online_erp_presence." }
+        ]
+      }
+    }
+  },
+
+  "section_6_database_schema_and_persistence": {
+    "section_id": "6.0",
+    "title": "Database Schema & Persistence Architecture",
+    "6_1_database_engine": "PostgreSQL (managed by Supabase) with 70 chronological SQL migrations in supabase/migrations/ (2026-09-27 through 2026-12-24).",
+    "6_2_tables_by_domain": {
+      "auth_and_rbac": [
+        "profiles",
+        "user_roles",
+        "user_pages",
+        "departments",
+        "positions",
+        "audit_log"
+      ],
+      "organization_and_settings": [
+        "company_settings",
+        "branches",
+        "ai_modules",
+        "ai_runs",
+        "todo_commitments"
+      ],
+      "inventory_and_manufacturing": [
+        "categories",
+        "warehouses",
+        "units",
+        "products",
+        "stock_levels",
+        "stock_moves",
+        "boms",
+        "bom_lines",
+        "work_orders"
+      ],
+      "pos_and_call_center": [
+        "pos_orders",
+        "pos_order_items",
+        "pos_shifts",
+        "pos_business_days",
+        "pos_payment_methods"
+      ],
+      "sales_purchases_partners": [
+        "partners",
+        "sales_invoices",
+        "sales_invoice_lines",
+        "discounts"
+      ],
+      "finance_treasury_assets": [
+        "accounts",
+        "journal_entries",
+        "journal_lines",
+        "treasury_safes",
+        "treasury_transactions",
+        "branch_expenses",
+        "assets",
+        "asset_assignments",
+        "asset_maintenance",
+        "asset_history"
+      ],
+      "hr_and_payroll": [
+        "employees",
+        "attendance",
+        "leave_requests",
+        "payroll_runs"
+      ],
+      "logistics_and_support": [
+        "dispatch_shipments",
+        "helpdesk_tickets",
+        "helpdesk_ticket_responses"
+      ]
+    },
+    "6_3_key_migration_milestones": [
+      { "migration": "20260927190212_55bd8e8d-b42c-4c43-9ce3-6642fc0f9cc0.sql", "purpose": "Core ERP initial schema & audit log" },
+      { "migration": "20260927213537_add_backend_triggers.sql", "purpose": "Backend database triggers" },
+      { "migration": "20260930000003_create_branches_and_update_products.sql", "purpose": "Multi-branch table and product branch mapping" },
+      { "migration": "20261104000001_add_vip_pricing_to_products.sql", "purpose": "VIP pricing tier support" },
+      { "migration": "20261111000001_add_vat_to_products.sql", "purpose": "Per-product VAT configuration" },
+      { "migration": "20261121000001_seed_wazeer_2026_boms.sql", "purpose": "2026 Confectionery BOM recipes" },
+      { "migration": "20261126000001_branch_rbac_rls.sql", "purpose": "Branch-scoped RBAC & RLS" },
+      { "migration": "20261127000001_action_level_rbac_rls.sql", "purpose": "Action-level RBAC RLS foundation" },
+      { "migration": "20261127000002_fiscal_periods.sql", "purpose": "Fiscal periods & locking schema" },
+      { "migration": "20261127000003_costing_and_three_way_matching.sql", "purpose": "COGS costing & 3-way matching schema" },
+      { "migration": "20261127000004_returns_credit_debit_notes.sql", "purpose": "Sales/purchase returns & credit/debit notes" },
+      { "migration": "20261127000005_branch_replenishment_transfers.sql", "purpose": "Branch replenishment & transfer workflow" },
+      { "migration": "20261127000006_wastage_spoilage.sql", "purpose": "Wastage & spoilage tracking" },
+      { "migration": "20261127000007_treasury_reconciliation_pdc.sql", "purpose": "Bank reconciliation & PDC tracking" },
+      { "migration": "20261127000008_crm_credit_loyalty.sql", "purpose": "CRM credit limits & loyalty points" },
+      { "migration": "20261203000001_pos_business_days.sql", "purpose": "POS business day closing control" },
+      { "migration": "20261205000001_security_hardening_rls.sql", "purpose": "Security hardening: revoke anon, role-checked RLS, pos_shift lock trigger, audit_log immutability" },
+      { "migration": "20261209000001_create_pos_payment_methods.sql", "purpose": "Dynamic POS payment methods" },
+      { "migration": "20261215000001_prevent_duplicate_pos_orders.sql", "purpose": "Duplicate POS order prevention" },
+      { "migration": "20261217000001_branch_inventory_approvals.sql", "purpose": "Branch inventory approval workflows" },
+      { "migration": "20261217000002_create_call_center_tables.sql", "purpose": "Call center ordering schema" },
+      { "migration": "20261224000001_add_branches_logo_url.sql", "purpose": "Branch logo URL support" },
+      { "migration": "20261224000002_create_branch_expenses.sql", "purpose": "Branch expenses & approval table" },
+      { "migration": "20261224000003_add_branch_receipt_numbers.sql", "purpose": "Branch-specific sequential POS receipt numbers" }
+    ],
+    "6_4_realtime_channels": [
+      { "channel": "online_erp_presence", "purpose": "Multi-tab live user presence and telemetry" },
+      { "channel": "pos_orders / sales_invoices subscriptions", "purpose": "Live order and invoice synchronization across branches and dashboards" }
+    ]
+  },
+
+  "section_7_external_interface_requirements": {
+    "section_id": "7.0",
+    "title": "External Interface Requirements",
+    "7_1_user_interfaces": {
+      "layout": "AppShell with collapsible grouped sidebar navigation, top utility bar, responsive drawers/modals, and toast notifications (sonner)",
+      "internationalization": "Full Arabic (RTL) and English (LTR) switching persisted in company_settings.branding.defaultLanguage",
+      "accessibility": "Built on Radix UI accessible primitives with keyboard navigation and ARIA support",
+      "data_visualization": "Recharts interactive charts for sales trends, branch performance, and profitability"
+    },
+    "7_2_hardware_interfaces": {
+      "receipt_printers": "Thermal receipt printers (USB/Network ESC/POS) — bridge stubbed in pos-offline/engine/hardware-bridge.ts; live local agent integration planned",
+      "cash_drawers": "Cash drawer kick trigger linked to thermal printer bridge (roadmap)",
+      "barcode_scanners": "USB HID barcode scanners; weight-embedded EAN-13 (20/21 prefix) parsing planned",
+      "customer_display": "Secondary/pole display support (roadmap)"
+    },
+    "7_3_software_and_api_interfaces": [
+      { "interface": "Supabase REST / PostgREST API", "purpose": "CRUD operations on all ERP tables enforced by RLS" },
+      { "interface": "Supabase Auth API", "purpose": "Email/password login, JWT issuance, session refresh, and auth state events" },
+      { "interface": "Supabase Realtime WebSocket API", "purpose": "Live table changes and presence channel" },
+      { "interface": "Google Gemini API (Server-Side Only)", "purpose": "AI operational insights, executive Q&A, and agent execution via src/lib/gemini.functions.ts" },
+      { "interface": "Excel (XLSX) Export Engine", "purpose": "Client-side spreadsheet export via xlsx library and pos-offline/engine/offline-excel-export.ts" }
+    ]
+  },
+
+  "section_8_non_functional_requirements": {
+    "section_id": "8.0",
+    "title": "Non-Functional Requirements",
+    "8_1_performance": [
+      "POS checkout actions shall feel instantaneous with optimistic UI feedback and minimal blocking round-trips",
+      "Dashboard KPI calculations shall aggregate efficiently via TanStack React Query caching and live store memoization",
+      "Production bundles built with Vite 8 and Nitro shall minimize client payload size"
+    ],
+    "8_2_reliability_and_availability": [
+      "Duplicate POS order inserts must be prevented at the database level",
+      "Standalone offline POS (pos-offline/) must tolerate complete internet outages via local queue and Service Worker caching",
+      "Global error capture and reporting utilities (error-capture.ts, error-reporting.ts, error-page.ts) shall gracefully surface runtime faults"
+    ],
+    "8_3_scalability": [
+      "Schema shall support unlimited branches, warehouses, locations, products, and multi-level BOM hierarchies",
+      "Row-level partitioning by branch_id and company_id supports growing multi-branch operations"
+    ],
+    "8_4_maintainability": [
+      "Strict modular separation: routes (src/routes/), domain components (src/components/<domain>/), stores (src/lib/*-store.ts), migrations (supabase/migrations/)",
+      "TypeScript typing, ESLint 9, and Prettier formatting enforced across the repository"
+    ],
+    "8_5_usability_and_localization": [
+      "Bilingual AR (RTL) / EN (LTR) interface covering all labels, badges, validation errors, and reports",
+      "Mobile- and tablet-responsive layout suitable for desktop HQ staff, branch managers on tablets, and touch-screen POS terminals"
+    ]
+  },
+
+  "section_9_security_and_compliance": {
+    "section_id": "9.0",
+    "title": "Security & Compliance Requirements",
+    "9_1_authentication_and_credentials": [
+      { "id": "SEC-01", "status": "Implemented (Online)", "requirement": "All online ERP authentication must use Supabase Auth; zero hardcoded passwords in src/lib/auth-store.ts." },
+      { "id": "SEC-02", "status": "Pending Manual Action", "requirement": "Rotate administrator and branch/cashier passwords in Supabase Auth and any previously exposed API keys." },
+      { "id": "SEC-03", "status": "Implemented", "requirement": ".env must never be tracked in Git; use .env.example template for required variables." }
+    ],
+    "9_2_authorization_and_rls": [
+      { "id": "SEC-04", "status": "Implemented (Migration Ready)", "requirement": "Revoke all anon access on ERP financial, operational, HR, and treasury tables (migration 20261205000001_security_hardening_rls.sql)." },
+      { "id": "SEC-05", "status": "Implemented (Migration Ready)", "requirement": "Replace permissive USING (true) / WITH CHECK (true) write policies with role-checked policies (public.is_admin(), public.has_role(), branch-scoped checks)." },
+      { "id": "SEC-06", "status": "Implemented (Migration Ready)", "requirement": "Enforce POS shift opening-cash approval and post-approval financial immutability in Postgres BEFORE UPDATE trigger trg_enforce_pos_shift_security." }
+    ],
+    "9_3_api_and_client_security": [
+      { "id": "SEC-07", "status": "Implemented", "requirement": "Keep GEMINI_API_KEY strictly server-side inside src/lib/gemini.functions.ts; never expose VITE_GEMINI_API_KEY to browser bundles." },
+      { "id": "SEC-08", "status": "Implemented", "requirement": "Serve Content-Security-Policy, X-Frame-Options, X-Content-Type-Options, and HSTS headers via both .htaccess and app.js (src/lib/security-headers.ts)." },
+      { "id": "SEC-09", "status": "Pending (Offline POS)", "requirement": "Sanitize all dynamic innerHTML interpolations in pos-offline/index.html to eliminate DOM XSS exposure against cached JWTs." }
+    ],
+    "9_4_auditability_and_integrity": [
+      { "id": "SEC-10", "status": "Implemented (Migration Ready)", "requirement": "Auto-populate audit_log.actor_id = auth.uid() via Postgres BEFORE INSERT trigger, deny UPDATE/DELETE, and restrict SELECT to admins/managers/own actions." }
+    ]
+  },
+
+  "section_10_offline_pos_and_hardware": {
+    "section_id": "10.0",
+    "title": "Standalone Offline POS Package (pos-offline/)",
+    "10_1_overview": "A standalone offline-capable POS client designed for Windows retail terminals to ensure uninterrupted checkout during network outages.",
+    "10_2_components": {
+      "entry_and_ui": ["pos-offline/index.html", "pos-offline/ui/OfflinePosView.tsx", "pos-offline/ui/OfflinePosBanner.tsx", "pos-offline/ui/OfflineSyncModal.tsx", "pos-offline/ui/OfflineTerminalSetup.tsx"],
+      "local_database_and_seed": ["pos-offline/db/pos-local-db.ts", "pos-offline/db/seed-offline-data.ts", "pos-offline/real-products.json", "pos-offline/wazeer-master-catalog-2026.json"],
+      "engines": ["pos-offline/engine/offline-pos-engine.ts", "pos-offline/engine/network-monitor.ts", "pos-offline/engine/hardware-bridge.ts", "pos-offline/engine/offline-excel-export.ts"],
+      "service_worker_and_launchers": ["pos-offline/sw/pos-service-worker.js", "pos-offline/sw/launch-kiosk.bat", "pos-offline/SETUP-POS.bat", "pos-offline/START-POS-OFFLINE.bat", "pos-offline/server.ps1", "pos-offline/create-desktop-shortcut.ps1"]
+    },
+    "10_3_offline_requirements": [
+      { "id": "FR-OFF-01", "description": "Cache product catalog, pricing, and branch configuration locally for disconnected operation." },
+      { "id": "FR-OFF-02", "description": "Monitor network connectivity changes and automatically queue offline orders for safe reconciliation when reconnected." },
+      { "id": "FR-OFF-03", "description": "Provide offline Excel export for shift reports and order logs." },
+      { "id": "FR-OFF-04", "description": "Support one-click kiosk launch and desktop shortcut provisioning on Windows POS terminals." }
+    ]
+  },
+
+  "section_11_business_rules_and_workflows": {
+    "section_id": "11.0",
+    "title": "Core Business Rules & End-to-End Workflows",
+    "11_1_on_demand_product_workflow": [
+      "Supplier delivers RAW_MATERIAL items into Factory Raw Material Warehouse",
+      "Factory Production Order consumes raw materials and produces SEMI_FINISHED products (e.g., base items)",
+      "Factory transfers SEMI_FINISHED products to Branch Warehouse (via in-transit tracking for auditability)",
+      "Branch separately holds packaging, toppings, and semi-finished stock; final ON_DEMAND_ASSEMBLY stock may remain 0",
+      "On customer POS/Sales order, system reads the active BOM version, verifies component availability, reserves/consumes components, and records immutable stock_moves ledger entries",
+      "Historical sales order lines persist bom_id and bom_version so future recipe changes do not corrupt historical costing"
+    ],
+    "11_2_transfer_state_machine": ["DRAFT", "REQUESTED", "APPROVED", "SHIPPED", "RECEIVED"],
+    "11_3_production_order_state_machine": ["DRAFT", "CONFIRMED", "IN_PROGRESS", "PARTIALLY_COMPLETED", "COMPLETED", "CANCELLED"],
+    "11_4_pdc_check_lifecycle": ["RECEIVED", "DEPOSITED", "CLEARED", "BOUNCED"],
+    "11_5_pos_shift_and_business_day_rules": [
+      "Every cashier must open a shift with an opening cash amount before recording sales",
+      "Opening cash approval is restricted to branch_manager or admin roles and enforced server-side",
+      "Closed and approved shifts are financially immutable against client-side REST tampering",
+      "Overdue unclosed business days trigger global UI alerts (OverdueClosingAlert)"
+    ],
+    "11_6_financial_integrity_rules": [
+      "Every manual, payroll, and automated journal voucher must maintain balanced debits and credits",
+      "Backdated postings into locked fiscal periods must be rejected",
+      "POS clearing accounts separate Card Terminal (1125) and InstaPay (1128) settlements from physical cash drawers"
+    ]
+  },
+
+  "section_12_known_gaps_and_roadmap": {
+    "section_id": "12.0",
+    "title": "Known Gaps & Enterprise Roadmap (from ERP_GAP_ANALYSIS.md)",
+    "priority_0_critical": [
+      "Complete action-level RBAC button gating (canPerformAction) across every route and tighten remaining RLS operation-level policies on sales_invoices, journal_entries, and stock_levels",
+      "Finalize automated Year-End Closing wizard UI for zeroing revenue/expense accounts into Retained Earnings",
+      "Complete automatic COGS posting on every POS/Sales invoice and full UI wiring for 3-Way Matching"
+    ],
+    "priority_1_operational": [
+      "Batch/lot tracking with production and expiry dates plus FEFO picking and near-expiry alerts for dairy/cream confectionery items",
+      "Full UI completion for sales/purchase returns, branch replenishment variance handling, daily wastage GL write-off, bank statement CSV/Excel reconciliation, and customer credit limit enforcement"
+    ],
+    "priority_2_pos_and_reliability": [
+      "Add IndexedDB / Service Worker offline queue directly inside main Web /pos route",
+      "Wire pos-offline/engine/hardware-bridge.ts to a live local ESC/POS print/cash-drawer agent",
+      "Add weight-embedded EAN-13 (20/21 prefix) barcode scale parsing and customer-facing pole display support",
+      "Introduce automated unit/integration tests (Vitest), E2E tests (Playwright), and CI/CD pipeline"
+    ],
+    "priority_3_enterprise_governance": [
+      "Configurable multi-level approval matrix for high-risk actions (large POs, manual journals, high discounts, salary edits, write-offs)",
+      "Centralized Supabase Storage attachment previews for supplier invoices, delivery notes, employee contracts/IDs, and maintenance photos"
+    ],
+    "security_followups": [
+      "Rotate live admin and branch/cashier passwords in Supabase Auth",
+      "Apply security hardening migration 20261205000001_security_hardening_rls.sql in live Supabase SQL Editor if not yet executed",
+      "Sanitize innerHTML interpolations in pos-offline/index.html"
+    ]
+  },
+
+  "section_13_appendices": {
+    "section_id": "13.0",
+    "title": "Appendices",
+    "13_1_key_src_lib_stores": [
+      "accounting-store.ts",
+      "ai-modules-store.ts",
+      "assets-store.ts",
+      "audit-store.ts",
+      "auth-store.ts",
+      "branch-expenses-store.ts",
+      "branch-inventory-store.ts",
+      "branch-transfer-store.ts",
+      "call-center-store.ts",
+      "discounts-store.ts",
+      "dispatch-store.ts",
+      "documents-store.ts",
+      "fiscal-periods-store.ts",
+      "gateways-store.ts",
+      "helpdesk-store.ts",
+      "hr-store.ts",
+      "inventory-store.ts",
+      "loyalty-store.ts",
+      "manufacturing-store.ts",
+      "org-store.ts",
+      "partners-store.ts",
+      "pos-business-day-store.ts",
+      "pos-orders-store.ts",
+      "presence-store.ts",
+      "reports-store.ts",
+      "returns-store.ts",
+      "security-center-store.ts",
+      "security-store.ts",
+      "settings-store.ts",
+      "three-way-match-store.ts",
+      "todo-store.ts",
+      "treasury-reconcile-store.ts",
+      "treasury-store.ts",
+      "wastage-store.ts"
+    ],
+    "13_2_npm_scripts": {
+      "dev": "vite dev",
+      "build": "vite build && node scripts/post-build.mjs",
+      "build:dev": "vite build --mode development",
+      "start": "node app.js",
+      "preview": "vite preview",
+      "lint": "eslint .",
+      "format": "prettier --write ."
+    },
+    "13_3_revision_history": [
+      {
+        "version": "1.0.0",
+        "date": "2026-12-26",
+        "author": "AI-First ERP Documentation Generator",
+        "changes": "Initial complete structured JSON SRS divided into 13 sections, aligned with codebase routes, stores, 70 Supabase migrations, offline POS package, and audit reports."
+      }
+    ]
+  }
+}

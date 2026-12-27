@@ -1,0 +1,7 @@
+{
+  "version": "1.0.0",
+  "releasedAt": "2026-12-26T17:18:00+02:00",
+  "notes": "Baseline release with safe OTA self-update support.",
+  "mandatory": false,
+  "sha256": ""
+}

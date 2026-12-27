@@ -16,6 +16,121 @@ if ([string]::IsNullOrWhiteSpace($RootDirectory) -or -not (Test-Path $RootDirect
     }
 }
 
+function Get-AppVersionPayload {
+    $versionFile = Join-Path $RootDirectory "version.json"
+    $backupFile = Join-Path (Join-Path $RootDirectory "backup") "index.html.bak"
+    $hasBackup = Test-Path $backupFile -PathType Leaf
+    if (Test-Path $versionFile -PathType Leaf) {
+        try {
+            $obj = Get-Content -Path $versionFile -Raw -Encoding UTF8 | ConvertFrom-Json
+            $obj | Add-Member -NotePropertyName "hasBackup" -NotePropertyValue $hasBackup -Force
+            return @{ StatusCode = 200; Json = ($obj | ConvertTo-Json -Compress) }
+        } catch {}
+    }
+    $fallback = @{ version = "1.0.0"; notes = ""; mandatory = $false; hasBackup = $hasBackup }
+    return @{ StatusCode = 200; Json = ($fallback | ConvertTo-Json -Compress) }
+}
+
+function Apply-PosAppUpdatePayload([string]$Body) {
+    try {
+        $payload = $Body | ConvertFrom-Json
+        $downloadUrl = [string]$payload.downloadUrl
+        $expectedSha = ([string]$payload.sha256).Trim().ToLower()
+        $nextVersion = [string]$payload.version
+        $notes = [string]$payload.notes
+        $mandatory = [bool]$payload.mandatory
+
+        if ([string]::IsNullOrWhiteSpace($downloadUrl) -or -not ($downloadUrl.StartsWith("https://") -or $downloadUrl.StartsWith("http://"))) {
+            return @{ StatusCode = 400; Json = (@{ ok = $false; error = "Invalid downloadUrl" } | ConvertTo-Json -Compress) }
+        }
+
+        $targetFile = Join-Path $RootDirectory "index.html"
+        $versionFile = Join-Path $RootDirectory "version.json"
+        $tempFile = Join-Path $RootDirectory "index.html.new"
+        $backupDir = Join-Path $RootDirectory "backup"
+        $backupHtml = Join-Path $backupDir "index.html.bak"
+        $backupVer = Join-Path $backupDir "version.json.bak"
+
+        # 1. Download to temporary file (never overwrite live file yet)
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        Invoke-WebRequest -Uri $downloadUrl -OutFile $tempFile -UseBasicParsing -TimeoutSec 45
+
+        if (-not (Test-Path $tempFile -PathType Leaf)) {
+            return @{ StatusCode = 400; Json = (@{ ok = $false; error = "Download failed" } | ConvertTo-Json -Compress) }
+        }
+
+        $bytes = [System.IO.File]::ReadAllBytes($tempFile)
+        if ($bytes.Length -lt 1000) {
+            Remove-Item $tempFile -Force -ErrorAction SilentlyContinue
+            return @{ StatusCode = 400; Json = (@{ ok = $false; error = "Downloaded file too small" } | ConvertTo-Json -Compress) }
+        }
+
+        # 2. Sanity check: must be a valid HTML document
+        $headSnippet = [System.Text.Encoding]::UTF8.GetString($bytes, 0, [Math]::Min(256, $bytes.Length))
+        if ($headSnippet -notmatch "(?i)<!doctype html|<html") {
+            Remove-Item $tempFile -Force -ErrorAction SilentlyContinue
+            return @{ StatusCode = 400; Json = (@{ ok = $false; error = "Downloaded content is not valid HTML" } | ConvertTo-Json -Compress) }
+        }
+
+        # 3. Verify SHA-256 checksum if provided
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        $actualSha = ([System.BitConverter]::ToString($sha.ComputeHash($bytes))).Replace("-", "").ToLower()
+        $sha.Dispose()
+        if (-not [string]::IsNullOrWhiteSpace($expectedSha) -and $actualSha -ne $expectedSha) {
+            Remove-Item $tempFile -Force -ErrorAction SilentlyContinue
+            return @{ StatusCode = 400; Json = (@{ ok = $false; error = "SHA-256 checksum mismatch" } | ConvertTo-Json -Compress) }
+        }
+
+        # 4. Backup current live files before swapping
+        if (-not (Test-Path $backupDir)) {
+            New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
+        }
+        if (Test-Path $targetFile -PathType Leaf) {
+            Copy-Item -Path $targetFile -Destination $backupHtml -Force
+        }
+        if (Test-Path $versionFile -PathType Leaf) {
+            Copy-Item -Path $versionFile -Destination $backupVer -Force
+        }
+
+        # 5. Atomic replace of index.html & version.json (localStorage/orders/CSV untouched)
+        Move-Item -Path $tempFile -Destination $targetFile -Force
+        $newManifest = @{
+            version = $nextVersion
+            releasedAt = (Get-Date).ToUniversalTime().ToString("o")
+            notes = $notes
+            mandatory = $mandatory
+            sha256 = $actualSha
+            downloadUrl = $downloadUrl
+        }
+        [System.IO.File]::WriteAllText($versionFile, ($newManifest | ConvertTo-Json -Depth 4), [System.Text.Encoding]::UTF8)
+
+        return @{ StatusCode = 200; Json = (@{ ok = $true; version = $nextVersion; sha256 = $actualSha } | ConvertTo-Json -Compress) }
+    } catch {
+        return @{ StatusCode = 400; Json = (@{ ok = $false; error = $_.Exception.Message } | ConvertTo-Json -Compress) }
+    }
+}
+
+function Rollback-PosAppUpdatePayload {
+    try {
+        $targetFile = Join-Path $RootDirectory "index.html"
+        $versionFile = Join-Path $RootDirectory "version.json"
+        $backupDir = Join-Path $RootDirectory "backup"
+        $backupHtml = Join-Path $backupDir "index.html.bak"
+        $backupVer = Join-Path $backupDir "version.json.bak"
+
+        if (-not (Test-Path $backupHtml -PathType Leaf)) {
+            return @{ StatusCode = 400; Json = (@{ ok = $false; error = "No backup found to rollback" } | ConvertTo-Json -Compress) }
+        }
+        Copy-Item -Path $backupHtml -Destination $targetFile -Force
+        if (Test-Path $backupVer -PathType Leaf) {
+            Copy-Item -Path $backupVer -Destination $versionFile -Force
+        }
+        return @{ StatusCode = 200; Json = (@{ ok = $true } | ConvertTo-Json -Compress) }
+    } catch {
+        return @{ StatusCode = 400; Json = (@{ ok = $false; error = $_.Exception.Message } | ConvertTo-Json -Compress) }
+    }
+}
+
 function Get-PosMimeType([string]$FullPath) {
     switch ([System.IO.Path]::GetExtension($FullPath).ToLower()) {
         ".html" { return "text/html; charset=utf-8" }
@@ -403,6 +518,42 @@ if ($httpStarted) {
                 continue
             }
 
+            if ($request.HttpMethod -eq "GET" -and $rawPath -eq "api/app-version") {
+                $response.ContentType = "application/json; charset=utf-8"
+                $result = Get-AppVersionPayload
+                $response.StatusCode = $result.StatusCode
+                $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes($result.Json)
+                $response.ContentLength64 = $jsonBytes.Length
+                $response.OutputStream.Write($jsonBytes, 0, $jsonBytes.Length)
+                $response.OutputStream.Close()
+                continue
+            }
+
+            if ($request.HttpMethod -eq "POST" -and $rawPath -eq "api/apply-update") {
+                $response.ContentType = "application/json; charset=utf-8"
+                $body = ""
+                $reader = New-Object System.IO.StreamReader($request.InputStream, [System.Text.Encoding]::UTF8)
+                try { $body = $reader.ReadToEnd() } finally { $reader.Dispose() }
+                $result = Apply-PosAppUpdatePayload $body
+                $response.StatusCode = $result.StatusCode
+                $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes($result.Json)
+                $response.ContentLength64 = $jsonBytes.Length
+                $response.OutputStream.Write($jsonBytes, 0, $jsonBytes.Length)
+                $response.OutputStream.Close()
+                continue
+            }
+
+            if ($request.HttpMethod -eq "POST" -and $rawPath -eq "api/rollback-update") {
+                $response.ContentType = "application/json; charset=utf-8"
+                $result = Rollback-PosAppUpdatePayload
+                $response.StatusCode = $result.StatusCode
+                $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes($result.Json)
+                $response.ContentLength64 = $jsonBytes.Length
+                $response.OutputStream.Write($jsonBytes, 0, $jsonBytes.Length)
+                $response.OutputStream.Close()
+                continue
+            }
+
             if ($request.HttpMethod -eq "GET" -and ($rawPath -eq "api/list-local-invoices" -or $rawPath -eq "list-local-invoices")) {
                 $response.ContentType = "application/json; charset=utf-8"
                 $result = Get-LocalInvoicesPayload
@@ -527,6 +678,40 @@ while ($true) {
             $hdr = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`n${corsHeaders}Content-Type: application/json; charset=utf-8`r`nContent-Length: $($pingBytes.Length)`r`n`r`n")
             $stream.Write($hdr, 0, $hdr.Length)
             $stream.Write($pingBytes, 0, $pingBytes.Length)
+            $client.Close()
+            continue
+        }
+
+        if ($method -eq "GET" -and $rawPath -eq "api/app-version") {
+            $result = Get-AppVersionPayload
+            $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes($result.Json)
+            $hdr = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`n${corsHeaders}Content-Type: application/json; charset=utf-8`r`nContent-Length: $($jsonBytes.Length)`r`n`r`n")
+            $stream.Write($hdr, 0, $hdr.Length)
+            $stream.Write($jsonBytes, 0, $jsonBytes.Length)
+            $client.Close()
+            continue
+        }
+
+        if ($method -eq "POST" -and $rawPath -eq "api/apply-update") {
+            $bodyLen = [Math]::Min($contentLength, $reqBytes.Length - $headerEnd)
+            $body = if ($bodyLen -gt 0) { [System.Text.Encoding]::UTF8.GetString($reqBytes, $headerEnd, $bodyLen) } else { "" }
+            $result = Apply-PosAppUpdatePayload $body
+            $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes($result.Json)
+            $statusText = if ($result.StatusCode -eq 200) { "200 OK" } else { "400 Bad Request" }
+            $hdr = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $statusText`r`n${corsHeaders}Content-Type: application/json; charset=utf-8`r`nContent-Length: $($jsonBytes.Length)`r`n`r`n")
+            $stream.Write($hdr, 0, $hdr.Length)
+            $stream.Write($jsonBytes, 0, $jsonBytes.Length)
+            $client.Close()
+            continue
+        }
+
+        if ($method -eq "POST" -and $rawPath -eq "api/rollback-update") {
+            $result = Rollback-PosAppUpdatePayload
+            $jsonBytes = [System.Text.Encoding]::UTF8.GetBytes($result.Json)
+            $statusText = if ($result.StatusCode -eq 200) { "200 OK" } else { "400 Bad Request" }
+            $hdr = [System.Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $statusText`r`n${corsHeaders}Content-Type: application/json; charset=utf-8`r`nContent-Length: $($jsonBytes.Length)`r`n`r`n")
+            $stream.Write($hdr, 0, $hdr.Length)
+            $stream.Write($jsonBytes, 0, $jsonBytes.Length)
             $client.Close()
             continue
         }

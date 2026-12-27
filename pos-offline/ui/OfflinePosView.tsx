@@ -20,6 +20,11 @@ import { OfflineTerminalSetup } from "./OfflineTerminalSetup";
 import { exportCashierShiftToExcel } from "../engine/offline-excel-export";
 import { useCompanySettings } from "../../src/lib/settings-store";
 import {
+  checkOperatingHoursStatus,
+  loadCachedOperatingHours,
+  DEFAULT_OPERATING_WINDOW,
+} from "../../src/lib/pos-business-day-store";
+import {
   Search,
   ShoppingCart,
   Plus,
@@ -115,7 +120,7 @@ function calculateProductDiscount(prod: OfflineProductRecord) {
         }));
       }
     }
-  } catch {}
+  } catch { }
 
   let bestSaving = 0;
   let bestRule: any = null;
@@ -179,6 +184,14 @@ export const OfflinePosView: React.FC = () => {
     return localStorage.getItem("wazeer_pos_branch_name") || "فرع حدائق أكتوبر — زويل";
   });
   const [lang, setLang] = useState<"ar" | "en">("ar");
+  const [liveHoursNow, setLiveHoursNow] = useState(() => new Date());
+  useEffect(() => {
+    const tick = setInterval(() => setLiveHoursNow(new Date()), 1000);
+    return () => clearInterval(tick);
+  }, []);
+  const offlineBranchCode = (typeof window !== "undefined" ? localStorage.getItem("wazeer_pos_branch_code") : null) || null;
+  const cachedOfflineSchedule = loadCachedOperatingHours(offlineBranchCode) || DEFAULT_OPERATING_WINDOW;
+  const offlineHoursStatus = checkOperatingHoursStatus(cachedOfflineSchedule, liveHoursNow);
 
   // Catalog & Cart State
   const [categories, setCategories] = useState<OfflineCategoryRecord[]>([]);
@@ -230,7 +243,7 @@ export const OfflinePosView: React.FC = () => {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
-    } catch {}
+    } catch { }
     return [
       {
         id: "INV-KB-1058",
@@ -284,7 +297,7 @@ export const OfflinePosView: React.FC = () => {
   useEffect(() => {
     try {
       localStorage.setItem("wazeer_offline_shift_orders_v1", JSON.stringify(shiftOrders));
-    } catch {}
+    } catch { }
   }, [shiftOrders]);
 
   // Subscribe to real-time network health and pending orders count
@@ -298,7 +311,7 @@ export const OfflinePosView: React.FC = () => {
       try {
         const count = await offlinePosEngine.getPendingOrdersCount();
         setPendingOrdersCount(count);
-      } catch {}
+      } catch { }
     };
 
     updatePending();
@@ -611,6 +624,7 @@ export const OfflinePosView: React.FC = () => {
   // Checkout handling
   const handleCheckout = async () => {
     if (isTerminalLocked || cart.length === 0 || isCheckingOut) return;
+    if (!offlineHoursStatus.allowed) return;
     setIsCheckingOut(true);
 
     try {
@@ -707,9 +721,8 @@ export const OfflinePosView: React.FC = () => {
   return (
     <div
       dir="rtl"
-      className={`h-screen flex flex-col bg-background select-none font-sans overflow-hidden ${
-        isKioskMode ? "fixed inset-0 z-50 p-2 bg-background" : ""
-      }`}
+      className={`h-screen flex flex-col bg-background select-none font-sans overflow-hidden ${isKioskMode ? "fixed inset-0 z-50 p-2 bg-background" : ""
+        }`}
     >
       {/* ========================================================================= */}
       {/* 0. MANDATORY CASHIER PIN AUTHENTICATION GATE (LOCK SCREEN)                */}
@@ -976,21 +989,19 @@ export const OfflinePosView: React.FC = () => {
             title="لوحة المزامنة وقائمة الفواتير المحلية"
           >
             <span
-              className={`size-2 rounded-full ${
-                network.isOnline
-                  ? pendingOrdersCount > 0
-                    ? "bg-amber-500 animate-pulse"
-                    : "bg-emerald-500"
-                  : "bg-rose-500"
-              }`}
+              className={`size-2 rounded-full ${network.isOnline
+                ? pendingOrdersCount > 0
+                  ? "bg-amber-500 animate-pulse"
+                  : "bg-emerald-500"
+                : "bg-rose-500"
+                }`}
             ></span>
             <span className="text-xs hidden sm:inline">المزامنة:</span>
             <span
-              className={`font-mono text-xs font-black px-1.5 py-0.5 rounded-md ${
-                pendingOrdersCount > 0
-                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
-                  : "bg-muted text-foreground"
-              }`}
+              className={`font-mono text-xs font-black px-1.5 py-0.5 rounded-md ${pendingOrdersCount > 0
+                ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                : "bg-muted text-foreground"
+                }`}
             >
               {pendingOrdersCount > 0 ? `${pendingOrdersCount} معلق` : "محدث"}
             </span>
@@ -1090,11 +1101,10 @@ export const OfflinePosView: React.FC = () => {
                     type="button"
                     key={cat.id}
                     onClick={() => setSelectedCategory(cat.id)}
-                    className={`px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
-                      isActive
-                        ? "bg-primary text-primary-foreground shadow-sm font-black"
-                        : "bg-card border border-border/80 text-foreground hover:bg-muted font-bold"
-                    }`}
+                    className={`px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${isActive
+                      ? "bg-primary text-primary-foreground shadow-sm font-black"
+                      : "bg-card border border-border/80 text-foreground hover:bg-muted font-bold"
+                      }`}
                   >
                     <span>{cat.ar}</span>
                     <span className="text-xs">{cat.icon}</span>
@@ -1105,65 +1115,62 @@ export const OfflinePosView: React.FC = () => {
 
             {dropdownCategories.length > 0 && (
               <div className="relative shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsMoreCatOpen(!isMoreCatOpen)}
-                className={`px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 border border-border/80 cursor-pointer ${
-                  isDropdownCategoryActive
+                <button
+                  type="button"
+                  onClick={() => setIsMoreCatOpen(!isMoreCatOpen)}
+                  className={`px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 border border-border/80 cursor-pointer ${isDropdownCategoryActive
                     ? "bg-primary text-primary-foreground font-black shadow-sm"
                     : "bg-card text-foreground hover:bg-muted"
-                }`}
-              >
-                <ChevronDown
-                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                    isMoreCatOpen ? "rotate-180" : ""
-                  }`}
-                />
-                <span>
-                  {activeDropdownCategory
-                    ? activeDropdownCategory.ar
-                    : `أقسام أخرى (${dropdownCategories.length})`}
-                </span>
-                <span className="text-xs">📁</span>
-              </button>
+                    }`}
+                >
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-200 ${isMoreCatOpen ? "rotate-180" : ""
+                      }`}
+                  />
+                  <span>
+                    {activeDropdownCategory
+                      ? activeDropdownCategory.ar
+                      : `أقسام أخرى (${dropdownCategories.length})`}
+                  </span>
+                  <span className="text-xs">📁</span>
+                </button>
 
-              {isMoreCatOpen && (
-                <div className="absolute z-50 top-full mt-2 end-0 min-w-56 p-1.5 bg-card/95 backdrop-blur-md rounded-2xl border border-border/80 shadow-2xl space-y-1 animate-in fade-in zoom-in-95 duration-150">
-                  <div className="px-2.5 py-1.5 text-[10px] font-bold text-muted-foreground uppercase border-b border-border/50 flex items-center justify-between">
-                    <span>بقية الأقسام</span>
-                    <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-muted font-mono font-bold">
-                      {dropdownCategories.length}
-                    </span>
-                  </div>
+                {isMoreCatOpen && (
+                  <div className="absolute z-50 top-full mt-2 end-0 min-w-56 p-1.5 bg-card/95 backdrop-blur-md rounded-2xl border border-border/80 shadow-2xl space-y-1 animate-in fade-in zoom-in-95 duration-150">
+                    <div className="px-2.5 py-1.5 text-[10px] font-bold text-muted-foreground uppercase border-b border-border/50 flex items-center justify-between">
+                      <span>بقية الأقسام</span>
+                      <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-muted font-mono font-bold">
+                        {dropdownCategories.length}
+                      </span>
+                    </div>
 
-                  <div className="max-h-64 overflow-y-auto space-y-0.5 p-0.5">
-                    {dropdownCategories.map((cat) => {
-                      const isSelected = selectedCategory === cat.id;
-                      return (
-                        <button
-                          type="button"
-                          key={cat.id}
-                          onClick={() => {
-                            setSelectedCategory(cat.id);
-                            setIsMoreCatOpen(false);
-                          }}
-                          className={`w-full px-3 py-2 rounded-xl text-xs font-bold text-start flex items-center justify-between gap-2 transition-all ${
-                            isSelected
+                    <div className="max-h-64 overflow-y-auto space-y-0.5 p-0.5">
+                      {dropdownCategories.map((cat) => {
+                        const isSelected = selectedCategory === cat.id;
+                        return (
+                          <button
+                            type="button"
+                            key={cat.id}
+                            onClick={() => {
+                              setSelectedCategory(cat.id);
+                              setIsMoreCatOpen(false);
+                            }}
+                            className={`w-full px-3 py-2 rounded-xl text-xs font-bold text-start flex items-center justify-between gap-2 transition-all ${isSelected
                               ? "bg-primary text-primary-foreground font-black shadow-xs"
                               : "hover:bg-muted text-foreground"
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-base shrink-0">{cat.icon}</span>
-                            <span className="truncate">{cat.ar}</span>
-                          </div>
-                          {isSelected && <Check className="w-3.5 h-3.5 shrink-0 stroke-[2.5]" />}
-                        </button>
-                      );
-                    })}
+                              }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-base shrink-0">{cat.icon}</span>
+                              <span className="truncate">{cat.ar}</span>
+                            </div>
+                            {isSelected && <Check className="w-3.5 h-3.5 shrink-0 stroke-[2.5]" />}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
               </div>
             )}
           </div>
@@ -1180,11 +1187,10 @@ export const OfflinePosView: React.FC = () => {
                   <div
                     key={prod.sku}
                     onClick={() => addToCart(prod)}
-                    className={`group relative bg-card rounded-3xl border transition-all duration-200 select-none overflow-hidden cursor-pointer active:scale-98 p-3 flex flex-col justify-between ${
-                      isSelected
-                        ? "border-primary ring-1 ring-primary/30 shadow-md"
-                        : "border-border/80 hover:border-border shadow-2xs"
-                    }`}
+                    className={`group relative bg-card rounded-3xl border transition-all duration-200 select-none overflow-hidden cursor-pointer active:scale-98 p-3 flex flex-col justify-between ${isSelected
+                      ? "border-primary ring-1 ring-primary/30 shadow-md"
+                      : "border-border/80 hover:border-border shadow-2xs"
+                      }`}
                   >
                     {/* Photo Container */}
                     <div className="relative w-full aspect-[4/3] rounded-2xl overflow-hidden bg-muted/50 mb-3 border border-border/40">
@@ -1227,9 +1233,8 @@ export const OfflinePosView: React.FC = () => {
                     {/* Product Name & Category */}
                     <div className="mb-2 text-start">
                       <h4
-                        className={`text-sm font-black transition-colors leading-tight line-clamp-1 ${
-                          isSelected ? "text-primary" : "text-foreground"
-                        }`}
+                        className={`text-sm font-black transition-colors leading-tight line-clamp-1 ${isSelected ? "text-primary" : "text-foreground"
+                          }`}
                       >
                         {prod.nameAr}
                       </h4>
@@ -1258,11 +1263,10 @@ export const OfflinePosView: React.FC = () => {
                       </div>
 
                       <div
-                        className={`size-7 rounded-full flex items-center justify-center font-bold text-sm shadow-2xs transition-all active:scale-90 ${
-                          isSelected
-                            ? "bg-primary text-primary-foreground hover:opacity-95"
-                            : "bg-muted text-muted-foreground hover:bg-muted/80"
-                        }`}
+                        className={`size-7 rounded-full flex items-center justify-center font-bold text-sm shadow-2xs transition-all active:scale-90 ${isSelected
+                          ? "bg-primary text-primary-foreground hover:opacity-95"
+                          : "bg-muted text-muted-foreground hover:bg-muted/80"
+                          }`}
                       >
                         +
                       </div>
@@ -1299,11 +1303,10 @@ export const OfflinePosView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setOrderType("takeaway")}
-                  className={`px-2 py-1 text-[11px] font-bold rounded-lg flex items-center gap-1 transition-all ${
-                    orderType === "takeaway"
-                      ? "bg-[#0f2744] text-white shadow-xs font-black dark:bg-blue-800 dark:text-white"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
+                  className={`px-2 py-1 text-[11px] font-bold rounded-lg flex items-center gap-1 transition-all ${orderType === "takeaway"
+                    ? "bg-[#0f2744] text-white shadow-xs font-black dark:bg-blue-800 dark:text-white"
+                    : "text-muted-foreground hover:text-foreground"
+                    }`}
                 >
                   <ShoppingBag className="w-3 h-3 text-amber-500" />
                   <span className="hidden sm:inline">سفري</span>
@@ -1311,11 +1314,10 @@ export const OfflinePosView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setOrderType("dine_in")}
-                  className={`px-2 py-1 text-[11px] font-bold rounded-lg flex items-center gap-1 transition-all ${
-                    orderType === "dine_in"
-                      ? "bg-[#0f2744] text-white shadow-xs font-black dark:bg-blue-800 dark:text-white"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
+                  className={`px-2 py-1 text-[11px] font-bold rounded-lg flex items-center gap-1 transition-all ${orderType === "dine_in"
+                    ? "bg-[#0f2744] text-white shadow-xs font-black dark:bg-blue-800 dark:text-white"
+                    : "text-muted-foreground hover:text-foreground"
+                    }`}
                 >
                   <Utensils className="w-3 h-3 text-primary" />
                   <span className="hidden sm:inline">صالة</span>
@@ -1323,11 +1325,10 @@ export const OfflinePosView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setOrderType("delivery")}
-                  className={`px-2 py-1 text-[11px] font-bold rounded-lg flex items-center gap-1 transition-all ${
-                    orderType === "delivery"
-                      ? "bg-[#0f2744] text-white shadow-xs font-black dark:bg-blue-800 dark:text-white"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
+                  className={`px-2 py-1 text-[11px] font-bold rounded-lg flex items-center gap-1 transition-all ${orderType === "delivery"
+                    ? "bg-[#0f2744] text-white shadow-xs font-black dark:bg-blue-800 dark:text-white"
+                    : "text-muted-foreground hover:text-foreground"
+                    }`}
                 >
                   <Bike className="w-3 h-3 text-emerald-600" />
                   <span className="hidden sm:inline">توصيل</span>
@@ -1461,11 +1462,10 @@ export const OfflinePosView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setDiscountPercent((prev) => (prev === 0 ? 10 : prev === 10 ? 20 : 0))}
-                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-colors ${
-                    discountPercent > 0
-                      ? "bg-rose-500/15 border-rose-500/40 text-rose-600"
-                      : "bg-muted/50 border-border/70 text-muted-foreground hover:text-foreground"
-                  }`}
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-colors ${discountPercent > 0
+                    ? "bg-rose-500/15 border-rose-500/40 text-rose-600"
+                    : "bg-muted/50 border-border/70 text-muted-foreground hover:text-foreground"
+                    }`}
                 >
                   %{discountPercent > 0 ? discountPercent : "خصم"}
                 </button>
@@ -1473,11 +1473,10 @@ export const OfflinePosView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setApplyVat((prev) => !prev)}
-                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${
-                    applyVat
-                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 shadow-2xs"
-                      : "bg-muted/40 border-border/70 text-muted-foreground opacity-75 hover:opacity-100"
-                  }`}
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${applyVat
+                    ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 shadow-2xs"
+                    : "bg-muted/40 border-border/70 text-muted-foreground opacity-75 hover:opacity-100"
+                    }`}
                 >
                   {applyVat ? "ضريبة 14%" : "بدون ضريبة"}
                 </button>
@@ -1488,11 +1487,10 @@ export const OfflinePosView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setPaymentMethod("cash")}
-                className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${
-                  paymentMethod === "cash"
-                    ? "bg-emerald-500/15 border-emerald-500/50 text-emerald-800 dark:text-emerald-300 font-black shadow-xs ring-1 ring-emerald-500/30"
-                    : "border-border/70 bg-card hover:bg-muted text-muted-foreground"
-                }`}
+                className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${paymentMethod === "cash"
+                  ? "bg-emerald-500/15 border-emerald-500/50 text-emerald-800 dark:text-emerald-300 font-black shadow-xs ring-1 ring-emerald-500/30"
+                  : "border-border/70 bg-card hover:bg-muted text-muted-foreground"
+                  }`}
               >
                 <span>💵</span>
                 <span className="text-[10px] truncate">كاش (F4)</span>
@@ -1501,11 +1499,10 @@ export const OfflinePosView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setPaymentMethod("card")}
-                className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${
-                  paymentMethod === "card"
-                    ? "bg-blue-500/15 border-blue-500/50 text-blue-800 dark:text-blue-300 font-black shadow-xs ring-1 ring-blue-500/30"
-                    : "border-border/70 bg-card hover:bg-muted text-muted-foreground"
-                }`}
+                className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${paymentMethod === "card"
+                  ? "bg-blue-500/15 border-blue-500/50 text-blue-800 dark:text-blue-300 font-black shadow-xs ring-1 ring-blue-500/30"
+                  : "border-border/70 bg-card hover:bg-muted text-muted-foreground"
+                  }`}
               >
                 <span>💳</span>
                 <span className="text-[10px] truncate">فيزا (F5)</span>
@@ -1514,11 +1511,10 @@ export const OfflinePosView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setPaymentMethod("wallet")}
-                className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${
-                  paymentMethod === "wallet"
-                    ? "bg-purple-500/15 border-purple-500/50 text-purple-800 dark:text-purple-300 font-black shadow-xs ring-1 ring-purple-500/30"
-                    : "border-border/70 bg-card hover:bg-muted text-muted-foreground"
-                }`}
+                className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${paymentMethod === "wallet"
+                  ? "bg-purple-500/15 border-purple-500/50 text-purple-800 dark:text-purple-300 font-black shadow-xs ring-1 ring-purple-500/30"
+                  : "border-border/70 bg-card hover:bg-muted text-muted-foreground"
+                  }`}
               >
                 <span>📱</span>
                 <span className="text-[10px] truncate">محفظة (F6)</span>
@@ -1527,11 +1523,10 @@ export const OfflinePosView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setPaymentMethod("voucher")}
-                className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${
-                  paymentMethod === "voucher"
-                    ? "bg-rose-500/15 border-rose-500/50 text-rose-800 dark:text-rose-300 font-black shadow-xs ring-1 ring-rose-500/30"
-                    : "border-border/70 bg-card hover:bg-muted text-muted-foreground"
-                }`}
+                className={`py-1 px-1 rounded-xl text-xs font-bold flex items-center justify-center gap-1 border transition-all cursor-pointer ${paymentMethod === "voucher"
+                  ? "bg-rose-500/15 border-rose-500/50 text-rose-800 dark:text-rose-300 font-black shadow-xs ring-1 ring-rose-500/30"
+                  : "border-border/70 bg-card hover:bg-muted text-muted-foreground"
+                  }`}
               >
                 <span>🎟️</span>
                 <span className="text-[10px] truncate">وفرها (F7)</span>
@@ -1647,7 +1642,7 @@ export const OfflinePosView: React.FC = () => {
         />
       )}
 
-      
+
       {/* ========================================================================= */}
       {/* MY ORDERS MODAL ("طلباتي")                                                */}
       {/* ========================================================================= */}
@@ -1867,6 +1862,121 @@ export const OfflinePosView: React.FC = () => {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Full-Screen Operating Hours Gate (Offline POS React) */}
+      {!isTerminalLocked && !offlineHoursStatus.allowed && (
+        <div
+          className={`fixed inset-0 z-[9999] flex items-center justify-center backdrop-blur-md p-4 ${
+            offlineHoursStatus.reason === "not_started" ? "bg-slate-950/90" : "bg-slate-950/95"
+          }`}
+          role="dialog"
+          aria-modal="true"
+        >
+          {offlineHoursStatus.reason === "not_started" ? (
+            <div className="w-full max-w-lg rounded-3xl border border-amber-500/35 bg-card p-8 text-center shadow-2xl space-y-6">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-500 border border-amber-500/30">
+                <Clock className="h-8 w-8" />
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="text-2xl font-black text-foreground">
+                  {lang === "ar" ? "الفترة الصباحية لم تبدأ بعد" : "Morning Shift Has Not Started Yet"}
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  {lang === "ar"
+                    ? "لا يمكن فتح الكاشير أو تسجيل أوردرات قبل بدء موعد العمل الرسمي"
+                    : "POS cannot accept orders before scheduled opening time"}
+                </p>
+              </div>
+              <div className="flex items-center justify-center gap-2.5 font-mono" dir="ltr">
+                <div className="w-20 rounded-2xl border border-amber-500/30 bg-amber-500/10 py-3">
+                  <div className="text-3xl font-black text-foreground">{offlineHoursStatus.hoursRemaining}</div>
+                  <div className="text-[10px] font-sans font-semibold text-muted-foreground">{lang === "ar" ? "ساعة" : "HRS"}</div>
+                </div>
+                <span className="text-2xl font-black text-amber-500">:</span>
+                <div className="w-20 rounded-2xl border border-amber-500/30 bg-amber-500/10 py-3">
+                  <div className="text-3xl font-black text-foreground">{offlineHoursStatus.minutesRemaining}</div>
+                  <div className="text-[10px] font-sans font-semibold text-muted-foreground">{lang === "ar" ? "دقيقة" : "MIN"}</div>
+                </div>
+                <span className="text-2xl font-black text-amber-500">:</span>
+                <div className="w-20 rounded-2xl border border-amber-500/30 bg-amber-500/10 py-3">
+                  <div className="text-3xl font-black text-amber-600">{offlineHoursStatus.secondsRemaining}</div>
+                  <div className="text-[10px] font-sans font-semibold text-muted-foreground">{lang === "ar" ? "ثانية" : "SEC"}</div>
+                </div>
+              </div>
+              <div className="rounded-2xl border border-border/70 bg-muted/40 p-4 text-xs space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">{lang === "ar" ? "الفرع" : "Branch"}</span>
+                  <span className="font-bold text-foreground">{activeBranchName}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">{lang === "ar" ? "موعد العمل الرسمي" : "Scheduled Hours"}</span>
+                  <span className="font-mono font-bold text-foreground">{offlineHoursStatus.opensAt} — {offlineHoursStatus.closesAt}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">{lang === "ar" ? "الوقت الآن (القاهرة)" : "Current Time"}</span>
+                  <span className="font-mono font-bold text-amber-600">{offlineHoursStatus.currentTimeWithSeconds}</span>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setLiveHoursNow(new Date())}
+                  className="rounded-2xl border border-border bg-muted/60 px-4 py-3 text-sm font-bold text-foreground hover:bg-muted"
+                >
+                  {lang === "ar" ? "تحديث الموعد" : "Refresh"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsTerminalLocked(true)}
+                  className="rounded-2xl bg-slate-900 px-4 py-3 text-sm font-bold text-white hover:bg-slate-800"
+                >
+                  {lang === "ar" ? "تسجيل خروج" : "Logout"}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="w-full max-w-lg rounded-3xl border border-rose-500/40 bg-card p-8 text-center shadow-2xl space-y-6">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-600 border border-rose-500/30">
+                <Lock className="h-8 w-8" />
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="text-2xl font-black text-foreground">
+                  {lang === "ar" ? "تم انتهاء موعد العمل" : "Operating Hours Have Ended"}
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  {lang === "ar"
+                    ? "تم إغلاق نقطة البيع تلقائياً ولا يمكن عمل أي أوردر جديد"
+                    : "POS is closed automatically and no new orders can be created"}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-border/70 bg-muted/40 p-4 text-xs space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">{lang === "ar" ? "الفرع" : "Branch"}</span>
+                  <span className="font-bold text-foreground">{activeBranchName}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">{lang === "ar" ? "موعد الإغلاق" : "Closing Time"}</span>
+                  <span className="font-mono font-bold text-rose-600">{offlineHoursStatus.closesAt}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">{lang === "ar" ? "الوقت الآن (القاهرة)" : "Current Time"}</span>
+                  <span className="font-mono font-bold text-rose-600">{offlineHoursStatus.currentTimeWithSeconds}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsTerminalLocked(true);
+                  try { window.close(); } catch {}
+                }}
+                className="w-full rounded-2xl bg-rose-600 px-5 py-3.5 text-sm font-black text-white shadow-lg hover:bg-rose-700"
+              >
+                {lang === "ar" ? "إغلاق الكاشير وتسجيل الخروج" : "Close POS & Sign Out"}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

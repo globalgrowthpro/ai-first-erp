@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { ShieldAlert, Building2, ShieldCheck, Users, Radio } from "lucide-react";
+import { ShieldAlert, Building2, ShieldCheck, Users, Radio, Clock } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import { useAuthStore } from "@/lib/auth-store";
+import { canManageBranchOperatingHours } from "@/lib/pos-business-day-store";
 import { Btn, PageHeader } from "@/components/kit";
 import { TabOverflowBar } from "@/components/ui/TabOverflowBar";
 import { CompanyBrandingSettings } from "@/components/settings/CompanyBrandingSettings";
@@ -9,6 +11,7 @@ import { UsersManagement } from "@/components/settings/UsersManagement";
 import { GatewaySettings } from "@/components/settings/GatewaySettings";
 import { SecurityCenter } from "@/components/settings/SecurityCenter";
 import { RolesSecurityMatrix } from "@/components/settings/RolesSecurityMatrix";
+import { BranchOperatingHoursManager } from "@/components/settings/BranchOperatingHoursManager";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({
@@ -27,7 +30,9 @@ export const Route = createFileRoute("/settings")({
 
 function Settings() {
   const { t, pick } = useI18n();
-  const [activeTab, setActiveTab] = useState<"branding" | "users" | "roles" | "gateways" | "security">("branding");
+  const { currentUser } = useAuthStore();
+  const canEditHours = canManageBranchOperatingHours(currentUser);
+  const [activeTab, setActiveTab] = useState<"branding" | "users" | "roles" | "branch_hours" | "gateways" | "security">("branding");
 
   return (
     <div className="space-y-6">
@@ -61,6 +66,15 @@ function Settings() {
               icon: <ShieldCheck className="size-4" />,
               label: t("rolesAndSecurity"),
             },
+            ...(canEditHours
+              ? [
+                  {
+                    id: "branch_hours",
+                    icon: <Clock className="size-4 text-blue-600" />,
+                    label: pick("مواعيد فتح وإغلاق الفروع (IT)", "Branch Hours (IT)"),
+                  },
+                ]
+              : []),
             {
               id: "gateways",
               icon: <Radio className="size-4" />,
@@ -89,6 +103,9 @@ function Settings() {
 
       {/* Tab 5: Enterprise Security & OWASP Center */}
       {activeTab === "security" && <SecurityCenter />}
+
+      {/* Tab 6: All Branches Operating Hours (IT Manager Only) */}
+      {activeTab === "branch_hours" && <BranchOperatingHoursManager />}
     </div>
   );
 }
