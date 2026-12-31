@@ -621,10 +621,33 @@ export const OfflinePosView: React.FC = () => {
     setTenderAmount(finalTotal);
   }, [finalTotal]);
 
+  const lastOfflineOrderAtRef = useRef<number>(0);
+  const ORDER_COOLDOWN_MS = 15000;
+  const [cooldownLeftSec, setCooldownLeftSec] = useState<number>(0);
+
+  useEffect(() => {
+    if (cooldownLeftSec <= 0) return;
+    const t = setTimeout(() => setCooldownLeftSec((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [cooldownLeftSec]);
+
   // Checkout handling
   const handleCheckout = async () => {
     if (isTerminalLocked || cart.length === 0 || isCheckingOut) return;
     if (!offlineHoursStatus.allowed) return;
+    const elapsedMs = Date.now() - lastOfflineOrderAtRef.current;
+    if (lastOfflineOrderAtRef.current > 0 && elapsedMs < ORDER_COOLDOWN_MS) {
+      const waitSec = Math.ceil((ORDER_COOLDOWN_MS - elapsedMs) / 1000);
+      setCooldownLeftSec(waitSec);
+      alert(
+        lang === "ar"
+          ? `يرجى الانتظار ${waitSec} ثانية قبل تسجيل الأوردر التالي لمنع التكرار`
+          : `Please wait ${waitSec}s before submitting the next order`
+      );
+      return;
+    }
+    lastOfflineOrderAtRef.current = Date.now();
+    setCooldownLeftSec(15);
     setIsCheckingOut(true);
 
     try {

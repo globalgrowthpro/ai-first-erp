@@ -96,15 +96,22 @@ export const PLATFORM_NAMES_MAP: Record<string, { ar: string; en: string; icon: 
 export const PAYMENT_METHOD_NAMES_MAP: Record<string, { ar: string; en: string; icon: string }> = {
   cash: { ar: "نقداً (كاش)", en: "Cash", icon: "💵" },
   card: { ar: "فيزا / شبكة", en: "Card POS", icon: "💳" },
+  visa: { ar: "فيزا", en: "Visa", icon: "💳" },
   visa_bank_misr: { ar: "فيزا بنك مصر", en: "Visa Bank Misr", icon: "🏦" },
   visa_talabat: { ar: "فيزا طلبات", en: "Visa Talabat", icon: "🛵" },
+  bank_transfer: { ar: "تحويل بنكي", en: "Bank Transfer", icon: "🏦" },
+  instapay: { ar: "إنستاباي", en: "InstaPay", icon: "⚡" },
   wallet: { ar: "إنستاباي / محفظة", en: "InstaPay / Wallet", icon: "📱" },
+  vodafone_cash: { ar: "فودافون كاش", en: "Vodafone Cash", icon: "📱" },
   waffarha_voucher: { ar: "قسيمة وفرها", en: "Waffarha Voucher", icon: "🎟️" },
+  waffarha: { ar: "وفرها", en: "Waffarha", icon: "🎟️" },
   talabat: { ar: "تطبيق طلبات", en: "Talabat App", icon: "🛵" },
   split: { ar: "دفع مجزأ", en: "Split Payment", icon: "🔄" },
   fawry: { ar: "فوري / أمان", en: "Fawry Pay", icon: "⚡" },
   credit: { ar: "آجل / حساب عميل", en: "Customer Credit", icon: "🏢" },
   valu: { ar: "تقسيط فاليو", en: "ValU BNPL", icon: "🛍️" },
+  custom_1798313018345: { ar: "فيزا", en: "Visa", icon: "💳" },
+  custom_1798315874844: { ar: "إنستاباي", en: "InstaPay", icon: "⚡" },
 };
 
 // Cached Intl formatter (avoids thousands of expensive Intl.DateTimeFormat allocations per fetch)

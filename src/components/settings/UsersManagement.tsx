@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import {
   systemPages,
   systemActions,
+  ACTION_CATEGORY_LABELS,
   type UserItem,
   type DepartmentItem,
   type PositionItem,
@@ -1218,118 +1219,131 @@ export function UsersManagement() {
         </div>
       )}
 
-      {/* VIEW 2: DEPARTMENTS */}
+      {/* VIEW 2: DEPARTMENTS (Table View by Default) */}
       {activeTab === "departments" && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {deptList.map((dept) => {
-            const deptPositions = posList.filter((p) => p.departmentId === dept.id);
-            const deptUsers = usersList.filter((u) => u.departmentId === dept.id);
-            const managerUser = deptUsers.find((u) => u.status === "active");
-            const managerName = managerUser
-              ? pick(managerUser.name.ar, managerUser.name.en)
-              : pick(dept.manager?.ar || "—", dept.manager?.en || "—");
+        <div className="surface-panel rounded-xl overflow-hidden border border-border/80">
+          <div className="overflow-x-auto">
+            <table className="w-full text-start text-xs">
+              <thead className="border-b border-border bg-muted/50 text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-3 text-start font-bold w-12">#</th>
+                  <th className="px-4 py-3 text-start font-bold whitespace-nowrap">
+                    {lang === "ar" ? "الكود" : "Code"}
+                  </th>
+                  <th className="px-4 py-3 text-start font-bold whitespace-nowrap">
+                    {lang === "ar" ? "القسم / الإدارة" : "Department"}
+                  </th>
+                  <th className="px-4 py-3 text-start font-bold whitespace-nowrap">
+                    {lang === "ar" ? "المدير المسؤول" : "Department Head"}
+                  </th>
+                  <th className="px-4 py-3 text-start font-bold whitespace-nowrap">
+                    {lang === "ar" ? "الأعضاء" : "Staff"}
+                  </th>
+                  <th className="px-4 py-3 text-start font-bold">
+                    {lang === "ar" ? "المسميات الوظيفية التابعة" : "Designated Job Titles"}
+                  </th>
+                  <th className="px-4 py-3 text-start font-bold whitespace-nowrap">
+                    {lang === "ar" ? "الإجراءات" : "Actions"}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {deptList.map((dept, idx) => {
+                  const deptPositions = posList.filter((p) => p.departmentId === dept.id);
+                  const deptUsers = usersList.filter((u) => u.departmentId === dept.id);
+                  const managerUser = deptUsers.find((u) => u.status === "active");
+                  const managerName = managerUser
+                    ? pick(managerUser.name.ar, managerUser.name.en)
+                    : pick(dept.manager?.ar || "—", dept.manager?.en || "—");
 
-            return (
-              <div
-                key={dept.id}
-                className="surface-panel rounded-xl p-5 flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2 border-b border-border/60 pb-3">
-                    <div>
-                      <span className="font-mono text-xs font-bold px-2 py-0.5 bg-muted rounded">
-                        {dept.code}
-                      </span>
-                      <h3 className="font-bold text-base mt-2">
-                        {pick(dept.name.ar, dept.name.en)}
-                      </h3>
-                    </div>
-                    <Building2 className="w-6 h-6 text-primary shrink-0" />
-                  </div>
-
-                  <div className="py-3 space-y-2 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="text-muted-foreground font-semibold">
-                        {lang === "ar" ? "المدير المسؤول:" : "Department Head:"}
-                      </span>
-                      <span className="font-bold">{managerName}</span>
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                      <span className="text-muted-foreground font-semibold">
-                        {lang === "ar" ? "فريق العمل والموظفين:" : "Headcount / Staff:"}
-                      </span>
-                      <span className="font-mono font-bold px-2 py-0.5 bg-muted rounded">
-                        {deptUsers.length} {lang === "ar" ? "أعضاء" : "members"}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Positions under this department */}
-                  <div className="mt-2 pt-2 border-t border-border/40">
-                    <p className="text-[11px] font-bold text-muted-foreground uppercase mb-1.5">
-                      {lang === "ar" ? "المسميات الوظيفية التابعة:" : "Designated Job Titles:"}
-                    </p>
-                    <div className="flex flex-wrap gap-1">
-                      {deptPositions.map((pos) => (
-                        <span
-                          key={pos.id}
-                          className="px-2 py-0.5 bg-secondary text-secondary-foreground rounded text-[11px] font-medium"
-                        >
-                          {pick(pos.title.ar, pos.title.en)}
+                  return (
+                    <tr key={dept.id} className="hover:bg-muted/30 transition-colors align-top">
+                      <td className="px-4 py-3 font-mono text-muted-foreground">{idx + 1}</td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className="font-mono text-xs font-bold px-2 py-0.5 bg-muted rounded">
+                          {dept.code}
                         </span>
-                      ))}
-                      {deptPositions.length === 0 && (
-                        <span className="text-[10px] text-muted-foreground italic">
-                          {lang === "ar" ? "لا توجد وظائف مخصصة" : "No positions assigned"}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <Building2 className="w-4 h-4 text-primary shrink-0" />
+                          <span className="font-bold text-foreground">
+                            {pick(dept.name.ar, dept.name.en)}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap font-semibold text-foreground">
+                        {managerName}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className="font-mono font-bold px-2 py-0.5 bg-muted rounded">
+                          {deptUsers.length} {lang === "ar" ? "أعضاء" : "members"}
                         </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-4 pt-3 border-t border-border/50 flex items-center justify-between text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDeleteTarget({
-                        kind: "dept",
-                        id: dept.id,
-                        label: pick(dept.name.ar, dept.name.en),
-                      })
-                    }
-                    className="inline-flex items-center gap-1 font-bold text-destructive hover:underline"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    {lang === "ar" ? "حذف" : "Delete"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditingDept(dept)}
-                    className="inline-flex items-center gap-1 font-bold text-primary hover:underline"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                    {lang === "ar" ? "تعديل" : "Edit"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDeptFilter(dept.id);
-                      setActiveTab("users");
-                    }}
-                    className="font-bold text-primary hover:underline flex items-center gap-1"
-                  >
-                    {lang === "ar" ? "عرض الموظفين" : "Filter Users"}
-                    {lang === "ar" ? (
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                    ) : (
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1 max-w-md">
+                          {deptPositions.map((pos) => (
+                            <span
+                              key={pos.id}
+                              className="px-2 py-0.5 bg-secondary text-secondary-foreground rounded text-[11px] font-medium"
+                            >
+                              {pick(pos.title.ar, pos.title.en)}
+                            </span>
+                          ))}
+                          {deptPositions.length === 0 && (
+                            <span className="text-[10px] text-muted-foreground italic">
+                              {lang === "ar" ? "لا توجد وظائف مخصصة" : "No positions assigned"}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <div className="flex items-center gap-3 text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDeptFilter(dept.id);
+                              setActiveTab("users");
+                            }}
+                            className="font-bold text-primary hover:underline flex items-center gap-0.5"
+                          >
+                            {lang === "ar" ? "عرض الموظفين" : "Users"}
+                            {lang === "ar" ? (
+                              <ChevronLeft className="w-3.5 h-3.5" />
+                            ) : (
+                              <ChevronRight className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingDept(dept)}
+                            className="inline-flex items-center gap-1 font-bold text-primary hover:underline"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                            {lang === "ar" ? "تعديل" : "Edit"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDeleteTarget({
+                                kind: "dept",
+                                id: dept.id,
+                                label: pick(dept.name.ar, dept.name.en),
+                              })
+                            }
+                            className="inline-flex items-center gap-1 font-bold text-destructive hover:underline"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            {lang === "ar" ? "حذف" : "Delete"}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -2727,15 +2741,22 @@ function UserFormModal({
   const applyRoleDefaults = (role: UserItem["role"]) => {
     const matchedRole = (rolesList || []).find((r) => r.key === role);
     if (matchedRole) {
+      const resolvedPages = matchedRole.allowedPages?.includes("*")
+        ? systemPages.map((p) => p.path)
+        : [...(matchedRole.allowedPages || [])];
+      const resolvedActions = matchedRole.allowedActions?.includes("*")
+        ? systemActions.map((a) => a.id)
+        : [...(matchedRole.allowedActions || [])];
       setFormData((prev) => ({
         ...prev,
-        allowedPages: [...(matchedRole.allowedPages || [])],
-        allowedActions: [...(matchedRole.allowedActions || [])],
+        role,
+        allowedPages: resolvedPages,
+        allowedActions: resolvedActions,
       }));
       toast.success(
         lang === "ar"
-          ? `تم تطبيق صلاحيات دور "${matchedRole.name.ar || matchedRole.key}"`
-          : `Applied permissions for "${matchedRole.name.en || matchedRole.key}"`
+          ? `تم تطبيق صلاحيات دور "${matchedRole.name.ar || matchedRole.key}" (${resolvedPages.length} صفحة · ${resolvedActions.length} عملية)`
+          : `Applied permissions for "${matchedRole.name.en || matchedRole.key}" (${resolvedPages.length} pages · ${resolvedActions.length} actions)`
       );
       return;
     }
@@ -3103,7 +3124,8 @@ function UserFormModal({
                         value={formData.role}
                         onChange={(val) => {
                           const newRole = val as UserItem["role"];
-                          setFormData({ ...formData, role: newRole });
+                          setFormData((prev) => ({ ...prev, role: newRole }));
+                          applyRoleDefaults(newRole);
                         }}
                         searchPlaceholder={lang === "ar" ? "ابحث عن الدور..." : "Search role..."}
                         emptyText={lang === "ar" ? "لا توجد نتائج" : "No matching roles"}
@@ -3710,12 +3732,20 @@ function UserFormModal({
                       onChange={(e) => setActionCategory(e.target.value)}
                       className="text-xs rounded-lg border border-border/80 bg-background px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
                     >
-                      <option value="all">{lang === "ar" ? "جميع الأقسام" : "All Categories"}</option>
-                      {actionCategories.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat}
-                        </option>
-                      ))}
+                      <option value="all">
+                        {lang === "ar"
+                          ? `جميع الأقسام (${systemActions.length})`
+                          : `All Modules (${systemActions.length})`}
+                      </option>
+                      {actionCategories.map((cat) => {
+                        const meta = ACTION_CATEGORY_LABELS[cat as keyof typeof ACTION_CATEGORY_LABELS];
+                        const catCount = systemActions.filter((a) => a.category === cat).length;
+                        return (
+                          <option key={cat} value={cat}>
+                            {meta ? (lang === "ar" ? meta.ar : meta.en) : cat} ({catCount})
+                          </option>
+                        );
+                      })}
                     </select>
                     <button
                       type="button"

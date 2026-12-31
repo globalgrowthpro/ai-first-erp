@@ -1557,6 +1557,18 @@ export interface SystemAction {
   category: "sales" | "purchases" | "accounting" | "inventory" | "admin" | "ai" | "hr" | "support" | "fleet";
 }
 
+export const ACTION_CATEGORY_LABELS: Record<SystemAction["category"], Bi> = {
+  sales: { ar: "المبيعات ونقاط البيع والفروع", en: "Sales, POS & Branches" },
+  purchases: { ar: "المشتريات والموردون", en: "Purchases & Suppliers" },
+  accounting: { ar: "المحاسبة والمالية والتقارير", en: "Accounting, Finance & Reports" },
+  inventory: { ar: "المخزون والمطبخ المركزي", en: "Inventory & Central Kitchen" },
+  fleet: { ar: "التوصيل والأسطول", en: "Dispatch & Fleet" },
+  hr: { ar: "الموارد البشرية والرواتب", en: "HR & Payroll" },
+  support: { ar: "الدعم الفني والتذاكر", en: "Helpdesk & Support" },
+  ai: { ar: "الذكاء الاصطناعي والأتمتة", en: "AI & Automation" },
+  admin: { ar: "الإدارة والصلاحيات والأمان", en: "Admin, Roles & Security" },
+};
+
 const BASE_SYSTEM_ACTIONS: SystemAction[] = [
   { id: "invoice.create", name: { ar: "إنشاء واعتماد فواتير بيع", en: "Create Sales Invoices" }, category: "sales" },
   { id: "invoice.delete", name: { ar: "حذف أو إلغاء الفواتير المصدرة", en: "Delete/Void Invoices" }, category: "sales" },
@@ -1595,23 +1607,62 @@ const BASE_SYSTEM_ACTIONS: SystemAction[] = [
 export const systemActions: SystemAction[] = (() => {
   const seen = new Set(BASE_SYSTEM_ACTIONS.map((a) => a.id));
   const list = [...BASE_SYSTEM_ACTIONS];
+
+  const resolveCategory = (nav: (typeof SIDEBAR_NAV_CONFIG)[number]): SystemAction["category"] => {
+    const slug = nav.to.replace(/^\//, "").toLowerCase();
+    if (nav.adminOnly || slug.includes("settings") || slug.includes("users") || slug.includes("audit") || slug.includes("activity") || slug.includes("approvals")) {
+      return "admin";
+    }
+    if (slug.includes("ai")) return "ai";
+    if (slug.includes("helpdesk") || slug.includes("ticket") || slug.includes("support")) return "support";
+    if (slug.includes("hr") || slug.includes("payroll") || slug.includes("attendance") || slug.includes("leave") || slug.includes("employee")) return "hr";
+    if (slug.includes("dispatch") || slug.includes("fleet") || slug.includes("driver")) return "fleet";
+    if (slug.includes("purchase") || slug.includes("supplier") || slug.includes("vendor")) return "purchases";
+    if (slug.includes("inventory") || slug.includes("stock") || slug.includes("warehouse") || slug.includes("manufactur") || slug.includes("kitchen") || slug.includes("wastage")) return "inventory";
+    if (slug.includes("account") || slug.includes("treasury") || slug.includes("expense") || slug.includes("finance") || slug.includes("report") || slug.includes("bank")) return "accounting";
+    return "sales";
+  };
+
+  const CRUD_OPS: Array<{ key: "create" | "edit" | "delete" | "import" | "export"; ar: string; en: string }> = [
+    { key: "create", ar: "إضافة", en: "Add" },
+    { key: "edit", ar: "تعديل", en: "Edit" },
+    { key: "delete", ar: "حذف", en: "Delete" },
+    { key: "import", ar: "استيراد", en: "Import" },
+    { key: "export", ar: "تصدير", en: "Export" },
+  ];
+
   for (const nav of SIDEBAR_NAV_CONFIG) {
     if (nav.to === "/") continue;
     const slug = nav.to.replace(/^\//, "").replace(/[^a-z0-9]+/gi, "_");
-    const actionId = `${slug}.access`;
-    if (!seen.has(actionId)) {
-      seen.add(actionId);
+    const category = resolveCategory(nav);
+
+    const accessId = `${slug}.access`;
+    if (!seen.has(accessId)) {
+      seen.add(accessId);
       list.push({
-        id: actionId,
+        id: accessId,
         name: { ar: `الوصول إلى: ${nav.name.ar}`, en: `Access: ${nav.name.en}` },
-        category: nav.adminOnly ? "admin" : "sales",
+        category,
       });
+    }
+
+    for (const op of CRUD_OPS) {
+      const actionId = `${slug}.${op.key}`;
+      if (!seen.has(actionId)) {
+        seen.add(actionId);
+        list.push({
+          id: actionId,
+          name: { ar: `${op.ar}: ${nav.name.ar}`, en: `${op.en}: ${nav.name.en}` },
+          category,
+        });
+      }
     }
   }
   return list;
 })();
 
 export type AppUserRole =
+  | "superadmin"
   | "admin"
   | "hr"
   | "accountant"
@@ -1645,12 +1696,21 @@ export interface RoleItem {
 
 export const defaultRoles: RoleItem[] = [
   {
+    id: "role-superadmin",
+    key: "superadmin",
+    name: { ar: "سوبر أدمين (صلاحيات كاملة دائمة)", en: "Super Admin (Full Immutable Access)" },
+    description: { ar: "أعلى صلاحية في النظام — تحكم كامل بجميع الصفحات والعمليات وتعديل صلاحيات Admin", en: "Highest privilege level — unconditional full access and control over Admin permissions" },
+    allowedPages: ["*"],
+    allowedActions: ["*"],
+    isSystem: true,
+  },
+  {
     id: "role-admin",
     key: "admin",
     name: { ar: "مدير نظام / إدارة عليا", en: "Admin (System Administrator)" },
-    description: { ar: "كامل صلاحيات التحكم بجميع الموديلات والإعدادات والحسابات", en: "Full administrative privileges over all ERP modules and records" },
-    allowedPages: ["*"],
-    allowedActions: ["*"],
+    description: { ar: "صلاحيات إدارية قابلة للتخصيص بالكامل من خلال السوبر أدمين", en: "Administrative privileges customizable by Super Admin" },
+    allowedPages: systemPages.map((p) => p.path),
+    allowedActions: systemActions.map((a) => a.id),
     isSystem: true,
   },
   {
@@ -1669,6 +1729,96 @@ export const defaultRoles: RoleItem[] = [
     description: { ar: "إدارة قيود اليومية، شجرة الحسابات، الضرائب، والتقارير المالية", en: "Journal entries, chart of accounts, financial statements, and ledger auditing" },
     allowedPages: ["/", "/accounting", "/sales", "/purchases", "/reports", "/audit"],
     allowedActions: ["payment.approve", "accounting.edit", "reports.export", "invoice.create"],
+    isSystem: true,
+  },
+  {
+    id: "role-treasury-accountant",
+    key: "treasury_accountant",
+    name: { ar: "محاسب خزنة", en: "Treasury Accountant" },
+    description: { ar: "إدارة الخزينة والبنوك، التحصيلات، تسوية ورديات الكاشير، ومراجعة النقدية", en: "Cash safes, banks, collections, POS shift settlement, and cash reconciliation" },
+    allowedPages: ["/", "/treasury", "/accounting", "/pos-shifts", "/branch-sales", "/reports"],
+    allowedActions: ["payment.approve", "reports.export"],
+    isSystem: true,
+  },
+  {
+    id: "role-revenue-accountant",
+    key: "revenue_accountant",
+    name: { ar: "محاسب ايرادات", en: "Revenue Accountant" },
+    description: { ar: "متابعة ومطابقة إيرادات الفروع والمبيعات، الكاش والفيزا والتطبيقات، وتقارير التحصيل", en: "Track and reconcile branch sales revenue, cash/card/aggregator settlements, and collections" },
+    allowedPages: ["/", "/accounting", "/treasury", "/pos-shifts", "/branch-sales", "/sales", "/sales-analysis", "/reports"],
+    allowedActions: ["reports.export"],
+    isSystem: true,
+  },
+  {
+    id: "role-audit-accountant",
+    key: "audit_accountant",
+    name: { ar: "محاسب مراجع", en: "Audit Accountant" },
+    description: { ar: "مراجعة القيود المحاسبية، تقفيلات اليومية وجرد الفئات، وسجل التدقيق والتقارير", en: "Review journal entries, daily closings, cash counts, audit logs, and reports" },
+    allowedPages: ["/", "/accounting", "/treasury", "/pos-shifts", "/branch-sales", "/sales", "/purchases", "/reports", "/audit", "/approvals"],
+    allowedActions: ["reports.export"],
+    isSystem: true,
+  },
+  {
+    id: "role-accounting-manager",
+    key: "accounting_manager",
+    name: { ar: "مدير حسابات", en: "Accounting Manager" },
+    description: { ar: "الإشراف الكامل على الحسابات والخزينة والأصول واعتماد المصاريف والتقفيلات المالية", en: "Full oversight of accounting, treasury, assets, expense approvals, and financial closings" },
+    allowedPages: ["/", "/approvals", "/accounting", "/treasury", "/assets", "/pos-shifts", "/branch-sales", "/branch-expenses", "/sales", "/purchases", "/partners", "/reports", "/audit"],
+    allowedActions: ["payment.approve", "accounting.edit", "reports.export", "invoice.create", "purchase.create"],
+    isSystem: true,
+  },
+  {
+    id: "role-cfo",
+    key: "cfo",
+    name: { ar: "المدير المالي (CFO)", en: "CFO (Chief Financial Officer)" },
+    description: { ar: "الإشراف التنفيذي على الإدارة المالية، الاعتمادات، التقارير الربحية، والميزانية", en: "Executive oversight of finance, approvals, profitability, and budgeting" },
+    allowedPages: ["/", "/approvals", "/accounting", "/treasury", "/assets", "/pos-shifts", "/branch-sales", "/branch-expenses", "/sales", "/sales-analysis", "/purchases", "/partners", "/reports", "/audit", "/todo"],
+    allowedActions: ["payment.approve", "accounting.edit", "reports.export", "invoice.create", "purchase.create"],
+    isSystem: true,
+  },
+  {
+    id: "role-it-manager",
+    key: "it_manager",
+    name: { ar: "مدير تقنية المعلومات (IT Manager)", en: "IT Manager" },
+    description: { ar: "إدارة مواعيد فتح وإغلاق الفروع، المستخدمين، الصلاحيات، الأمان، والدعم الفني", en: "Manage branch operating hours, users, RBAC, security center, and IT support" },
+    allowedPages: ["/", "/settings", "/helpdesk", "/audit", "/pos-shifts", "/branches-users", "/ai", "/ai-modules", "/reports"],
+    allowedActions: ["pos.operating_hours.manage", "users.manage", "ai.configure", "reports.export"],
+    isSystem: true,
+  },
+  {
+    id: "role-operations-manager",
+    key: "operations_manager",
+    name: { ar: "مدير عمليات الفروع", en: "Operations Manager" },
+    description: { ar: "متابعة جميع الفروع، المبيعات، الكول سنتر، التوزيع، والمصنع المركزي", en: "Oversee all branches, retail sales, call center, dispatch, and central kitchen" },
+    allowedPages: ["/", "/approvals", "/branch-sales", "/branch-manager", "/pos-shifts", "/call-center", "/branch-call-center-orders", "/sales", "/sales-analysis", "/inventory", "/manufacturing", "/dispatch", "/reports", "/todo"],
+    allowedActions: ["reports.export", "stock.transfer", "payment.approve"],
+    isSystem: true,
+  },
+  {
+    id: "role-maintenance-manager",
+    key: "maintenance_manager",
+    name: { ar: "مدير التشغيل والصيانة", en: "Maintenance Manager" },
+    description: { ar: "إدارة الأصول والمعدات، بلاغات الأعطال والصيانة الفنية للفروع والمطبخ المركزي", en: "Manage company assets, equipment maintenance, and technical tickets" },
+    allowedPages: ["/", "/assets", "/helpdesk", "/inventory", "/todo", "/reports"],
+    allowedActions: ["reports.export"],
+    isSystem: true,
+  },
+  {
+    id: "role-inventory-controller",
+    key: "inventory_controller",
+    name: { ar: "مراقب مخزون وجرد", en: "Inventory Controller" },
+    description: { ar: "مراجعة الجرد الدوري، اعتمادات التحويلات والهالك، وضبط أرصدة الفروع والمخازن", en: "Audit stocktaking, approve transfers and wastage, and control stock levels" },
+    allowedPages: ["/", "/inventory", "/manufacturing", "/purchases", "/dispatch", "/reports", "/audit"],
+    allowedActions: ["stock.adjust", "stock.transfer", "stocktake.post", "reports.export"],
+    isSystem: true,
+  },
+  {
+    id: "role-payroll-officer",
+    key: "payroll_officer",
+    name: { ar: "أخصائي رواتب وشؤون موظفين", en: "Payroll & HR Specialist" },
+    description: { ar: "إدارة الحضور والانصراف، الإجازات، مسيرات الرواتب، وملفات الموظفين", en: "Manage attendance, leave requests, payroll runs, and employee records" },
+    allowedPages: ["/", "/hr", "/reports", "/todo"],
+    allowedActions: ["reports.export"],
     isSystem: true,
   },
   {

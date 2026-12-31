@@ -6807,7 +6807,29 @@
           const orderTotal = Number(order.total) || 0;
           const payMethod = normalizePaymentMethod(order.payMethod || "cash");
 
-          const buildPayload = (includeBizDay = true) => ({
+          const getOfflineSessionId = () => {
+            if (order.sessionId) return String(order.sessionId);
+            if (order.shiftNumber) return String(order.shiftNumber);
+            if (order.shiftId) return String(order.shiftId);
+            if (typeof activeShift !== "undefined" && activeShift) {
+              return String(activeShift.shiftNumber || activeShift.id || "");
+            }
+            try {
+              const sk = "wazeer_offline_pos_session_id";
+              let sid = sessionStorage.getItem(sk);
+              if (!sid) {
+                sid = `SES-OFF-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+                sessionStorage.setItem(sk, sid);
+              }
+              return sid;
+            } catch {
+              return `SES-OFF-${Date.now().toString(36).toUpperCase()}`;
+            }
+          };
+          const resolvedSessionId = getOfflineSessionId();
+          const exactOrderIso = order.createdAt || new Date().toISOString();
+
+          const buildPayload = (includeBizDay = true, includeAuditMeta = true) => ({
             order_number: order.id,
             ...(order.receiptNumber != null ? { receipt_number: Number(order.receiptNumber) } : {}),
             branch_id: branchId,
@@ -6826,8 +6848,9 @@
             tender_amount: Number(order.tenderAmount) || orderTotal,
             change_amount: Number(order.changeAmount) || 0,
             status: "completed",
-            created_at: order.createdAt || new Date().toISOString(),
-            ...(includeBizDay && isValidUuid(order.businessDayId) ? { business_day_id: order.businessDayId } : {})
+            created_at: exactOrderIso,
+            ...(includeBizDay && isValidUuid(order.businessDayId) ? { business_day_id: order.businessDayId } : {}),
+            ...(includeAuditMeta ? { pos_session_id: resolvedSessionId, client_recorded_at: exactOrderIso } : {})
           });
 
           // 0. Server-side pre-check: if this order_number ALREADY exists in Supabase, NEVER insert a duplicate
@@ -6920,10 +6943,25 @@
 
           if (!res.ok) {
             const errTxt = await res.text().catch(() => "");
-            order.syncError = `HTTP ${res.status}: ${errTxt.slice(0, 140)}`;
-            console.warn("Failed to insert pos_order to Supabase:", res.status, errTxt);
-            saveOrdersToStorage();
-            continue;
+            if (
+              res.status === 400 &&
+              (errTxt.includes("PGRST204") ||
+                errTxt.includes("42703") ||
+                /pos_session_id|client_recorded_at/i.test(errTxt))
+            ) {
+              res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/pos_orders`, {
+                method: "POST",
+                headers,
+                body: JSON.stringify(buildPayload(true, false))
+              });
+            }
+            if (!res.ok) {
+              const finalErrTxt = res.status === 400 ? await res.text().catch(() => errTxt) : errTxt;
+              order.syncError = `HTTP ${res.status}: ${finalErrTxt.slice(0, 140)}`;
+              console.warn("Failed to insert pos_order to Supabase:", res.status, finalErrTxt);
+              saveOrdersToStorage();
+              continue;
+            }
           }
 
           const insertedRows = await res.json().catch(() => []);
@@ -8681,10 +8719,19 @@
     let isCheckingOutOrder = false;
 
     // Checkout & Receipt Modal
+    let lastOfflineCheckoutMs = 0;
+    const POS_ORDER_COOLDOWN_MS = 15000;
+
     function checkoutOrder() {
       if (isCheckingOutOrder) return;
       if (isTerminalLocked) {
         lockTerminal();
+        return;
+      }
+      const elapsedMs = Date.now() - lastOfflineCheckoutMs;
+      if (lastOfflineCheckoutMs > 0 && elapsedMs < POS_ORDER_COOLDOWN_MS) {
+        const waitSec = Math.ceil((POS_ORDER_COOLDOWN_MS - elapsedMs) / 1000);
+        showToast(`⏳ يرجى الانتظار ${waitSec} ثانية قبل تسجيل الأوردر التالي لمنع التكرار`, "warning");
         return;
       }
       if (typeof checkStandaloneOperatingHours === "function") {
@@ -8694,6 +8741,7 @@
           return;
         }
       }
+      lastOfflineCheckoutMs = Date.now();
 
       if (!cart || cart.length === 0) {
         showToast("⚠️ سلة الطلبات فارغة! الرجاء اختيار صنف من القائمة أولاً لإتمام السداد والطباعة", "warning");

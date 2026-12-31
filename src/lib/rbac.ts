@@ -42,11 +42,11 @@ export function resolveRoleDefaults(roleKey: string): {
   roleLabel: Bi;
 } {
   const normalized = (roleKey || "employee").toLowerCase();
-  if (normalized === "admin") {
+  if (normalized === "superadmin") {
     return {
       allowedPages: ["*"],
       allowedActions: ["*"],
-      roleLabel: { ar: "مسؤول النظام العام", en: "System Administrator" },
+      roleLabel: { ar: "سوبر أدمين (صلاحيات كاملة دائمة)", en: "Super Admin" },
     };
   }
 
@@ -75,8 +75,12 @@ export function resolveRoleDefaults(roleKey: string): {
   };
 }
 
+export function isSuperAdmin(user?: RbacUserLike | null): boolean {
+  return Boolean(user && user.role === "superadmin");
+}
+
 export function getEffectiveAllowedPages(user: RbacUserLike): string[] {
-  if (user.role === "admin") return ["*"];
+  if (isSuperAdmin(user)) return ["*"];
   if (user.allowedPages && user.allowedPages.length > 0) {
     return user.allowedPages;
   }
@@ -84,7 +88,7 @@ export function getEffectiveAllowedPages(user: RbacUserLike): string[] {
 }
 
 export function getEffectiveAllowedActions(user: RbacUserLike): string[] {
-  if (user.role === "admin") return ["*"];
+  if (isSuperAdmin(user)) return ["*"];
   if (user.allowedActions && user.allowedActions.length > 0) {
     return user.allowedActions;
   }
@@ -93,25 +97,25 @@ export function getEffectiveAllowedActions(user: RbacUserLike): string[] {
 
 /**
  * Single source of truth for page access across sidebar, drawer, search, and route guard.
+ * Only `superadmin` has unconditional full access. `admin` obeys its assigned pages/actions.
  */
 export function canAccessPage(user: RbacUserLike, path: string): boolean {
   const normalizedPath = path === "/" ? "/" : path.replace(/\/$/, "");
-  const isAdmin = user.role === "admin";
+  if (isSuperAdmin(user)) return true;
 
-  // /branches-users is strictly Admin-only
+  const pages = getEffectiveAllowedPages(user);
+  if (pages.includes("*")) return true;
+
+  // /branches-users is strictly SuperAdmin or explicitly granted in allowedPages
   if (normalizedPath === "/branches-users") {
-    return isAdmin;
+    return pages.includes("/branches-users");
   }
-  if (isAdmin) return true;
 
   // Branch Managers must NOT access the full multi-branch Call Center workspace (/call-center).
   // They only get their branch-scoped incoming orders screen (/branch-call-center-orders).
   if (normalizedPath === "/call-center" && user.role === "branch_manager") {
     return false;
   }
-
-  const pages = getEffectiveAllowedPages(user);
-  if (pages.includes("*")) return true;
 
   if (pages.includes(normalizedPath)) return true;
 
@@ -124,7 +128,7 @@ export function canAccessPage(user: RbacUserLike, path: string): boolean {
     return true;
   }
   if (
-    normalizedPath === "/branch-manager" &&
+    (normalizedPath === "/branch-manager" || normalizedPath === "/branch-ops") &&
     (user.role === "branch_manager" || pages.includes("/branch-manager") || pages.includes("/branch-sales"))
   ) {
     return true;
@@ -152,9 +156,10 @@ export function canAccessPage(user: RbacUserLike, path: string): boolean {
 
 /**
  * Single source of truth for action-level permission checks.
+ * Only `superadmin` has unconditional full access. `admin` obeys its assigned actions.
  */
 export function canPerformAction(user: RbacUserLike, actionId: string): boolean {
-  if (user.role === "admin") return true;
+  if (isSuperAdmin(user)) return true;
   const actions = getEffectiveAllowedActions(user);
   if (actions.includes("*")) return true;
   return actions.includes(actionId);

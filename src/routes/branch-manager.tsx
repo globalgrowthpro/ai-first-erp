@@ -35,6 +35,8 @@ import { BRANCH_NAMES_MAP, PAYMENT_METHOD_NAMES_MAP, usePosOrdersStore, type Adm
 import { BusinessDayPanel } from "@/components/pos/BusinessDayPanel";
 import { CashierMonthlySalesReport } from "@/components/pos/CashierMonthlySalesReport";
 import { DayClosingReportView } from "@/components/pos/DayClosingReportView";
+import { BranchManagerOverview } from "@/components/branch-manager/BranchManagerOverview";
+import { BranchManagerOpsHub } from "@/components/branch-manager/BranchManagerOpsHub";
 import {
   DEFAULT_OPERATING_WINDOW,
   formatBusinessWindowLabel,
@@ -138,7 +140,7 @@ function getCairoDateKey(dateInput: string | number | Date): string {
 function BranchManagerPage() {
   const { pick, money, lang, n } = useI18n();
   const { currentUser } = useAuthStore();
-  const isAdmin = currentUser.role === "admin";
+  const isAdmin = currentUser.role === "admin" || currentUser.role === "superadmin";
   const { canPerformAction } = usePermission();
   usePosBusinessDayStore();
   const canOpenShift = canPerformAction("pos.shift_open");
@@ -231,6 +233,9 @@ function BranchManagerPage() {
   const [selectedChannelFilter, setSelectedChannelFilter] = useState("all");
   const [selectedPaymentFilter, setSelectedPaymentFilter] = useState("all");
   const [ordersPage, setOrdersPage] = useState(1);
+  const [shiftStatusFilter, setShiftStatusFilter] = useState<"all" | "open" | "closed" | "pending_opening">("all");
+  const [shiftSearch, setShiftSearch] = useState("");
+  const [shiftsShowAll, setShiftsShowAll] = useState(false);
   const ORDERS_PER_PAGE = 30;
   const [reportPeriod, setReportPeriod] = useState<"today" | "7d" | "month" | "all" | "custom">("today");
   const todayBizKey = useMemo(() => getBusinessDateKey(new Date()), []);
@@ -493,12 +498,48 @@ function BranchManagerPage() {
   const fetchBranchShifts = useCallback(async () => {
     setShiftsLoading(true);
     try {
-      const [{ data, error }, { data: dbBranches }, { data: closeLogs }] = await Promise.all([
+      const branchFilterIds = Array.from(
+        new Set(
+          [
+            selectedBranchId,
+            selectedBranchInfo.id,
+            selectedBranchInfo.uuid,
+            selectedBranchInfo.ar,
+            selectedBranchInfo.en,
+          ]
+            .map((v) => String(v || "").trim())
+            .filter(Boolean)
+        )
+      );
+
+      const orBranchFilter = branchFilterIds
+        .map((val) => `branch_id.eq."${val.replace(/"/g, "")}"`)
+        .join(",");
+
+      const [
+        { data: branchShiftsData, error },
+        { data: allOpenShiftsData },
+        { data: dbBranches },
+        { data: closeLogs },
+      ] = await Promise.all([
+        orBranchFilter
+          ? supabase
+              .from("pos_shifts")
+              .select("*")
+              .or(orBranchFilter)
+              .order("opened_at", { ascending: false })
+              .limit(200)
+          : supabase
+              .from("pos_shifts")
+              .select("*")
+              .order("opened_at", { ascending: false })
+              .limit(200),
         supabase
           .from("pos_shifts")
           .select("*")
+          .eq("status", "open")
           .order("opened_at", { ascending: false })
-          .limit(200),
+          .limit(500),
         supabase.from("branches").select("id, code, name_ar, name_en"),
         supabase
           .from("audit_log")
@@ -508,6 +549,14 @@ function BranchManagerPage() {
           .order("created_at", { ascending: false })
           .limit(200),
       ]);
+
+      const mergedById = new Map<string, any>();
+      for (const row of [...(branchShiftsData || []), ...(allOpenShiftsData || [])] as any[]) {
+        if (row?.id) mergedById.set(String(row.id), row);
+      }
+      const data = Array.from(mergedById.values()).sort(
+        (a, b) => new Date(b.opened_at || b.created_at || 0).getTime() - new Date(a.opened_at || a.created_at || 0).getTime()
+      );
 
       const closeAuditByShift = new Map<string, { actualCash?: number; variance?: number }>();
       if (Array.isArray(closeLogs)) {
@@ -731,10 +780,13 @@ function BranchManagerPage() {
 
   // Branch staff (strictly real active users assigned to this branch + shift cashiers)
   const branchStaff = useMemo(() => {
-    const selLower = selectedBranchId.toLowerCase();
-    const selUuidLower = (selectedBranchInfo.uuid || "").toLowerCase();
-    const selAr = (selectedBranchInfo.ar || "").toLowerCase();
-    const selEn = (selectedBranchInfo.en || "").toLowerCase();
+    const selLower = selectedBranchId.trim().toLowerCase();
+    const selCodeLower = (selectedBranchInfo.id || "").trim().toLowerCase();
+    const selUuidLower = (selectedBranchInfo.uuid || "").trim().toLowerCase();
+    const selAr = (selectedBranchInfo.ar || "").trim().toLowerCase();
+    const selEn = (selectedBranchInfo.en || "").trim().toLowerCase();
+    const targetAr = selAr.replace("فرع ", "").split("—")[0]?.trim() || "";
+    const targetEn = selEn.replace(" branch", "").split("—")[0]?.trim() || "";
     const normalizePerson = (name: string) =>
       name.replace(/^كاشير\s+/, "").replace(/\s*\(\d+\)\s*$/, "").trim();
 
@@ -743,9 +795,12 @@ function BranchManagerPage() {
       const b = rawBranch.trim().toLowerCase();
       return (
         b === selLower ||
+        (selCodeLower && b === selCodeLower) ||
         (selUuidLower && b === selUuidLower) ||
         (selAr && b === selAr) ||
-        (selEn && b === selEn)
+        (selEn && b === selEn) ||
+        (targetAr.length >= 3 && b.includes(targetAr)) ||
+        (targetEn.length >= 3 && b.includes(targetEn))
       );
     };
 
@@ -994,31 +1049,163 @@ function BranchManagerPage() {
         waveColor: "#fb7185",
         IconComp: ShoppingCart,
       },
+      {
+        key: "visa_bank_misr",
+        ar: "فيزا بنك مصر",
+        en: "Visa Bank Misr",
+        emoji: "🏦 ",
+        cardCls:
+          "border-sky-200/90 dark:border-sky-800/60 bg-gradient-to-br from-sky-50/90 via-white to-sky-100/70 dark:from-sky-950/30 dark:via-card dark:to-sky-900/20",
+        titleCls: "text-sky-700 dark:text-sky-300",
+        pillCls: "border-sky-200/90 text-sky-700 dark:text-sky-300 dark:border-sky-700/60",
+        iconBoxCls: "bg-sky-100/90 text-sky-600 dark:bg-sky-900/40 dark:text-sky-300",
+        waveColor: "#38bdf8",
+        IconComp: CreditCard,
+      },
+      {
+        key: "visa_talabat",
+        ar: "فيزا طلبات",
+        en: "Visa Talabat",
+        emoji: "🛵 ",
+        cardCls:
+          "border-amber-200/90 dark:border-amber-800/60 bg-gradient-to-br from-amber-50/90 via-white to-amber-100/70 dark:from-amber-950/30 dark:via-card dark:to-amber-900/20",
+        titleCls: "text-amber-700 dark:text-amber-300",
+        pillCls: "border-amber-200/90 text-amber-700 dark:text-amber-300 dark:border-amber-700/60",
+        iconBoxCls: "bg-amber-100/90 text-amber-600 dark:bg-amber-900/40 dark:text-amber-300",
+        waveColor: "#fbbf24",
+        IconComp: CreditCard,
+      },
+      {
+        key: "bank_transfer",
+        ar: "تحويل بنكي",
+        en: "Bank Transfer",
+        emoji: "🏦 ",
+        cardCls:
+          "border-teal-200/90 dark:border-teal-800/60 bg-gradient-to-br from-teal-50/90 via-white to-teal-100/70 dark:from-teal-950/30 dark:via-card dark:to-teal-900/20",
+        titleCls: "text-teal-700 dark:text-teal-300",
+        pillCls: "border-teal-200/90 text-teal-700 dark:text-teal-300 dark:border-teal-700/60",
+        iconBoxCls: "bg-teal-100/90 text-teal-600 dark:bg-teal-900/40 dark:text-teal-300",
+        waveColor: "#2dd4bf",
+        IconComp: Wallet,
+      },
+      {
+        key: "fawry",
+        ar: "فوري / أمان",
+        en: "Fawry",
+        emoji: "⚡ ",
+        cardCls:
+          "border-yellow-200/90 dark:border-yellow-800/60 bg-gradient-to-br from-yellow-50/90 via-white to-yellow-100/70 dark:from-yellow-950/30 dark:via-card dark:to-yellow-900/20",
+        titleCls: "text-yellow-700 dark:text-yellow-300",
+        pillCls: "border-yellow-200/90 text-yellow-700 dark:text-yellow-300 dark:border-yellow-700/60",
+        iconBoxCls: "bg-yellow-100/90 text-yellow-600 dark:bg-yellow-900/40 dark:text-yellow-300",
+        waveColor: "#facc15",
+        IconComp: Smartphone,
+      },
+      {
+        key: "voucher",
+        ar: "قسيمة / كوبون",
+        en: "Voucher",
+        emoji: "🎫 ",
+        cardCls:
+          "border-pink-200/90 dark:border-pink-800/60 bg-gradient-to-br from-pink-50/90 via-white to-pink-100/70 dark:from-pink-950/30 dark:via-card dark:to-pink-900/20",
+        titleCls: "text-pink-700 dark:text-pink-300",
+        pillCls: "border-pink-200/90 text-pink-700 dark:text-pink-300 dark:border-pink-700/60",
+        iconBoxCls: "bg-pink-100/90 text-pink-600 dark:bg-pink-900/40 dark:text-pink-300",
+        waveColor: "#f472b6",
+        IconComp: ShoppingCart,
+      },
+      {
+        key: "valu",
+        ar: "تقسيط فاليو",
+        en: "ValU",
+        emoji: "🛍️ ",
+        cardCls:
+          "border-indigo-200/90 dark:border-indigo-800/60 bg-gradient-to-br from-indigo-50/90 via-white to-indigo-100/70 dark:from-indigo-950/30 dark:via-card dark:to-indigo-900/20",
+        titleCls: "text-indigo-700 dark:text-indigo-300",
+        pillCls: "border-indigo-200/90 text-indigo-700 dark:text-indigo-300 dark:border-indigo-700/60",
+        iconBoxCls: "bg-indigo-100/90 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-300",
+        waveColor: "#818cf8",
+        IconComp: CreditCard,
+      },
+      {
+        key: "split",
+        ar: "دفع مجزأ",
+        en: "Split",
+        emoji: "🔄 ",
+        cardCls:
+          "border-cyan-200/90 dark:border-cyan-800/60 bg-gradient-to-br from-cyan-50/90 via-white to-cyan-100/70 dark:from-cyan-950/30 dark:via-card dark:to-cyan-900/20",
+        titleCls: "text-cyan-700 dark:text-cyan-300",
+        pillCls: "border-cyan-200/90 text-cyan-700 dark:text-cyan-300 dark:border-cyan-700/60",
+        iconBoxCls: "bg-cyan-100/90 text-cyan-600 dark:bg-cyan-900/40 dark:text-cyan-300",
+        waveColor: "#22d3ee",
+        IconComp: Wallet,
+      },
+      {
+        key: "credit",
+        ar: "آجل / حساب عميل",
+        en: "Credit",
+        emoji: "🏢 ",
+        cardCls:
+          "border-slate-200/90 dark:border-slate-700/60 bg-gradient-to-br from-slate-50/90 via-white to-slate-100/70 dark:from-slate-900/40 dark:via-card dark:to-slate-800/20",
+        titleCls: "text-slate-700 dark:text-slate-300",
+        pillCls: "border-slate-200/90 text-slate-700 dark:text-slate-300 dark:border-slate-600/60",
+        iconBoxCls: "bg-slate-100/90 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300",
+        waveColor: "#94a3b8",
+        IconComp: Wallet,
+      },
     ];
     const counts = new Map<string, { count: number; total: number }>();
-    let otherCount = 0;
-    let otherTotal = 0;
+    const knownKeys = new Set(defs.map((d) => d.key));
+    const extraCounts = new Map<string, { count: number; total: number; label: string }>();
 
     for (const o of reportOrders) {
       const bucket = getEffectiveOrderBucket(o);
       const amt = Number(o.total) || 0;
-      if (defs.some((d) => d.key === bucket)) {
+      if (knownKeys.has(bucket)) {
         const cur = counts.get(bucket) || { count: 0, total: 0 };
         cur.count += 1;
         cur.total += amt;
         counts.set(bucket, cur);
       } else {
-        otherCount += 1;
-        otherTotal += amt;
+        const rawLabel =
+          o.paymentMethodLabel && !/^custom_\d+$/i.test(o.paymentMethodLabel)
+            ? o.paymentMethodLabel
+            : bucket === "custom_1798313018345"
+            ? "فيزا (مخصص)"
+            : bucket === "custom_1798315874844"
+            ? "إنستاباي (مخصص)"
+            : bucket;
+        const cur = extraCounts.get(bucket) || { count: 0, total: 0, label: rawLabel };
+        cur.count += 1;
+        cur.total += amt;
+        extraCounts.set(bucket, cur);
       }
     }
 
-    const cards = defs.map((d) => ({
+    const baseCards = defs.map((d) => ({
       ...d,
       count: counts.get(d.key)?.count || 0,
       total: counts.get(d.key)?.total || 0,
     }));
-    return { cards, otherCount, otherTotal, totalOrders: reportOrders.length };
+
+    const extraCards = Array.from(extraCounts.entries()).map(([key, info]) => ({
+      key,
+      ar: info.label,
+      en: info.label,
+      emoji: "💳 ",
+      cardCls:
+        "border-slate-200/90 dark:border-slate-700/60 bg-gradient-to-br from-slate-50/90 via-white to-slate-100/70 dark:from-slate-900/40 dark:via-card dark:to-slate-800/20",
+      titleCls: "text-slate-700 dark:text-slate-300",
+      pillCls: "border-slate-200/90 text-slate-700 dark:text-slate-300 dark:border-slate-600/60",
+      iconBoxCls: "bg-slate-100/90 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300",
+      waveColor: "#94a3b8",
+      IconComp: CreditCard,
+      count: info.count,
+      total: info.total,
+    }));
+
+    const cards = [...baseCards, ...extraCards];
+    return { cards, otherCount: 0, otherTotal: 0, totalOrders: reportOrders.length };
   }, [reportOrders]);
 
   const cashierReport = useMemo(() => {
@@ -1306,6 +1493,175 @@ function BranchManagerPage() {
     }
   };
 
+  // Non-admin branch managers see the unified zero-money Operations Hub
+  // (Dashboard + Zero-Money Orders List + Shifts Open/Close + Blind Cash Denominations Daily Closing)
+  if (!isAdmin) {
+    return (
+      <>
+        <BranchManagerOpsHub
+          branchId={selectedBranchId}
+          branchNameAr={selectedBranchInfo.ar}
+          branchNameEn={selectedBranchInfo.en}
+          branchOrders={branchOrders}
+          todayBranchOrders={todayBranchOrders}
+          shifts={enrichedShifts}
+          onRefresh={() => {
+            void refreshOrders();
+            void fetchBranchShifts();
+          }}
+          onOpenNewShift={() => {
+            if (branchStaff.length > 0 && !openShiftCashierName) {
+              setOpenShiftCashierName(branchStaff[0].name);
+              setOpenShiftCashierId(branchStaff[0].id);
+            }
+            setOpenShiftModal(true);
+          }}
+          onRequestCloseShift={(sh) => handleOpenCloseModal(sh)}
+        />
+
+        {/* Modal: Open Shift (accessible for branch managers) */}
+        {openShiftModal &&
+          typeof document !== "undefined" &&
+          createPortal(
+            <div className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-card text-card-foreground rounded-2xl border border-border max-w-md w-full p-5 space-y-4 shadow-xl">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-black text-base flex items-center gap-2">
+                    <Unlock className="w-5 h-5 text-emerald-600" />
+                    <span>{pick("فتح وردية جديدة بالفرع", "Open New Branch Shift")}</span>
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setOpenShiftModal(false)}
+                    className="text-muted-foreground hover:text-foreground text-sm font-bold cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div className="space-y-3 text-xs">
+                  <div>
+                    <label className="block font-bold mb-1">
+                      {pick("اسم الكاشير / الموظف", "Cashier / Staff Name")}
+                    </label>
+                    {branchStaff.length > 0 ? (
+                      <select
+                        value={openShiftCashierName}
+                        onChange={(e) => {
+                          const chosen = branchStaff.find((s) => s.name === e.target.value);
+                          setOpenShiftCashierName(e.target.value);
+                          setOpenShiftCashierId(chosen?.id || "");
+                        }}
+                        className="w-full rounded-xl border border-border bg-background px-3 py-2 font-semibold outline-none focus:border-primary cursor-pointer"
+                      >
+                        {branchStaff.map((s) => (
+                          <option key={s.id || s.name} value={s.name}>
+                            {s.name} — {s.role}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        value={openShiftCashierName}
+                        onChange={(e) => setOpenShiftCashierName(e.target.value)}
+                        placeholder={pick("مثال: حسام حسن", "e.g. Hossam Hassan")}
+                        className="w-full rounded-xl border border-border bg-background px-3 py-2 font-semibold"
+                      />
+                    )}
+                  </div>
+                  <div>
+                    <label className="block font-bold mb-1">
+                      {pick("الرصيد الافتتاحي بالدرج (ج.م)", "Opening Drawer Cash")}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={openShiftAmount}
+                      onChange={(e) => setOpenShiftAmount(e.target.value)}
+                      className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono font-bold"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <Btn variant="outline" size="sm" onClick={() => setOpenShiftModal(false)}>
+                    {pick("إلغاء", "Cancel")}
+                  </Btn>
+                  <Btn size="sm" onClick={handleConfirmOpenShift} disabled={submittingOpen}>
+                    {submittingOpen
+                      ? pick("جاري الفتح...", "Opening...")
+                      : pick("تأكيد فتح الوردية", "Confirm Open Shift")}
+                  </Btn>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )}
+
+        {/* Modal: Blind Close Shift (no system expected sales shown to branch manager) */}
+        {shiftToClose &&
+          typeof document !== "undefined" &&
+          createPortal(
+            <div className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-card text-card-foreground rounded-2xl border border-border max-w-md w-full p-5 space-y-4 shadow-xl">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-black text-base flex items-center gap-2">
+                    <Lock className="w-5 h-5 text-rose-600" />
+                    <span>{pick(`إغلاق الوردية — ${shiftToClose.cashierName}`, `Close Shift — ${shiftToClose.cashierName}`)}</span>
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShiftToClose(null)}
+                    className="text-muted-foreground hover:text-foreground text-sm font-bold cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div className="space-y-3 text-xs">
+                  <div>
+                    <label className="block font-bold mb-1">
+                      {pick("الكاش الفعلي المعدود بالدرج (ج.م)", "Actual Counted Cash (EGP)")}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={countedCashInput}
+                      onChange={(e) => setCountedCashInput(e.target.value)}
+                      placeholder="0"
+                      className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold mb-1">{pick("ملاحظات الإغلاق", "Closing Notes")}</label>
+                    <textarea
+                      value={closeNotesInput}
+                      onChange={(e) => setCloseNotesInput(e.target.value)}
+                      rows={2}
+                      className="w-full rounded-xl border border-border bg-background px-3 py-2"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <Btn variant="outline" size="sm" onClick={() => setShiftToClose(null)}>
+                    {pick("إلغاء", "Cancel")}
+                  </Btn>
+                  <Btn size="sm" onClick={handleConfirmCloseShift} disabled={submittingClose}>
+                    {submittingClose
+                      ? pick("جاري الإغلاق...", "Closing...")
+                      : pick("تأكيد إغلاق الوردية", "Confirm Close Shift")}
+                  </Btn>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )}
+      </>
+    );
+  }
+
   return (
     <div className="space-y-5">
       {/* Top Hero Header */}
@@ -1433,7 +1789,7 @@ function BranchManagerPage() {
             key: "orders",
             title: pick("طلبات الفرع اليوم", "Today's Branch Orders"),
             value: n(kpis.todayOrdersCount),
-            badge: pick(`السجل: ${n(branchOrders.length)} طلب`, `Total: ${n(branchOrders.length)}`),
+            badge: pick(`إجمالي طلبات الفرع: ${n(branchOrders.length)}`, `Total Branch Orders: ${n(branchOrders.length)}`),
             cardCls:
               "border-amber-200/90 dark:border-amber-800/60 bg-gradient-to-br from-amber-50/90 via-white to-amber-100/70 dark:from-amber-950/30 dark:via-card dark:to-amber-900/20",
             titleCls: "text-amber-700 dark:text-amber-300",
@@ -1740,123 +2096,261 @@ function BranchManagerPage() {
           )}
 
           {/* Open & Close Shifts Control */}
-          {activeTab === "shifts" && (
-          <div className="surface-panel rounded-2xl border border-border/80 p-4 space-y-3 shadow-xs">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-black flex items-center gap-2">
-                <Clock className="w-4 h-4 text-primary" />
-                <span>{pick("إدارة فتح وإغلاق الورديات", "Open & Close Shifts Control")}</span>
-              </h2>
-              <span className="text-[11px] text-muted-foreground">
-                {pick(`${enrichedShifts.length} وردية مسجلة`, `${enrichedShifts.length} shifts`)}
-              </span>
-            </div>
+          {activeTab === "shifts" && (() => {
+            const q = shiftSearch.trim().toLowerCase();
+            const isPendingOpening = (sh: BranchShiftRow) =>
+              sh.status === "open" &&
+              sh.openingCash > 0 &&
+              !sh.notes?.includes("[OPENING_APPROVED") &&
+              Boolean(sh.notes?.includes("[OPENING_PENDING_MANAGER_APPROVAL]"));
 
-            {enrichedShifts.length === 0 ? (
-              <div className="py-8 text-center text-xs text-muted-foreground">
-                {pick("لا توجد ورديات مسجلة لهذا الفرع بعد. اضغط «فتح وردية جديدة» للبدء.", "No shifts recorded for this branch yet.")}
+            const openCount = enrichedShifts.filter((s) => s.status === "open").length;
+            const closedCount = enrichedShifts.filter((s) => s.status === "closed").length;
+            const pendingCount = enrichedShifts.filter(isPendingOpening).length;
+
+            const filteredShifts = enrichedShifts.filter((sh) => {
+              if (shiftStatusFilter === "open" && sh.status !== "open") return false;
+              if (shiftStatusFilter === "closed" && sh.status !== "closed") return false;
+              if (shiftStatusFilter === "pending_opening" && !isPendingOpening(sh)) return false;
+              if (q) {
+                const hay = `${sh.shiftNumber} ${sh.cashierName}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+              }
+              return true;
+            });
+
+            const totalFilteredSales = filteredShifts.reduce((s, sh) => s + (Number(sh.totalSales) || 0), 0);
+            const totalFilteredOrders = filteredShifts.reduce((s, sh) => s + (Number(sh.ordersCount) || 0), 0);
+            const totalFilteredDrawer = filteredShifts.reduce((s, sh) => s + (sh.openingCash + sh.cashSales), 0);
+            const visibleShifts = shiftsShowAll ? filteredShifts : filteredShifts.slice(0, 20);
+            const formatCairoDt = (iso?: string | null) => {
+              if (!iso) return "—";
+              const d = new Date(iso);
+              if (isNaN(d.getTime())) return "—";
+              return d.toLocaleString("en-GB", {
+                timeZone: "Africa/Cairo",
+                year: "numeric",
+                month: "2-digit",
+                day: "2-digit",
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: true,
+              });
+            };
+
+            return (
+              <div className="surface-panel rounded-2xl border border-border/80 p-4 space-y-4 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-sm font-black flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-primary" />
+                    <span>{pick("إدارة فتح وإغلاق الورديات", "Open & Close Shifts Control")}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[11px] font-mono font-bold">
+                      {n(filteredShifts.length)}
+                    </span>
+                  </h2>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-muted-foreground absolute start-2.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={shiftSearch}
+                        onChange={(e) => setShiftSearch(e.target.value)}
+                        placeholder={pick("بحث برقم الوردية أو الكاشير...", "Search shift # or cashier...")}
+                        className="h-8 ps-8 pe-3 rounded-lg border border-border bg-background text-xs outline-none focus:border-primary w-52"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1 rounded-lg bg-muted/60 p-0.5 text-[11px] font-bold">
+                      {[
+                        { id: "all" as const, label: pick("الكل", "All"), count: enrichedShifts.length, show: true },
+                        { id: "open" as const, label: pick("مفتوحة", "Open"), count: openCount, show: true },
+                        { id: "closed" as const, label: pick("مغلقة", "Closed"), count: closedCount, show: true },
+                        { id: "pending_opening" as const, label: pick("بانتظار القبول", "Pending"), count: pendingCount, show: pendingCount > 0 },
+                      ]
+                        .filter((f) => f.show)
+                        .map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setShiftStatusFilter(f.id)}
+                            className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                              shiftStatusFilter === f.id
+                                ? "bg-card text-foreground shadow-2xs"
+                                : "text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            <span>{f.label}</span>
+                            <span className="font-mono text-[10px] opacity-80">{n(f.count)}</span>
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Live Summary Strip */}
+                {filteredShifts.length > 0 && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div className="rounded-xl border border-border/60 bg-muted/30 px-3 py-2">
+                      <div className="text-[10px] font-bold text-muted-foreground">{pick("عدد الورديات", "Shifts")}</div>
+                      <div className="font-mono text-sm font-black text-foreground mt-0.5">{n(filteredShifts.length)}</div>
+                    </div>
+                    <div className="rounded-xl border border-border/60 bg-muted/30 px-3 py-2">
+                      <div className="text-[10px] font-bold text-muted-foreground">{pick("إجمالي الطلبات", "Orders")}</div>
+                      <div className="font-mono text-sm font-black text-foreground mt-0.5">{n(totalFilteredOrders)}</div>
+                    </div>
+                    <div className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2">
+                      <div className="text-[10px] font-bold text-primary/80">{pick("إجمالي المبيعات", "Total Sales")}</div>
+                      <div className="font-mono text-sm font-black text-primary mt-0.5">{money(totalFilteredSales)}</div>
+                    </div>
+                    <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-800/50 bg-emerald-50/70 dark:bg-emerald-950/30 px-3 py-2">
+                      <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300">{pick("المتوقع بالدرج", "Expected Drawer")}</div>
+                      <div className="font-mono text-sm font-black text-emerald-700 dark:text-emerald-300 mt-0.5">{money(totalFilteredDrawer)}</div>
+                    </div>
+                  </div>
+                )}
+
+                {filteredShifts.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-muted-foreground">
+                    {enrichedShifts.length === 0
+                      ? pick("لا توجد ورديات مسجلة لهذا الفرع بعد. اضغط «فتح وردية جديدة» للبدء.", "No shifts recorded for this branch yet.")
+                      : pick("لا توجد ورديات مطابقة للبحث أو الفلتر المحدد.", "No shifts match the selected filter.")}
+                  </div>
+                ) : (
+                  <>
+                    <div className="overflow-x-auto">
+                      <DataTable
+                        head={[
+                          pick("رقم الوردية", "Shift #"),
+                          pick("الكاشير", "Cashier"),
+                          pick("الافتتاحي", "Opening"),
+                          pick("المبيعات", "Sales"),
+                          pick("المتوقع بالدرج", "Expected Drawer"),
+                          pick("الحالة", "Status"),
+                          pick("إجراءات", "Actions"),
+                        ]}
+                      >
+                        {visibleShifts.map((sh) => {
+                          const expectedDrawer = sh.openingCash + sh.cashSales;
+                          return (
+                            <tr key={sh.id} className="border-b border-border/50 hover:bg-muted/30">
+                              <Td className="font-mono text-xs font-bold whitespace-nowrap">{sh.shiftNumber}</Td>
+                              <Td className="text-xs font-bold">
+                                <div>{sh.cashierName}</div>
+                                <div className="text-[10px] text-muted-foreground font-mono mt-0.5">
+                                  {pick("فتح:", "In:")} {formatCairoDt(sh.openedAt)}
+                                  {sh.closedAt ? ` · ${pick("قفل:", "Out:")} ${formatCairoDt(sh.closedAt)}` : ""}
+                                </div>
+                              </Td>
+                              <Td className="font-mono text-xs whitespace-nowrap">
+                                <div className="font-bold">{money(sh.openingCash)}</div>
+                                {sh.openingCash > 0 && sh.notes?.includes("[OPENING_APPROVED") && (
+                                  <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+                                    ✓ {pick("معتمد", "Accepted")}
+                                  </span>
+                                )}
+                                {isPendingOpening(sh) && (
+                                  <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-amber-600">
+                                    ⏳ {pick("بانتظار القبول", "Pending Accept")}
+                                  </span>
+                                )}
+                              </Td>
+                              <Td className="font-mono text-xs font-bold text-primary whitespace-nowrap">
+                                <div>{money(sh.totalSales)}</div>
+                                <div className="text-[10px] text-muted-foreground">{n(sh.ordersCount)} {pick("طلب", "ord")}</div>
+                              </Td>
+                              <Td className="font-mono text-xs whitespace-nowrap">
+                                <div className="font-black text-emerald-600 dark:text-emerald-400">{money(expectedDrawer)}</div>
+                                {sh.status === "closed" && sh.closingCash !== undefined && (
+                                  <div className="text-[10px] text-muted-foreground">
+                                    {pick("الفعلي:", "Actual:")} {money(sh.closingCash)}
+                                  </div>
+                                )}
+                              </Td>
+                              <Td>
+                                {sh.status === "open" ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
+                                    <Unlock className="w-3 h-3" />
+                                    {pick("مفتوحة", "Open")}
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-500/10 text-slate-600 dark:text-slate-400">
+                                    <Lock className="w-3 h-3" />
+                                    {pick("مغلقة", "Closed")}
+                                  </span>
+                                )}
+                              </Td>
+                              <Td>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {sh.status === "open" &&
+                                    sh.openingCash > 0 &&
+                                    !sh.notes?.includes("[OPENING_APPROVED") && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAcceptOpeningCash(sh)}
+                                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer inline-flex items-center gap-1"
+                                      >
+                                        <CheckCircle2 className="w-3.5 h-3.5" />
+                                        {pick("قبول الافتتاحي", "Accept Opening")}
+                                      </button>
+                                    )}
+                                  {sh.status === "open" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenCloseModal(sh)}
+                                      className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer"
+                                    >
+                                      {pick("إغلاق ومراجعة", "Close & Audit")}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => window.print()}
+                                    className="p-1.5 rounded-lg border border-border hover:bg-muted text-muted-foreground cursor-pointer"
+                                    title={pick("طباعة Z-Report", "Print Z-Report")}
+                                  >
+                                    <Printer className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </Td>
+                            </tr>
+                          );
+                        })}
+                      </DataTable>
+                    </div>
+
+                    {filteredShifts.length > 20 && (
+                      <div className="flex justify-center pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setShiftsShowAll((prev) => !prev)}
+                          className="px-3 py-1 rounded-lg border border-border text-xs font-bold text-foreground hover:bg-muted cursor-pointer"
+                        >
+                          {shiftsShowAll
+                            ? pick("عرض أقل", "Show less")
+                            : pick(`عرض الكل (${n(filteredShifts.length)})`, `Show all (${n(filteredShifts.length)})`)}
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <DataTable
-                  head={[
-                    pick("رقم الوردية", "Shift #"),
-                    pick("الكاشير", "Cashier"),
-                    pick("الافتتاحي", "Opening"),
-                    pick("المبيعات", "Sales"),
-                    pick("المتوقع بالدرج", "Expected Drawer"),
-                    pick("الحالة", "Status"),
-                    pick("إجراءات", "Actions"),
-                  ]}
-                >
-                  {enrichedShifts.slice(0, 15).map((sh) => {
-                    const expectedDrawer = sh.openingCash + sh.cashSales;
-                    return (
-                      <tr key={sh.id} className="border-b border-border/50 hover:bg-muted/30">
-                        <Td className="font-mono text-xs font-bold">{sh.shiftNumber}</Td>
-                        <Td className="text-xs font-bold">
-                          <div>{sh.cashierName}</div>
-                          <div className="text-[10px] text-muted-foreground font-mono">
-                            {new Date(sh.openedAt).toLocaleString()}
-                          </div>
-                        </Td>
-                        <Td className="font-mono text-xs">
-                          <div className="font-bold">{money(sh.openingCash)}</div>
-                          {sh.openingCash > 0 && sh.notes?.includes("[OPENING_APPROVED") && (
-                            <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
-                              ✓ {pick("معتمد", "Accepted")}
-                            </span>
-                          )}
-                          {sh.openingCash > 0 &&
-                            !sh.notes?.includes("[OPENING_APPROVED") &&
-                            sh.notes?.includes("[OPENING_PENDING_MANAGER_APPROVAL]") && (
-                              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-amber-600">
-                                ⏳ {pick("بانتظار القبول", "Pending Accept")}
-                              </span>
-                            )}
-                        </Td>
-                        <Td className="font-mono text-xs font-bold text-primary">
-                          <div>{money(sh.totalSales)}</div>
-                          <div className="text-[10px] text-muted-foreground">{sh.ordersCount} {pick("طلب", "ord")}</div>
-                        </Td>
-                        <Td className="font-mono text-xs font-black text-emerald-600">{money(expectedDrawer)}</Td>
-                        <Td>
-                          {sh.status === "open" ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
-                              <Unlock className="w-3 h-3" />
-                              {pick("مفتوحة", "Open")}
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-500/10 text-slate-600 dark:text-slate-400">
-                              <Lock className="w-3 h-3" />
-                              {pick("مغلقة", "Closed")}
-                            </span>
-                          )}
-                        </Td>
-                        <Td>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {sh.status === "open" &&
-                              sh.openingCash > 0 &&
-                              !sh.notes?.includes("[OPENING_APPROVED") && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleAcceptOpeningCash(sh)}
-                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer inline-flex items-center gap-1"
-                                >
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  {pick("قبول الافتتاحي", "Accept Opening")}
-                                </button>
-                              )}
-                            {sh.status === "open" && (
-                              <button
-                                type="button"
-                                onClick={() => handleOpenCloseModal(sh)}
-                                className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer"
-                              >
-                                {pick("إغلاق ومراجعة", "Close & Audit")}
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => window.print()}
-                              className="p-1.5 rounded-lg border border-border hover:bg-muted text-muted-foreground cursor-pointer"
-                              title={pick("طباعة Z-Report", "Print Z-Report")}
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </Td>
-                      </tr>
-                    );
-                  })}
-                </DataTable>
-              </div>
-            )}
-          </div>
-          )}
+            );
+          })()}
 
           {/* Branch Related Orders Report (Payment Methods, Cashiers, Items) */}
           {activeTab === "report" && (
+          <div className="space-y-4">
+            <BranchManagerOverview
+              branchOrders={branchOrders}
+              todayBranchOrders={todayBranchOrders}
+              onNavigateTab={(tab) => setActiveTab(tab)}
+              onScrollToItems={() => {
+                setTimeout(() => {
+                  document.getElementById("bm-sold-items-report")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }, 80);
+              }}
+            />
           <div className="surface-panel rounded-2xl border border-border/80 p-4 space-y-4 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1966,58 +2460,66 @@ function BranchManagerPage() {
             </div>
 
             {/* Payment Methods & Apps Breakdown */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-              {paymentReport.cards.map((card) => {
-                const IconComp = card.IconComp;
-                return (
-                  <div
-                    key={card.key}
-                    className={`relative overflow-hidden rounded-2xl border p-3.5 shadow-xs transition-all hover:shadow-sm ${card.cardCls}`}
-                  >
-                    {/* Top-end order count pill */}
-                    <div className="flex justify-end">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full border bg-white/95 dark:bg-card/90 font-mono text-[11px] font-bold shadow-2xs ${card.pillCls}`}
-                      >
-                        {n(card.count)} {pick("طلب", "ord")}
-                      </span>
-                    </div>
-
-                    {/* Label + Amount on start, Icon Box on end */}
-                    <div className="mt-2 flex items-center justify-between gap-2 relative z-10">
-                      <div className="min-w-0">
-                        <div className={`text-xs font-black truncate ${card.titleCls}`}>
-                          {card.emoji}
-                          {pick(card.ar, card.en)}
-                        </div>
-                        <div className="mt-1 font-mono font-black text-lg sm:text-xl text-foreground">
-                          {money(card.total)}
-                        </div>
-                      </div>
+            {(() => {
+              const activeCards = paymentReport.cards.filter(
+                (card) => (Number(card.count) || 0) > 0 || (Number(card.total) || 0) !== 0
+              );
+              if (activeCards.length === 0) return null;
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3">
+                  {activeCards.map((card) => {
+                    const IconComp = card.IconComp;
+                    return (
                       <div
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${card.iconBoxCls}`}
+                        key={card.key}
+                        className={`relative overflow-hidden rounded-2xl border p-3.5 shadow-xs transition-all hover:shadow-sm ${card.cardCls}`}
                       >
-                        <IconComp className="w-5 h-5" />
-                      </div>
-                    </div>
+                        {/* Top-end order count pill */}
+                        <div className="flex justify-end">
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full border bg-white/95 dark:bg-card/90 font-mono text-[11px] font-bold shadow-2xs ${card.pillCls}`}
+                          >
+                            {n(card.count)} {pick("طلب", "ord")}
+                          </span>
+                        </div>
 
-                    {/* Bottom-end decorative wave */}
-                    <svg
-                      viewBox="0 0 120 48"
-                      fill="none"
-                      aria-hidden="true"
-                      className="pointer-events-none absolute bottom-0 end-0 w-24 h-10 opacity-70"
-                    >
-                      <path
-                        d="M0 48 C 35 44, 52 20, 82 18 C 102 16, 112 6, 120 0 L 120 48 Z"
-                        fill={card.waveColor}
-                        fillOpacity="0.35"
-                      />
-                    </svg>
-                  </div>
-                );
-              })}
-            </div>
+                        {/* Label + Amount on start, Icon Box on end */}
+                        <div className="mt-2 flex items-center justify-between gap-2 relative z-10">
+                          <div className="min-w-0">
+                            <div className={`text-xs font-black truncate ${card.titleCls}`}>
+                              {card.emoji}
+                              {pick(card.ar, card.en)}
+                            </div>
+                            <div className="mt-1 font-mono font-black text-lg sm:text-xl text-foreground">
+                              {money(card.total)}
+                            </div>
+                          </div>
+                          <div
+                            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${card.iconBoxCls}`}
+                          >
+                            <IconComp className="w-5 h-5" />
+                          </div>
+                        </div>
+
+                        {/* Bottom-end decorative wave */}
+                        <svg
+                          viewBox="0 0 120 48"
+                          fill="none"
+                          aria-hidden="true"
+                          className="pointer-events-none absolute bottom-0 end-0 w-24 h-10 opacity-70"
+                        >
+                          <path
+                            d="M0 48 C 35 44, 52 20, 82 18 C 102 16, 112 6, 120 0 L 120 48 Z"
+                            fill={card.waveColor}
+                            fillOpacity="0.35"
+                          />
+                        </svg>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
             {paymentReport.otherCount > 0 && (
               <div className="text-[11px] text-muted-foreground font-semibold">
                 {pick("طرق دفع أخرى (مجزأ / فوري / آجل):", "Other methods (Split / Fawry / Credit):")}{" "}
@@ -2038,57 +2540,64 @@ function BranchManagerPage() {
                     {pick("لا توجد مبيعات في هذه الفترة", "No sales in this period")}
                   </p>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <DataTable
-                      head={[
-                        pick("الكاشير", "Cashier"),
-                        pick("الطلبات", "Orders"),
-                        pick("الإجمالي", "Total"),
-                        pick("كاش", "Cash"),
-                        pick("فيزا", "Card"),
-                        pick("محفظة", "Wallet"),
-                        pick("وفرها", "Waffarha"),
-                        pick("طلبات", "Talabat"),
-                        pick("فوري", "Fawry"),
-                        pick("فاليو", "ValU"),
-                        pick("أخرى", "Other"),
-                      ]}
-                    >
-                      {cashierReport.map((row) => (
-                        <tr key={row.cashierName} className="border-b border-border/50 hover:bg-muted/30">
-                          <Td className="text-xs font-bold leading-snug">
-                            {(() => {
-                              const words = String(row.cashierName || "").trim().split(/\s+/).filter(Boolean);
-                              const lines: string[] = [];
-                              for (let i = 0; i < words.length; i += 2) {
-                                lines.push(words.slice(i, i + 2).join(" "));
-                              }
-                              return lines.map((line, idx) => (
-                                <span key={idx} className="block whitespace-nowrap">
-                                  {line}
-                                </span>
-                              ));
-                            })()}
-                          </Td>
-                          <Td className="font-mono text-xs">{n(row.ordersCount)}</Td>
-                          <Td className="font-mono text-xs font-black text-primary whitespace-nowrap">{money(row.totalSales)}</Td>
-                          <Td className="font-mono text-xs text-emerald-700 dark:text-emerald-400 whitespace-nowrap">{money(row.cashTotal)}</Td>
-                          <Td className="font-mono text-xs text-blue-700 dark:text-blue-400 whitespace-nowrap">{money(row.cardTotal)}</Td>
-                          <Td className="font-mono text-xs text-purple-700 dark:text-purple-400 whitespace-nowrap">{money(row.walletTotal)}</Td>
-                          <Td className="font-mono text-xs text-rose-700 dark:text-rose-400 whitespace-nowrap">{money(row.waffarhaTotal)}</Td>
-                          <Td className="font-mono text-xs text-orange-700 dark:text-orange-400 whitespace-nowrap">{money(row.talabatTotal)}</Td>
-                          <Td className="font-mono text-xs text-yellow-700 dark:text-yellow-400 whitespace-nowrap">{money(row.fawryTotal)}</Td>
-                          <Td className="font-mono text-xs text-indigo-700 dark:text-indigo-400 whitespace-nowrap">{money(row.valuTotal)}</Td>
-                          <Td className="font-mono text-xs text-muted-foreground whitespace-nowrap">{money(row.otherTotal)}</Td>
-                        </tr>
-                      ))}
-                    </DataTable>
-                  </div>
+                  (() => {
+                    const paymentCols = [
+                      { key: "cashTotal" as const, ar: "كاش", en: "Cash", cls: "text-emerald-700 dark:text-emerald-400" },
+                      { key: "cardTotal" as const, ar: "فيزا", en: "Card", cls: "text-blue-700 dark:text-blue-400" },
+                      { key: "walletTotal" as const, ar: "محفظة", en: "Wallet", cls: "text-purple-700 dark:text-purple-400" },
+                      { key: "waffarhaTotal" as const, ar: "وفرها", en: "Waffarha", cls: "text-rose-700 dark:text-rose-400" },
+                      { key: "talabatTotal" as const, ar: "طلبات", en: "Talabat", cls: "text-orange-700 dark:text-orange-400" },
+                      { key: "fawryTotal" as const, ar: "فوري", en: "Fawry", cls: "text-yellow-700 dark:text-yellow-400" },
+                      { key: "valuTotal" as const, ar: "فاليو", en: "ValU", cls: "text-indigo-700 dark:text-indigo-400" },
+                      { key: "splitTotal" as const, ar: "مجزأ", en: "Split", cls: "text-cyan-700 dark:text-cyan-400" },
+                      { key: "creditTotal" as const, ar: "آجل", en: "Credit", cls: "text-amber-700 dark:text-amber-400" },
+                      { key: "otherTotal" as const, ar: "أخرى", en: "Other", cls: "text-muted-foreground" },
+                    ].filter((col) => cashierReport.some((row) => (Number(row[col.key]) || 0) !== 0));
+
+                    return (
+                      <div className="overflow-x-auto">
+                        <DataTable
+                          head={[
+                            pick("الكاشير", "Cashier"),
+                            pick("الطلبات", "Orders"),
+                            pick("الإجمالي", "Total"),
+                            ...paymentCols.map((col) => pick(col.ar, col.en)),
+                          ]}
+                        >
+                          {cashierReport.map((row) => (
+                            <tr key={row.cashierName} className="border-b border-border/50 hover:bg-muted/30">
+                              <Td className="text-xs font-bold leading-snug">
+                                {(() => {
+                                  const words = String(row.cashierName || "").trim().split(/\s+/).filter(Boolean);
+                                  const lines: string[] = [];
+                                  for (let i = 0; i < words.length; i += 2) {
+                                    lines.push(words.slice(i, i + 2).join(" "));
+                                  }
+                                  return lines.map((line, idx) => (
+                                    <span key={idx} className="block whitespace-nowrap">
+                                      {line}
+                                    </span>
+                                  ));
+                                })()}
+                              </Td>
+                              <Td className="font-mono text-xs">{n(row.ordersCount)}</Td>
+                              <Td className="font-mono text-xs font-black text-primary whitespace-nowrap">{money(row.totalSales)}</Td>
+                              {paymentCols.map((col) => (
+                                <Td key={col.key} className={`font-mono text-xs whitespace-nowrap ${col.cls}`}>
+                                  {money(row[col.key])}
+                                </Td>
+                              ))}
+                            </tr>
+                          ))}
+                        </DataTable>
+                      </div>
+                    );
+                  })()
                 )}
               </div>
 
               {/* By Items */}
-              <div className="lg:col-span-4 rounded-xl border border-border/70 p-3 space-y-2 bg-card">
+              <div id="bm-sold-items-report" className="lg:col-span-4 rounded-xl border border-border/70 p-3 space-y-2 bg-card">
                 <h3 className="text-xs font-black flex items-center gap-1.5">
                   <ShoppingBag className="w-3.5 h-3.5 text-primary" />
                   <span>{pick("تقرير الأصناف المباعة", "Report by Sold Items")}</span>
@@ -2102,15 +2611,18 @@ function BranchManagerPage() {
                     <DataTable
                       head={[
                         pick("الصنف", "Item"),
-                        "SKU",
                         pick("الكمية", "Qty"),
                         pick("الإيراد", "Revenue"),
                       ]}
                     >
                       {itemsReport.map((it) => (
                         <tr key={it.key} className="border-b border-border/50 hover:bg-muted/30">
-                          <Td className="text-xs font-bold">{pick(it.nameAr, it.nameEn)}</Td>
-                          <Td className="font-mono text-[11px] text-muted-foreground">{it.sku}</Td>
+                          <Td className="min-w-[180px] text-xs font-bold">
+                            <div>{pick(it.nameAr, it.nameEn)}</div>
+                            <div className="font-mono text-[10px] font-normal text-muted-foreground mt-0.5">
+                              {it.sku}
+                            </div>
+                          </Td>
                           <Td className="font-mono text-xs font-bold">{n(it.qty)}</Td>
                           <Td className="font-mono text-xs font-black text-emerald-700 dark:text-emerald-400">{money(it.revenue)}</Td>
                         </tr>
@@ -2120,6 +2632,7 @@ function BranchManagerPage() {
                 )}
               </div>
             </div>
+          </div>
           </div>
           )}
 
@@ -2437,13 +2950,31 @@ function BranchManagerPage() {
               <div className="space-y-3 text-xs">
                 <div>
                   <label className="block font-bold mb-1">{pick("اسم الكاشير / الموظف", "Cashier / Staff Name")}</label>
-                  <input
-                    type="text"
-                    value={openShiftCashierName}
-                    onChange={(e) => setOpenShiftCashierName(e.target.value)}
-                    placeholder={pick("مثال: حسام حسن", "e.g. Hossam Hassan")}
-                    className="w-full rounded-xl border border-border bg-background px-3 py-2 font-semibold"
-                  />
+                  {branchStaff.length > 0 ? (
+                    <select
+                      value={openShiftCashierName}
+                      onChange={(e) => {
+                        const chosen = branchStaff.find((s) => s.name === e.target.value);
+                        setOpenShiftCashierName(e.target.value);
+                        setOpenShiftCashierId(chosen?.id || "");
+                      }}
+                      className="w-full rounded-xl border border-border bg-background px-3 py-2 font-semibold outline-none focus:border-primary cursor-pointer"
+                    >
+                      {branchStaff.map((s) => (
+                        <option key={s.id || s.name} value={s.name}>
+                          {s.name} — {s.role}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      value={openShiftCashierName}
+                      onChange={(e) => setOpenShiftCashierName(e.target.value)}
+                      placeholder={pick("مثال: حسام حسن", "e.g. Hossam Hassan")}
+                      className="w-full rounded-xl border border-border bg-background px-3 py-2 font-semibold"
+                    />
+                  )}
                 </div>
                 <div>
                   <label className="block font-bold mb-1">{pick("الرصيد الافتتاحي بالدرج (ج.م)", "Opening Drawer Cash")}</label>

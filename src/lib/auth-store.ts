@@ -8,6 +8,7 @@ export interface AppUser {
   name: { ar: string; en: string };
   email: string;
   role:
+    | "superadmin"
     | "admin"
     | "cfo"
     | "kitchen"
@@ -842,13 +843,76 @@ export function useAuthStore() {
       // Sync user profiles from Supabase
       syncAccountsFromSupabase();
 
-      // Check live session with Supabase Auth or refresh custom ERP account session from DB
+      // Helper: extract JWT `iat` (in ms) from a Supabase session access token
+let globalSessionIssuedAtMs = 0;
+
+function extractSessionIssuedAtMs(session: any): number {
+  try {
+    const token = session?.access_token;
+    if (typeof token === "string" && token.includes(".")) {
+      const part = token.split(".")[1];
+      if (part) {
+        const b64 = part.replace(/-/g, "+").replace(/_/g, "/");
+        const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+        const payload = JSON.parse(atob(padded));
+        if (typeof payload?.iat === "number") {
+          return payload.iat * 1000;
+        }
+      }
+    }
+    if (session?.user?.last_sign_in_at) {
+      const ts = new Date(session.user.last_sign_in_at).getTime();
+      if (!Number.isNaN(ts)) return ts;
+    }
+  } catch {}
+  return Date.now();
+}
+
+async function forceGlobalLogoutForPasswordChange() {
+  globalSessionIssuedAtMs = 0;
+  try {
+    await supabase.auth.signOut({ scope: "global" });
+  } catch (_) {
+    try {
+      await supabase.auth.signOut();
+    } catch (_) {}
+  }
+  persistSession(null, false);
+  toast.error(
+    "تم تغيير كلمة المرور — تم تسجيل الخروج من جميع الأجهزة / Password was changed — signed out from all devices"
+  );
+}
+
+// Check live session with Supabase Auth or refresh custom ERP account session from DB
       supabase.auth
         .getSession()
-        .then(({ data: { session } }) => {
+        .then(async ({ data: { session } }) => {
           if (session?.user) {
+            globalSessionIssuedAtMs = extractSessionIssuedAtMs(session);
+            // Verify password was not changed after this session token was issued
+            try {
+              const { data: prof } = await supabase
+                .from("profiles")
+                .select("password_changed_at, is_active")
+                .eq("id", session.user.id)
+                .maybeSingle();
+              if (prof && (prof as any).is_active === false) {
+                await supabase.auth.signOut();
+                persistSession(null, false);
+                return;
+              }
+              const pwChangedRaw = (prof as any)?.password_changed_at;
+              if (pwChangedRaw) {
+                const pwChangedMs = new Date(pwChangedRaw).getTime();
+                if (!Number.isNaN(pwChangedMs) && globalSessionIssuedAtMs > 0 && pwChangedMs > globalSessionIssuedAtMs + 5000) {
+                  await forceGlobalLogoutForPasswordChange();
+                  return;
+                }
+              }
+            } catch (_) {}
             loadUserProfile(session.user.id, session.user.email || "");
           } else {
+            globalSessionIssuedAtMs = 0;
             persistSession(null, false);
           }
         })
@@ -856,9 +920,13 @@ export function useAuthStore() {
 
       supabase.auth.onAuthStateChange((event, session) => {
         if (event === "SIGNED_OUT") {
+          globalSessionIssuedAtMs = 0;
           persistSession(null, false);
         } else if (event === "SIGNED_IN" || event === "USER_UPDATED") {
-          if (session?.user) loadUserProfile(session.user.id, session.user.email || "");
+          if (session?.user) {
+            globalSessionIssuedAtMs = extractSessionIssuedAtMs(session);
+            loadUserProfile(session.user.id, session.user.email || "");
+          }
         }
       });
 
@@ -924,6 +992,16 @@ export function useAuthStore() {
                 } catch (_) {}
                 persistSession(null, false);
                 toast.error("تم إيقاف هذا الحساب من قبل مسؤول النظام / Your account has been deactivated");
+                return;
+              }
+              if (matchesUser && payload.new.password_changed_at) {
+                const pwChangedMs = new Date(payload.new.password_changed_at).getTime();
+                if (
+                  !Number.isNaN(pwChangedMs) &&
+                  (globalSessionIssuedAtMs === 0 || pwChangedMs > globalSessionIssuedAtMs + 5000)
+                ) {
+                  await forceGlobalLogoutForPasswordChange();
+                }
               }
             },
           )
@@ -1026,7 +1104,8 @@ export function useAuthStore() {
 export function usePermission() {
   const { currentUser } = useAuthStore();
   return {
-    isAdmin: currentUser.role === "admin",
+    isSuperAdmin: currentUser.role === "superadmin",
+    isAdmin: currentUser.role === "superadmin" || currentUser.role === "admin",
     canAccessPage: (path: string) => canAccessPage(currentUser, path),
     canPerformAction: (actionId: string) => canPerformAction(currentUser, actionId),
   };

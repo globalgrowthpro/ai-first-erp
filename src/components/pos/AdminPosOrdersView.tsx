@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, Component, type ErrorInfo, type ReactNode } from "react";
+import { supabase } from "@/integrations/supabase/client";
 import { Link } from "@tanstack/react-router";
 import {
   Store,
@@ -221,6 +222,34 @@ function AdminPosOrdersInner() {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const { orders = [], loading, refreshing, lastSyncedAt, metrics, refresh, updateOrderPaymentMethod } = usePosOrdersStore({ autoRefresh });
   const [updatingPayOrderId, setUpdatingPayOrderId] = useState<string | null>(null);
+  const [livePaymentMethods, setLivePaymentMethods] = useState<Record<string, { ar: string; en: string; icon: string }>>({});
+
+  useEffect(() => {
+    (supabase as any)
+      .from("pos_payment_methods")
+      .select("id, name_ar, name_en")
+      .then(({ data }: any) => {
+        if (Array.isArray(data)) {
+          const map: Record<string, { ar: string; en: string; icon: string }> = {};
+          for (const m of data) {
+            if (m?.id) {
+              map[m.id] = {
+                ar: m.name_ar || m.name_en || m.id,
+                en: m.name_en || m.name_ar || m.id,
+                icon: PAYMENT_METHOD_NAMES_MAP[m.id]?.icon || "💳",
+              };
+            }
+          }
+          setLivePaymentMethods(map);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const effectivePaymentMap = useMemo(
+    () => ({ ...PAYMENT_METHOD_NAMES_MAP, ...livePaymentMethods }),
+    [livePaymentMethods]
+  );
 
   const handlePaymentMethodChange = async (orderId: string, newMethod: string) => {
     if (!isAdmin) return;
@@ -590,7 +619,7 @@ function AdminPosOrdersInner() {
     const ordersData = filteredOrders.map((ord, idx) => {
       const branchLabel = safePickBranchName(ord.branchName, lang, ord.branchId, dbBranches);
       const plat = PLATFORM_NAMES_MAP[ord.orderPlatform]?.ar || ord.orderPlatform;
-      const pay = PAYMENT_METHOD_NAMES_MAP[ord.paymentMethod]?.ar || ord.paymentMethod;
+      const pay = effectivePaymentMap[ord.paymentMethod]?.ar || ord.paymentMethod;
       const itemsCount = (ord.items || []).reduce((s, it) => s + (Number(it.quantity) || 1), 0);
       const itemsSummary = (ord.items || [])
         .map((it) => `${safePickItemName(it.name, lang)} (${it.quantity})`)
@@ -862,7 +891,7 @@ function AdminPosOrdersInner() {
               className="w-full sm:w-auto text-[11px] sm:text-xs font-bold py-2 px-2.5 sm:px-3 pe-7 rounded-xl border border-border/70 bg-background text-foreground focus:outline-none cursor-pointer appearance-none shadow-xs truncate"
             >
               <option value="all">💳 {pick("كل طرق السداد", "All Payment Methods")}</option>
-              {Object.entries(PAYMENT_METHOD_NAMES_MAP).map(([id, info]) => (
+              {Object.entries(effectivePaymentMap).map(([id, info]) => (
                 <option key={id} value={id}>
                   {info.icon} {pick(info.ar, info.en)}
                 </option>
@@ -1189,7 +1218,7 @@ function AdminPosOrdersInner() {
           ) : (
             paginatedOrders.map((ord) => {
               const plat = PLATFORM_NAMES_MAP[ord.orderPlatform] || { ar: ord.orderPlatform, en: ord.orderPlatform, icon: "📱" };
-              const pay = PAYMENT_METHOD_NAMES_MAP[ord.paymentMethod] || { ar: ord.paymentMethod, en: ord.paymentMethod, icon: "💳" };
+              const pay = effectivePaymentMap[ord.paymentMethod] || { ar: ord.paymentMethodLabel || ord.paymentMethod, en: ord.paymentMethodLabel || ord.paymentMethod, icon: "💳" };
               const itemsList = ord.items || [];
               const totalQty = itemsList.reduce((s, it) => s + (Number(it.quantity) || 1), 0);
               const branchLabel = safePickBranchName(ord.branchName, lang, ord.branchId, dbBranches);
@@ -1249,12 +1278,12 @@ function AdminPosOrdersInner() {
                           aria-label={pick("تغيير طريقة الدفع", "Change payment method")}
                           className="px-2 py-0.5 rounded-lg bg-muted border border-border/70 text-[10px] font-bold text-foreground cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-50"
                         >
-                          {Object.entries(PAYMENT_METHOD_NAMES_MAP).map(([key, meta]) => (
+                          {Object.entries(effectivePaymentMap).map(([key, meta]) => (
                             <option key={key} value={key}>
                               {meta.icon} {pick(meta.ar, meta.en)}
                             </option>
                           ))}
-                          {!PAYMENT_METHOD_NAMES_MAP[ord.paymentMethod] && ord.paymentMethod && (
+                          {!effectivePaymentMap[ord.paymentMethod] && ord.paymentMethod && (
                             <option value={ord.paymentMethod}>
                               {ord.paymentMethodLabel || ord.paymentMethod}
                             </option>
@@ -1326,7 +1355,7 @@ function AdminPosOrdersInner() {
         >
           {paginatedOrders.map((ord) => {
             const plat = PLATFORM_NAMES_MAP[ord.orderPlatform] || { ar: ord.orderPlatform, en: ord.orderPlatform, icon: "📱" };
-            const pay = PAYMENT_METHOD_NAMES_MAP[ord.paymentMethod] || { ar: ord.paymentMethod, en: ord.paymentMethod, icon: "💳" };
+            const pay = effectivePaymentMap[ord.paymentMethod] || { ar: ord.paymentMethodLabel || ord.paymentMethod, en: ord.paymentMethodLabel || ord.paymentMethod, icon: "💳" };
             const itemsList = ord.items || [];
             const totalQty = itemsList.reduce((s, it) => s + (Number(it.quantity) || 1), 0);
             const branchLabel = safePickBranchName(ord.branchName, lang, ord.branchId, dbBranches);
@@ -1437,12 +1466,12 @@ function AdminPosOrdersInner() {
                       aria-label={pick("تغيير طريقة الدفع", "Change payment method")}
                       className="px-2 py-1 rounded-lg bg-muted hover:bg-muted/80 border border-border/70 text-[11px] font-bold text-foreground cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-50"
                     >
-                      {Object.entries(PAYMENT_METHOD_NAMES_MAP).map(([key, meta]) => (
+                      {Object.entries(effectivePaymentMap).map(([key, meta]) => (
                         <option key={key} value={key}>
                           {meta.icon} {pick(meta.ar, meta.en)}
                         </option>
                       ))}
-                      {!PAYMENT_METHOD_NAMES_MAP[ord.paymentMethod] && ord.paymentMethod && (
+                      {!effectivePaymentMap[ord.paymentMethod] && ord.paymentMethod && (
                         <option value={ord.paymentMethod}>
                           {ord.paymentMethodLabel || ord.paymentMethod}
                         </option>

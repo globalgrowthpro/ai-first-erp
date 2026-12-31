@@ -1,5 +1,17 @@
 import { useState, useMemo } from "react";
 import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import {
   ShoppingCart,
   Coins,
   Truck,
@@ -14,6 +26,9 @@ import {
   Copy,
   Check,
   RefreshCw,
+  MapPin,
+  BarChart3,
+  PieChart as PieChartIcon,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { Btn } from "@/components/kit";
@@ -167,11 +182,34 @@ export function CallCenterDashboardTab({
     const items = [
       { key: "delivered", ar: "مكتمل", en: "Delivered", count: kpis.delivered, pct: (kpis.delivered / denom) * 100, color: "#10b981" },
       { key: "in_delivery", ar: "قيد التوصيل", en: "In Progress", count: kpis.inDelivery, pct: (kpis.inDelivery / denom) * 100, color: "#f59e0b" },
-      { key: "cancelled", ar: "ملغي", en: "Cancelled", count: kpis.cancelled, pct: (kpis.cancelled / denom) * 100, color: "#ef4444" },
+      { key: "cancelled", ar: "ملغي", en: "Cancelled", count: kpis.cancelled, pct: (kpis.cancelled / denom) * 100, color: "#e11d48" },
       { key: "returned", ar: "مرتجع", en: "Returned", count: kpis.returned, pct: (kpis.returned / denom) * 100, color: "#8b5cf6" },
     ];
     return items;
   }, [kpis]);
+
+  // Hourly Call Center Orders Trend (10:00 -> 05:00 Cairo)
+  const hourlyTrend = useMemo(() => {
+    const hours = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1, 2, 3, 4, 5];
+    const fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Africa/Cairo",
+      hour: "2-digit",
+      hour12: false,
+    });
+    const map = new Map<number, number>();
+    hours.forEach((h) => map.set(h, 0));
+    scopedOrders.forEach((o) => {
+      if (!o.createdAt) return;
+      const d = new Date(o.createdAt);
+      if (isNaN(d.getTime())) return;
+      const h = Number(fmt.format(d)) % 24;
+      if (map.has(h)) map.set(h, (map.get(h) || 0) + 1);
+    });
+    return hours.map((h) => ({
+      hour: `${String(h).padStart(2, "0")}:00`,
+      orders: map.get(h) || 0,
+    }));
+  }, [scopedOrders]);
 
   const handleExportExcel = () => {
     const rows = tableOrders.map((o) => ({
@@ -285,12 +323,15 @@ export function CallCenterDashboardTab({
         </div>
       </div>
 
-      {/* Middle Row: Branch Performance Cards + Order Status Donut */}
+      {/* Middle Row: 3-Column Executive Analytics (Branch Performance + Hourly Trend + Status Donut) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-8 rounded-2xl border border-border/80 bg-card p-4 shadow-xs space-y-3">
-          <div className="flex items-center justify-between">
+        {/* Branch Performance (4 cols) */}
+        <div className="lg:col-span-4 rounded-2xl border border-border/80 bg-card p-4 shadow-xs space-y-3 flex flex-col">
+          <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-black flex items-center gap-2">
-              <Store className="w-4 h-4 text-primary" />
+              <div className="w-7 h-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                <Store className="w-4 h-4" />
+              </div>
               <span>{pick("أداء الفروع اليوم", "Branch Performance")}</span>
             </h3>
             {selectedBranchFilter !== "all" && (
@@ -299,112 +340,186 @@ export function CallCenterDashboardTab({
                 onClick={() => onBranchFilterChange("all")}
                 className="text-xs font-bold text-primary hover:underline cursor-pointer"
               >
-                {pick("عرض كل الفروع", "Show all branches")}
+                {pick("الكل", "All")}
               </button>
             )}
           </div>
 
           {branchPerf.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border/70 bg-muted/20 p-6 text-center text-xs font-bold text-muted-foreground">
+            <div className="flex-1 flex items-center justify-center rounded-xl border border-dashed border-border/70 bg-muted/20 p-6 text-center text-xs font-bold text-muted-foreground">
               {pick("لا توجد فروع بها أوردرات حالياً", "No branches with orders yet")}
             </div>
           ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-            {branchPerf.map((b) => {
-              const isSelected = selectedBranchFilter === b.id;
-              return (
-                <button
-                  key={b.id}
-                  type="button"
-                  onClick={() => onBranchFilterChange(isSelected ? "all" : b.id)}
-                  className={`text-start rounded-xl border p-3 transition-all cursor-pointer space-y-2 ${
-                    isSelected
-                      ? "border-primary bg-primary/5 ring-2 ring-primary/20"
-                      : "border-border/70 bg-background hover:border-primary/40"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="text-xs font-black text-foreground truncate">
-                      {pick(b.ar, b.en)}
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shrink-0">
+            <div className="space-y-2 max-h-48 overflow-y-auto pe-1">
+              {branchPerf.map((b) => {
+                const isSelected = selectedBranchFilter === b.id;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => onBranchFilterChange(isSelected ? "all" : b.id)}
+                    className={`w-full text-start rounded-xl border px-3 py-2.5 transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                      isSelected
+                        ? "border-primary bg-primary/5 ring-1 ring-primary/20"
+                        : "border-border/60 bg-muted/25 hover:border-primary/40 hover:bg-muted/40"
+                    }`}
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-1.5 text-xs font-black text-foreground truncate">
+                        <MapPin className="w-3.5 h-3.5 text-primary shrink-0" />
+                        <span className="truncate">{pick(b.ar, b.en)}</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-[11px] font-mono">
+                        <span className="font-bold text-foreground">
+                          {n(b.count)} {pick("أوردرات", "orders")}
+                        </span>
+                        <span className="text-muted-foreground">|</span>
+                        <span className="font-black text-primary">{money(b.sales)}</span>
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shrink-0">
                       {pick("مفتوح", "Open")}
                     </span>
-                  </div>
-                  <div className="space-y-0.5">
-                    <div className="text-sm font-black font-mono text-foreground">
-                      {n(b.count)}{" "}
-                      <span className="text-[10px] font-normal text-muted-foreground">
-                        {pick("أوردر", "orders")}
-                      </span>
-                    </div>
-                    <div className="text-xs font-bold font-mono text-primary">
-                      {money(b.sales)}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
 
-        {/* Status Distribution Donut */}
-        <div className="lg:col-span-4 rounded-2xl border border-border/80 bg-card p-4 shadow-xs space-y-3">
-          <h3 className="text-sm font-black">
-            {pick("توزيع الأوردرات حسب الحالة", "Order Status Distribution")}
-          </h3>
-          <div className="flex items-center justify-between gap-4">
-            <div className="relative size-32 shrink-0 flex items-center justify-center">
-              <svg viewBox="0 0 36 36" className="size-32 -rotate-90">
-                <circle
-                  cx="18"
-                  cy="18"
-                  r="14"
-                  fill="none"
-                  stroke="currentColor"
-                  className="text-muted/40"
-                  strokeWidth="4"
+        {/* Hourly Orders Performance AreaChart (4 cols) */}
+        <div className="lg:col-span-4 rounded-2xl border border-border/80 bg-card p-4 shadow-xs flex flex-col space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-black flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                <BarChart3 className="w-4 h-4" />
+              </div>
+              <span>{pick("أداء الأوردرات خلال اليوم", "Hourly Orders Trend")}</span>
+            </h3>
+          </div>
+
+          <div className="h-44 w-full flex-1" dir="ltr">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={hourlyTrend} margin={{ top: 10, right: 8, left: -22, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="ccOrdersGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#e11d48" stopOpacity={0.32} />
+                    <stop offset="95%" stopColor="#e11d48" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" opacity={0.5} />
+                <XAxis
+                  dataKey="hour"
+                  tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                  tickLine={false}
+                  axisLine={false}
+                  interval={3}
                 />
-                {(() => {
-                  let acc = 0;
-                  return donutData.map((d) => {
-                    const dash = `${(d.pct * 87.96) / 100} 87.96`;
-                    const offset = -((acc * 87.96) / 100);
-                    acc += d.pct;
-                    return (
-                      <circle
-                        key={d.key}
-                        cx="18"
-                        cy="18"
-                        r="14"
-                        fill="none"
-                        stroke={d.color}
-                        strokeWidth="4"
-                        strokeDasharray={dash}
-                        strokeDashoffset={offset}
-                      />
-                    );
-                  });
-                })()}
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-lg font-black font-mono">{n(kpis.total)}</span>
-                <span className="text-[10px] text-muted-foreground font-bold">
+                <YAxis
+                  tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                  tickLine={false}
+                  axisLine={false}
+                  allowDecimals={false}
+                />
+                <Tooltip
+                  labelFormatter={(lbl) => `${pick("الساعة", "Hour")}: ${lbl}`}
+                  formatter={(val: any) => [
+                    `${n(Number(val) || 0)} ${pick("أوردر", "orders")}`,
+                    pick("الطلبات", "Orders"),
+                  ]}
+                  contentStyle={{
+                    borderRadius: "12px",
+                    border: "1px solid hsl(var(--border))",
+                    backgroundColor: "hsl(var(--card))",
+                    fontSize: "11px",
+                    fontWeight: 700,
+                  }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="orders"
+                  stroke="#e11d48"
+                  strokeWidth={2.5}
+                  fill="url(#ccOrdersGrad)"
+                  dot={{ r: 2.5, fill: "#e11d48", strokeWidth: 0 }}
+                  activeDot={{ r: 5, fill: "#e11d48", stroke: "#fff", strokeWidth: 2 }}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Status Distribution Interactive Donut (4 cols) */}
+        <div className="lg:col-span-4 rounded-2xl border border-border/80 bg-card p-4 shadow-xs flex flex-col space-y-2">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <PieChartIcon className="w-4 h-4" />
+            </div>
+            <h3 className="text-sm font-black">
+              {pick("توزيع الأوردرات حسب الحالة", "Order Status Distribution")}
+            </h3>
+          </div>
+
+          <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 items-center gap-2">
+            <div className="relative h-40 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={
+                      donutData.some((d) => d.count > 0)
+                        ? donutData.filter((d) => d.count > 0)
+                        : [{ key: "empty", ar: "لا يوجد", en: "None", count: 1, pct: 100, color: "#e2e8f0" }]
+                    }
+                    dataKey="count"
+                    nameKey="ar"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={44}
+                    outerRadius={66}
+                    paddingAngle={2}
+                    stroke="none"
+                  >
+                    {(donutData.some((d) => d.count > 0)
+                      ? donutData.filter((d) => d.count > 0)
+                      : [{ key: "empty", ar: "لا يوجد", en: "None", count: 1, pct: 100, color: "#e2e8f0" }]
+                    ).map((d) => (
+                      <Cell key={d.key} fill={d.color} />
+                    ))}
+                  </Pie>
+                  {donutData.some((d) => d.count > 0) && (
+                    <Tooltip
+                      formatter={(val: any, _name: any, item: any) => [
+                        `${n(Number(val) || 0)} ${pick("أوردر", "ord")} (${(item?.payload?.pct || 0).toFixed(1)}%)`,
+                        pick(item?.payload?.ar || "", item?.payload?.en || ""),
+                      ]}
+                      contentStyle={{
+                        borderRadius: "12px",
+                        border: "1px solid hsl(var(--border))",
+                        backgroundColor: "hsl(var(--card))",
+                        fontSize: "11px",
+                        fontWeight: 700,
+                      }}
+                    />
+                  )}
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                <span className="text-lg font-black font-mono text-foreground leading-none">{n(kpis.total)}</span>
+                <span className="text-[10px] text-muted-foreground font-bold mt-1">
                   {pick("أوردر", "Orders")}
                 </span>
               </div>
             </div>
 
-            <div className="flex-1 space-y-2 text-xs">
+            <div className="space-y-2 text-xs">
               {donutData.map((d) => (
                 <div key={d.key} className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-full" style={{ backgroundColor: d.color }} />
-                    <span className="font-bold text-foreground">{pick(d.ar, d.en)}</span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="size-2.5 rounded-full shrink-0" style={{ backgroundColor: d.color }} />
+                    <span className="font-bold text-foreground truncate">{pick(d.ar, d.en)}</span>
                   </div>
-                  <span className="font-mono font-bold text-muted-foreground">
-                    {d.pct.toFixed(1)}%
+                  <span className="font-mono font-bold text-muted-foreground text-[11px] shrink-0">
+                    {n(d.count)} ({d.pct.toFixed(1)}%)
                   </span>
                 </div>
               ))}

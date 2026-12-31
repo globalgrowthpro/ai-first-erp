@@ -201,18 +201,18 @@ function CallCenterPage() {
   };
 
   return (
-    <div className="space-y-5 pb-10 font-bold [&_.font-normal]:font-bold [&_.font-medium]:font-bold [&_.font-semibold]:font-extrabold [&_td]:font-bold [&_th]:font-extrabold [&_label]:font-bold [&_input]:font-bold [&_select]:font-bold [&_button]:font-bold">
+    <div className="space-y-5 pb-10 font-bold text-[15px] [&_.font-normal]:font-bold [&_.font-medium]:font-bold [&_.font-semibold]:font-extrabold [&_td]:font-bold [&_th]:font-extrabold [&_label]:font-bold [&_input]:font-bold [&_select]:font-bold [&_button]:font-bold [&_.text-xs]:text-sm [&_.text-\[11px\]]:text-[13px] [&_.text-\[10px\]]:text-xs">
       {/* Top Page Header (Matching Reference Call Center Dashboard) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="size-11 rounded-2xl bg-indigo-600 text-white shadow-md flex items-center justify-center shrink-0">
+        <div className="flex items-center gap-3.5">
+          <div className="size-12 rounded-2xl bg-primary text-primary-foreground shadow-md flex items-center justify-center shrink-0">
             <Headphones className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-xl font-black text-foreground tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-black text-foreground tracking-tight">
               {pick("مركز الاتصال (الكول سنتر)", "Call Center Hub")}
             </h1>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground mt-0.5">
               {pick(
                 "إدارة واستقبال طلبات العملاء، مناطق التوصيل، شاشة متابعة الفروع، والتقفيل اليومي",
                 "Customer order intake, delivery zones, live branch queue, and daily closing reports"

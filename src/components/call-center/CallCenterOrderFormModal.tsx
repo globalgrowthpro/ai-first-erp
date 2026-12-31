@@ -211,18 +211,26 @@ export function CallCenterOrderFormModal({
     }
   };
 
-  // Re-sync initial branchId once live Supabase branches finish loading
+  // Automatically keep assigned branch & delivery fee synced with selected zone
+  // whenever live Supabase zones/branches finish loading (until user overrides branch manually)
   useEffect(() => {
-    if (isEdit || branches.length === 0) return;
-    if (branches.some((b) => b.id === branchId)) return;
-    const z = zones.find((x) => x.id === zoneId) || activeZones[0];
-    if (z) {
-      const resolvedBr = resolveZoneBranch(z, branches);
-      if (resolvedBr) {
-        setBranchId(resolvedBr.id);
-      }
+    if (isEdit) return;
+    if (!zoneId && activeZones[0]) {
+      setZoneId(activeZones[0].id);
+      return;
     }
-  }, [branches, isEdit, branchId, zoneId, zones, activeZones]);
+    if (!autoLinkedZone) return;
+    const z = zones.find((x) => x.id === zoneId) || activeZones[0];
+    if (!z) return;
+    const resolvedBr = resolveZoneBranch(z, branches);
+    const nextBranchId = resolvedBr?.id || z.branchId;
+    if (nextBranchId && nextBranchId !== branchId) {
+      setBranchId(nextBranchId);
+    }
+    if (typeof z.deliveryFee === "number" && z.deliveryFee !== deliveryFee) {
+      setDeliveryFee(z.deliveryFee);
+    }
+  }, [branches, zones, activeZones, isEdit, zoneId, autoLinkedZone, branchId, deliveryFee]);
 
   const branchSellableProducts = useMemo(() => {
     const activeBr = branches.find((b) => b.id === branchId);
@@ -538,8 +546,13 @@ export function CallCenterOrderFormModal({
               </div>
 
               <div className="sm:col-span-5">
-                <label className="block font-bold text-[11px] mb-1 text-foreground">
-                  {pick("الفرع المختص *", "Assigned Branch *")}
+                <label className="flex items-center justify-between gap-1 font-bold text-[11px] mb-1 text-foreground">
+                  <span>{pick("الفرع المختص *", "Assigned Branch *")}</span>
+                  {autoLinkedZone && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                      {pick("تلقائي", "Auto")}
+                    </span>
+                  )}
                 </label>
                 <SearchableSelect
                   value={branchId}

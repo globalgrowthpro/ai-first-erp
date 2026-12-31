@@ -1,7 +1,9 @@
 {
-  "version": "1.0.0",
-  "releasedAt": "2026-12-26T17:18:00+02:00",
-  "notes": "Baseline release with safe OTA self-update support.",
+  "version": "1.0.2",
+  "releasedAt": "2026-12-30T15:12:51.989Z",
+  "notes": "UI/UX and logic update",
   "mandatory": false,
-  "sha256": ""
+  "sha256": "f935cc2ab03aa7d59ae5e3a21b88444697dbad3fb3f62b4ba2775b22766a189a",
+  "downloadUrl": "https://zpdokoytxqpwctesjfye.supabase.co/storage/v1/object/public/pos-releases/latest/index.html",
+  "sizeBytes": 475929
 }

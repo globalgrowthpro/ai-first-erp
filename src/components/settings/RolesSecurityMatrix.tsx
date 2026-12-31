@@ -18,7 +18,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { Btn, DataTable, Panel, Td } from "@/components/kit";
 import { useOrgStore } from "@/lib/org-store";
-import { systemActions, systemPages, type RoleItem } from "@/lib/demo-data";
+import { ACTION_CATEGORY_LABELS, systemActions, systemPages, type RoleItem } from "@/lib/demo-data";
 import { toast } from "sonner";
 
 const HIGH_RISK_ACTION_IDS = new Set([
@@ -103,14 +103,14 @@ export function RolesSecurityMatrix() {
   );
 
   const hasAction = (role: RoleItem, actionId: string) =>
-    role.key === "admin" || role.allowedActions.includes("*") || role.allowedActions.includes(actionId);
+    role.key === "superadmin" || role.allowedActions.includes("*") || role.allowedActions.includes(actionId);
 
   const hasPage = (role: RoleItem, pagePath: string) =>
-    role.key === "admin" || role.allowedPages.includes("*") || role.allowedPages.includes(pagePath);
+    role.key === "superadmin" || role.allowedPages.includes("*") || role.allowedPages.includes(pagePath);
 
   const toggleRoleAction = (role: RoleItem, actionId: string) => {
-    if (role.key === "admin") {
-      toast.info(pick("صلاحيات Admin شاملة ولا يمكن تقييدها", "Admin role has immutable full access"));
+    if (role.key === "superadmin") {
+      toast.info(pick("صلاحيات Super Admin شاملة ولا يمكن تقييدها", "Super Admin role has immutable full access"));
       return;
     }
     const base = role.allowedActions.includes("*")
@@ -122,8 +122,8 @@ export function RolesSecurityMatrix() {
   };
 
   const toggleRolePage = (role: RoleItem, pagePath: string) => {
-    if (role.key === "admin") {
-      toast.info(pick("صفحات Admin شاملة ولا يمكن تقييدها", "Admin role has immutable full page access"));
+    if (role.key === "superadmin") {
+      toast.info(pick("صفحات Super Admin شاملة ولا يمكن تقييدها", "Super Admin role has immutable full page access"));
       return;
     }
     const base = role.allowedPages.includes("*")
@@ -135,7 +135,7 @@ export function RolesSecurityMatrix() {
   };
 
   const handleBulkToggle = (grantAll: boolean) => {
-    if (!selectedRole || selectedRole.key === "admin") return;
+    if (!selectedRole || selectedRole.key === "superadmin") return;
     if (targetType === "actions") {
       updateRole(selectedRole.id, {
         allowedActions: grantAll ? systemActions.map((a) => a.id) : [],
@@ -370,13 +370,21 @@ export function RolesSecurityMatrix() {
                       onChange={(e) => setCategoryFilter(e.target.value)}
                       className="h-8 rounded-lg border border-border bg-background px-2.5 text-xs"
                     >
-                      <option value="all">{pick("جميع الأقسام", "All Categories")}</option>
-                      {actionCategories.map((cat) => (
-                        <option key={cat} value={cat}>{cat}</option>
-                      ))}
+                      <option value="all">
+                        {pick(`جميع الأقسام (${systemActions.length})`, `All Modules (${systemActions.length})`)}
+                      </option>
+                      {actionCategories.map((cat) => {
+                        const meta = ACTION_CATEGORY_LABELS[cat as keyof typeof ACTION_CATEGORY_LABELS];
+                        const catCount = systemActions.filter((a) => a.category === cat).length;
+                        return (
+                          <option key={cat} value={cat}>
+                            {meta ? pick(meta.ar, meta.en) : cat} ({catCount})
+                          </option>
+                        );
+                      })}
                     </select>
                   )}
-                  {selectedRole.key !== "admin" && (
+                  {selectedRole.key !== "superadmin" && (
                     <div className="flex items-center gap-1.5">
                       <Btn variant="outline" className="h-8 px-2.5 text-xs" onClick={() => handleBulkToggle(true)}>
                         {pick("منح الكل", "Grant All")}

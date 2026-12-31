@@ -7,7 +7,11 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import dns from "node:dns";
 import { fileURLToPath } from "node:url";
+
+// Prefer IPv4 DNS resolution so Node.js undici fetch() connects reliably to Supabase on Windows/cPanel
+dns.setDefaultResultOrder("ipv4first");
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

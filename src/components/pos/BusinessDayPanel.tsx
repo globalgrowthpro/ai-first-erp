@@ -330,6 +330,78 @@ export function BusinessDayPanel({
     return emptyDenominationCounts();
   });
 
+  // Load saved denomination counts from Supabase (audit_log) whenever branch or business date changes,
+  // falling back to localStorage only if no cloud count exists yet.
+  useEffect(() => {
+    let cancelled = false;
+    const lsKey = `wazeer_daily_denom_${branchId}_${effectiveBusinessDate}`;
+
+    const applyLocalFallback = () => {
+      if (cancelled) return;
+      try {
+        const saved = typeof window !== "undefined" ? localStorage.getItem(lsKey) : null;
+        if (saved) {
+          setDenomCounts({ ...emptyDenominationCounts(), ...JSON.parse(saved) });
+          return;
+        }
+      } catch {}
+      setDenomCounts(emptyDenominationCounts());
+    };
+
+    const loadFromSupabase = async () => {
+      try {
+        const { data } = await (supabase as any)
+          .from("audit_log")
+          .select("payload, created_at")
+          .eq("action", "DAILY_CLOSING_CASH_DENOMINATIONS")
+          .order("created_at", { ascending: false })
+          .limit(50);
+
+        if (cancelled) return;
+        const rows = Array.isArray(data) ? data : [];
+        const matched = rows.find((r: any) => {
+          const p = r?.payload;
+          if (!p) return false;
+          const bMatch =
+            String(p.branchId || "").toLowerCase() === String(branchId || "").toLowerCase();
+          const dMatch = String(p.businessDate || "") === String(effectiveBusinessDate || "");
+          return bMatch && dMatch;
+        });
+
+        if (matched?.payload?.denominations) {
+          const next = emptyDenominationCounts();
+          const denoms = matched.payload.denominations;
+          if (Array.isArray(denoms)) {
+            for (const item of denoms) {
+              const val = item?.value ?? item?.denomination;
+              const cnt = Number(item?.count ?? item?.qty ?? 0);
+              if (val !== undefined && val in next && !Number.isNaN(cnt)) {
+                (next as any)[val] = cnt;
+              }
+            }
+          } else if (typeof denoms === "object") {
+            for (const [k, v] of Object.entries(denoms)) {
+              const cnt = Number(v);
+              if (k in next && !Number.isNaN(cnt)) {
+                (next as any)[k] = cnt;
+              }
+            }
+          }
+          setDenomCounts(next);
+          return;
+        }
+        applyLocalFallback();
+      } catch {
+        applyLocalFallback();
+      }
+    };
+
+    void loadFromSupabase();
+    return () => {
+      cancelled = true;
+    };
+  }, [branchId, effectiveBusinessDate]);
+
   const handleChangeDenomCounts = (next: DenominationCounts) => {
     setDenomCounts(next);
     if (typeof window !== "undefined") {

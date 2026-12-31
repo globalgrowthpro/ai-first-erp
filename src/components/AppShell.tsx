@@ -45,6 +45,7 @@ import {
   Laptop,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { supabase } from "@/integrations/supabase/client";
 import { useI18n } from "@/lib/i18n";
 import { useSidebarVisible } from "@/lib/ui-prefs";
 import { useCompanySettings } from "@/lib/settings-store";
@@ -118,43 +119,39 @@ interface NotificationItem {
   time: { ar: string; en: string };
   type: "warning" | "info" | "success";
   read: boolean;
+  href?: string;
 }
 
-const INITIAL_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: "notif-1",
-    title: { ar: "تنبيه نقص المخزون", en: "Low Stock Alert" },
-    desc: {
-      ar: "رصيد قشطة بلدي طبيعية (90 كجم) أوشك على الحد الأدنى في مستودع التبريد",
-      en: "Clotted Baladi Cream (90kg) is near minimum threshold in Cold Hub",
-    },
-    time: { ar: "منذ 15 دقيقة", en: "15m ago" },
-    type: "warning",
-    read: false,
-  },
-  {
-    id: "notif-2",
-    title: { ar: "فاتورة مشتريات جديدة", en: "New Vendor Bill" },
-    desc: {
-      ar: "فاتورة توريد عبوات كرتون من الأهرام للتغليف بـ 18,500 ج.م بانتظار الاعتماد",
-      en: "Carton packaging bill from Al-Ahram (18,500 EGP) awaiting review",
-    },
-    time: { ar: "منذ ساعة", en: "1h ago" },
-    type: "info",
-    read: false,
-  },
-  {
-    id: "notif-3",
-    title: { ar: "تجاوز مستهدف مبيعات اليوم", en: "Sales Target Exceeded" },
-    desc: {
-      ar: "تجاوزت مبيعات فروع الكوربة والمعادي 85,000 ج.م اليوم بنمو +14%",
-      en: "Sales exceeded 85,000 EGP across Korba & Maadi (+14% growth)",
-    },
-    time: { ar: "منذ ساعتين", en: "2h ago" },
-    type: "success",
-    read: false,
-  },
-];
+const READ_NOTIFS_KEY = "wazeer_erp_read_notifs_v1";
+
+function loadReadNotifIds(): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = localStorage.getItem(READ_NOTIFS_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveReadNotifIds(ids: Set<string>) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(READ_NOTIFS_KEY, JSON.stringify(Array.from(ids).slice(-200)));
+  } catch {}
+}
+
+function relativeTimeLabel(iso?: string): { ar: string; en: string } {
+  if (!iso) return { ar: "الآن", en: "Now" };
+  const diffMin = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+  if (diffMin < 1) return { ar: "الآن", en: "Just now" };
+  if (diffMin < 60) return { ar: `منذ ${diffMin} د`, en: `${diffMin}m ago` };
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return { ar: `منذ ${diffHr} س`, en: `${diffHr}h ago` };
+  const diffDays = Math.floor(diffHr / 24);
+  return { ar: `منذ ${diffDays} ي`, en: `${diffDays}d ago` };
+}
 
 function NavList({
   items,
@@ -303,10 +300,102 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }, [isPageAllowed, effectivePages, navigate]);
 
-  // Notification state
-  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+  // Live Notification state (backed by Supabase — zero hardcoded mock alerts)
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 
   useEffect(() => {
+    const fetchLiveNotifications = async () => {
+      try {
+        const sb = supabase as any;
+        const readIds = loadReadNotifIds();
+        const items: NotificationItem[] = [];
+
+        const [expRes, shiftRes, ticketRes] = await Promise.allSettled([
+          sb
+            .from("branch_expenses")
+            .select("id, title, amount, branch_id, created_at")
+            .eq("status", "pending")
+            .order("created_at", { ascending: false })
+            .limit(8),
+          sb
+            .from("pos_shifts")
+            .select("id, branch_id, cashier_name, status, notes, closed_at, opened_at")
+            .is("approved_at", null)
+            .in("status", ["closed", "count_submitted"])
+            .order("opened_at", { ascending: false })
+            .limit(8),
+          sb
+            .from("helpdesk_tickets")
+            .select("id, ticket_number, subject, status, created_at")
+            .in("status", ["open", "pending"])
+            .order("created_at", { ascending: false })
+            .limit(5),
+        ]);
+
+        if (shiftRes.status === "fulfilled" && Array.isArray(shiftRes.value?.data)) {
+          for (const s of shiftRes.value.data) {
+            const id = `shift-pending-${s.id}`;
+            items.push({
+              id,
+              title: { ar: "تقفيل وردية بانتظار الاعتماد", en: "Shift Closing Awaiting Approval" },
+              desc: {
+                ar: `${s.cashier_name || "كاشير"} — ${s.branch_id || ""}${s.notes?.includes("جرد الفئات") ? " (يشمل جرد الفئات الورقية)" : ""}`,
+                en: `${s.cashier_name || "Cashier"} — ${s.branch_id || ""}`,
+              },
+              time: relativeTimeLabel(s.closed_at || s.opened_at),
+              type: "warning",
+              read: readIds.has(id),
+              href: "/approvals",
+            });
+          }
+        }
+
+        if (expRes.status === "fulfilled" && Array.isArray(expRes.value?.data)) {
+          for (const e of expRes.value.data) {
+            const id = `exp-pending-${e.id}`;
+            items.push({
+              id,
+              title: { ar: "مصروف فرع بانتظار الاعتماد", en: "Branch Expense Pending" },
+              desc: {
+                ar: `${e.title || "مصروف"} — ${Number(e.amount || 0).toLocaleString()} ج.م (${e.branch_id || ""})`,
+                en: `${e.title || "Expense"} — ${Number(e.amount || 0).toLocaleString()} EGP (${e.branch_id || ""})`,
+              },
+              time: relativeTimeLabel(e.created_at),
+              type: "info",
+              read: readIds.has(id),
+              href: "/approvals",
+            });
+          }
+        }
+
+        if (ticketRes.status === "fulfilled" && Array.isArray(ticketRes.value?.data)) {
+          for (const tkt of ticketRes.value.data) {
+            const id = `ticket-open-${tkt.id}`;
+            items.push({
+              id,
+              title: { ar: "تذكرة دعم فني مفتوحة", en: "Open Support Ticket" },
+              desc: {
+                ar: `${tkt.ticket_number || ""} — ${tkt.subject || ""}`,
+                en: `${tkt.ticket_number || ""} — ${tkt.subject || ""}`,
+              },
+              time: relativeTimeLabel(tkt.created_at),
+              type: "info",
+              read: readIds.has(id),
+              href: "/helpdesk",
+            });
+          }
+        }
+
+        setNotifications((prev) => {
+          const customEvents = prev.filter((n) => !n.id.startsWith("shift-pending-") && !n.id.startsWith("exp-pending-") && !n.id.startsWith("ticket-open-"));
+          return [...customEvents, ...items];
+        });
+      } catch {}
+    };
+
+    void fetchLiveNotifications();
+    const poll = setInterval(fetchLiveNotifications, 60000);
+
     const handleNewNotif = (e: Event) => {
       const customEvent = e as CustomEvent<NotificationItem>;
       if (customEvent.detail) {
@@ -314,7 +403,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       }
     };
     window.addEventListener("hafez-system-notification", handleNewNotif);
-    return () => window.removeEventListener("hafez-system-notification", handleNewNotif);
+    return () => {
+      clearInterval(poll);
+      window.removeEventListener("hafez-system-notification", handleNewNotif);
+    };
   }, []);
 
   const [isNotifOpen, setIsNotifOpen] = useState(false);
@@ -332,13 +424,24 @@ export function AppShell({ children }: { children: ReactNode }) {
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   const markAllAsRead = () => {
+    const ids = loadReadNotifIds();
+    notifications.forEach((n) => ids.add(n.id));
+    saveReadNotifIds(ids);
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   };
 
   const markItemAsRead = (id: string) => {
+    const ids = loadReadNotifIds();
+    ids.add(id);
+    saveReadNotifIds(ids);
+    const target = notifications.find((n) => n.id === id);
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, read: true } : n))
     );
+    if (target?.href) {
+      setIsNotifOpen(false);
+      navigate({ to: target.href as any });
+    }
   };
 
   const handleLogoutConfirm = () => {

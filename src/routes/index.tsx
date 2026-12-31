@@ -16,6 +16,8 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { useAuthStore } from "@/lib/auth-store";
 import { DataTable, KpiCard, PageHeader, Panel, StatusPill, Td, Btn } from "@/components/kit";
+import { ExecutiveChartsSuite } from "@/components/reports/ExecutiveChartsSuite";
+import { LiveShiftClosingsFeed } from "@/components/reports/LiveShiftClosingsFeed";
 import { useSalesStore, usePurchasesStore } from "@/lib/documents-store";
 import { useAccountsStore } from "@/lib/accounting-store";
 import { useInventoryStore } from "@/lib/inventory-store";
@@ -675,6 +677,21 @@ function Dashboard() {
             ))}
           </div>
         </Panel>
+      </div>
+
+      {/* Executive Charts, Diagrams, Branch Leaderboard, Peak Hour & Channel Insights */}
+      <ExecutiveChartsSuite
+        orders={todayPosOrders}
+        paymentBreakdown={todayPaymentBreakdown}
+        isBranchScoped={isBranchScoped}
+      />
+
+      {/* Live Shift Closings Feed (Shortage / Over / Balanced across all branches for Accounting & Admin) */}
+      <div className="mt-6">
+        <LiveShiftClosingsFeed
+          {...(isBranchScoped && currentUser.branch ? { branchId: currentUser.branch } : {})}
+          limit={15}
+        />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3 mt-6">

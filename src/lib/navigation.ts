@@ -34,6 +34,7 @@ export interface SidebarNavConfigItem {
 export const SIDEBAR_NAV_CONFIG: SidebarNavConfigItem[] = [
   // 1. Command & AI
   { to: "/", key: "nav_dashboard", name: { ar: "لوحة التحكم التنفيذية", en: "Executive Dashboard" }, badge: { ar: "رئيسية", en: "Core" }, group: "command" },
+  { to: "/approvals", key: "nav_approvals", name: { ar: "مركز الاعتمادات والموافقات", en: "Approvals Center" }, badge: { ar: "اعتماد", en: "Approve" }, group: "command", adminOnly: true },
   { to: "/ai", key: "nav_ai", name: { ar: "غرفة عمليات الذكاء الاصطناعي", en: "AI Operations Center" }, badge: { ar: "ذكاء", en: "AI" }, group: "command" },
   { to: "/ai-modules", key: "nav_ai_modules", name: { ar: "وكلاء وموديلات الذكاء", en: "AI Modules & Agents" }, badge: { ar: "إعدادات AI", en: "AI Config" }, group: "command" },
 
@@ -65,6 +66,7 @@ export const SIDEBAR_NAV_CONFIG: SidebarNavConfigItem[] = [
   { to: "/assets", key: "nav_assets", name: { ar: "إدارة الأصول والعهد", en: "Assets Management" }, badge: { ar: "أصول", en: "Assets" }, group: "finance" },
   { to: "/reports", key: "nav_reports", name: { ar: "تقارير الأداء والأرباح الذكية", en: "Reports & Profitability" }, badge: { ar: "تحليل", en: "BI" }, group: "finance" },
   { to: "/audit", key: "nav_audit", name: { ar: "سجل التدقيق والحركات الرقابية", en: "Audit Trail & Compliance" }, badge: { ar: "أمان", en: "Security" }, group: "finance" },
+  { to: "/activity-logs", key: "nav_activity_logs", name: { ar: "سجل أنشطة المديرين والأدمن", en: "Activity Logs (Daily)" }, badge: { ar: "يومي", en: "Logs" }, group: "finance", adminOnly: true },
 
   // 6. HR, Tasks & Support
   { to: "/hr", key: "nav_hr", name: { ar: "الموارد البشرية وشؤون الموظفين", en: "HR & Employee Records" }, badge: { ar: "أفراد", en: "HR" }, group: "team_support" },

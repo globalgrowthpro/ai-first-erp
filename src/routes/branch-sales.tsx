@@ -23,7 +23,7 @@ import {
   isWithinBusinessWindow,
   usePosBusinessDayStore,
 } from "@/lib/pos-business-day-store";
-import { BRANCH_NAMES_MAP, usePosOrdersStore } from "@/lib/pos-orders-store";
+import { BRANCH_NAMES_MAP, PAYMENT_METHOD_NAMES_MAP, usePosOrdersStore } from "@/lib/pos-orders-store";
 import { useInventoryStore } from "@/lib/inventory-store";
 import { resolveBranchName } from "@/components/pos/AdminPosShiftsView";
 
@@ -472,34 +472,44 @@ function BranchSalesReportPage() {
     );
   }, [branchRows, effectiveBranches, dbBranches, branchMap, lang]);
 
-  // Dynamic payment method columns: live DB methods + any extra IDs present in filtered orders
+  // Dynamic payment method columns: show ONLY methods that have real entries (> 0) in the active rows
   const paymentColumns = useMemo<PaymentMethodCol[]>(() => {
-    const map = new Map<string, PaymentMethodCol>();
+    const metaMap = new Map<string, PaymentMethodCol>();
     for (const m of livePaymentMethods) {
-      map.set(m.id, m);
+      metaMap.set(m.id, m);
     }
-    if (map.size === 0) {
-      // Minimal default fallback before live DB fetch resolves
-      [
-        { id: "cash", ar: "كاش", en: "Cash", icon: "💵" },
-        { id: "card", ar: "فيزا / بطاقة", en: "Visa / Card", icon: "💳" },
-        { id: "wallet", ar: "محفظة", en: "Wallet", icon: "📱" },
-        { id: "talabat", ar: "طلبات", en: "Talabat", icon: "🛵" },
-      ].forEach((m) => map.set(m.id, m));
-    }
+
+    const sums = new Map<string, number>();
     for (const r of branchRows) {
       for (const [pmId, amount] of Object.entries(r.payments)) {
-        if (!map.has(pmId) && amount > 0) {
-          map.set(pmId, {
-            id: pmId,
-            ar: pmId === "other" ? "أخرى" : pmId,
-            en: pmId === "other" ? "Other" : pmId,
-            icon: "💳",
-          });
+        const val = Number(amount || 0);
+        if (val > 0) {
+          sums.set(pmId, (sums.get(pmId) || 0) + val);
         }
       }
     }
-    return Array.from(map.values());
+
+    const activeCols: PaymentMethodCol[] = [];
+    // Preserve live DB order first for active methods
+    for (const m of livePaymentMethods) {
+      if ((sums.get(m.id) || 0) > 0) {
+        activeCols.push(m);
+        sums.delete(m.id);
+      }
+    }
+    // Append any extra active methods present in orders
+    for (const [pmId, total] of sums.entries()) {
+      if (total > 0) {
+        const known = metaMap.get(pmId) || PAYMENT_METHOD_NAMES_MAP[pmId];
+        activeCols.push({
+          id: pmId,
+          ar: known?.ar || (pmId === "other" ? "أخرى" : pmId),
+          en: known?.en || (pmId === "other" ? "Other" : pmId),
+          icon: known?.icon || "💳",
+        });
+      }
+    }
+    return activeCols;
   }, [livePaymentMethods, branchRows]);
 
   const totals = useMemo(() => {
@@ -850,7 +860,7 @@ function BranchSalesReportPage() {
             )}
           </div>
 
-          <div className="flex items-center gap-1 rounded-lg border border-border bg-background px-1.5 py-1 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-background px-2 py-1 shrink-0">
             <Calendar className="size-3.5 text-muted-foreground shrink-0" />
             <span className="font-bold text-muted-foreground">{pick("من:", "From:")}</span>
             <input
@@ -859,7 +869,20 @@ function BranchSalesReportPage() {
               onChange={(e) => handleDateInputChange(e.target.value, toDate)}
               className="bg-transparent text-[11px] font-mono font-bold focus:outline-none cursor-pointer w-[112px]"
             />
-            <span className="text-muted-foreground/40">|</span>
+            <Clock className="size-3 text-emerald-600 shrink-0" />
+            <input
+              type="time"
+              value={timeFrom}
+              onChange={(e) => setTimeFrom(e.target.value)}
+              title={pick("وقت البداية", "Start Time")}
+              className="bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 rounded px-1 py-0.5 text-[11px] font-mono font-bold focus:outline-none cursor-pointer"
+            />
+            <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+              {pick("بداية", "Starts")}
+            </span>
+
+            <span className="text-muted-foreground/40 px-0.5">|</span>
+
             <span className="font-bold text-muted-foreground">{pick("إلى:", "To:")}</span>
             <input
               type="date"
@@ -867,27 +890,20 @@ function BranchSalesReportPage() {
               onChange={(e) => handleDateInputChange(fromDate, e.target.value)}
               className="bg-transparent text-[11px] font-mono font-bold focus:outline-none cursor-pointer w-[112px]"
             />
-          </div>
-
-          <div className="flex items-center gap-1 rounded-lg border border-border bg-background px-1.5 py-1 shrink-0">
-            <Clock className="size-3.5 text-primary shrink-0" />
-            <span className="font-bold text-muted-foreground">{pick("من:", "From:")}</span>
-            <input
-              type="time"
-              value={timeFrom}
-              onChange={(e) => setTimeFrom(e.target.value)}
-              className="bg-transparent text-[11px] font-mono font-bold focus:outline-none cursor-pointer"
-            />
-            <span className="text-muted-foreground/40">|</span>
-            <span className="font-bold text-muted-foreground">{pick("إلى:", "To:")}</span>
+            <Clock className="size-3 text-rose-600 shrink-0" />
             <input
               type="time"
               value={timeTo}
               onChange={(e) => setTimeTo(e.target.value)}
-              className="bg-transparent text-[11px] font-mono font-bold focus:outline-none cursor-pointer"
+              title={pick("وقت النهاية", "End Time")}
+              className="bg-rose-500/10 text-rose-800 dark:text-rose-300 rounded px-1 py-0.5 text-[11px] font-mono font-bold focus:outline-none cursor-pointer"
             />
+            <span className="text-[10px] font-bold text-rose-700 dark:text-rose-400">
+              {pick("نهاية", "Ends")}
+            </span>
+
             {(fromDate || toDate) && timeFrom && timeTo && timeTo <= timeFrom && (
-              <span className="px-1 py-0.5 rounded bg-blue-500/10 text-blue-700 dark:text-blue-300 text-[10px] font-bold whitespace-nowrap">
+              <span className="px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-700 dark:text-blue-300 text-[10px] font-bold whitespace-nowrap">
                 {pick("اليوم التالي", "Next day")}
               </span>
             )}

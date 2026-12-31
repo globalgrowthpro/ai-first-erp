@@ -1,6 +1,10 @@
 import fs from 'fs';
 import crypto from 'crypto';
 import path from 'path';
+import dns from 'node:dns';
+
+// Prefer IPv4 DNS resolution so Node.js fetch() connects reliably to Supabase on Windows
+try { dns.setDefaultResultOrder('ipv4first'); } catch {}
 
 /**
  * Publishes pos-offline/index.html + generated version.json (with SHA-256)

@@ -1,6 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
+try {
+  const dns = await import("node:dns");
+  dns.setDefaultResultOrder("ipv4first");
+} catch {}
+
 /**
  * Admin-only: creates (or updates the password of) a real sign-in account.
  * Returns the auth user id so profile / role / page rows can be linked to it.
@@ -14,10 +19,32 @@ export const upsertAuthAccount = createServerFn({ method: "POST" })
     return { ...input, email };
   })
   .handler(async ({ data, context }) => {
-    const { data: isAdmin } = await context.supabase.rpc("is_admin");
-    if (!isAdmin) throw new Error("Forbidden");
-
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    let isAdmin = false;
+    try {
+      const { data: rpcAdmin } = await context.supabase.rpc("is_admin");
+      if (rpcAdmin === true) isAdmin = true;
+    } catch {}
+
+    // Reliable fallback using verified context.userId directly against user_roles
+    if (!isAdmin && context.userId) {
+      const { data: roleRows } = await supabaseAdmin
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", context.userId);
+      if (Array.isArray(roleRows) && roleRows.some((r: any) => {
+        const rk = String(r.role).toLowerCase();
+        return rk === "admin" || rk === "superadmin";
+      })) {
+        isAdmin = true;
+      }
+    }
+
+    if (!isAdmin) {
+      console.error("[upsertAuthAccount] Forbidden for userId:", context.userId);
+      throw new Error("Forbidden");
+    }
 
     // 1. Fast direct lookup via public.profiles (avoids GoTrue listUsers scanning NULL token columns in auth.users)
     let existingId: string | null = null;
@@ -33,11 +60,11 @@ export const upsertAuthAccount = createServerFn({ method: "POST" })
       for (let page = 1; page <= 10 && !existingId; page++) {
         const { data: list, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 200 });
         if (error) {
-          throw new Error(
-            error.message === "Database error finding users"
-              ? "Database error finding users — run the auth.users NULL-token cleanup SQL in Supabase SQL Editor."
-              : error.message
-          );
+          if (error.message === "Database error finding users") {
+            console.warn("[upsertAuthAccount] listUsers hit malformed auth.users row; falling back to createUser");
+            break;
+          }
+          throw new Error(error.message);
         }
         const hit = list.users.find((u) => (u.email || "").toLowerCase() === data.email);
         if (hit) existingId = hit.id;

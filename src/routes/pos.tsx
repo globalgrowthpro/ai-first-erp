@@ -1804,7 +1804,9 @@ export function PosPage() {
   const [showAddPaymentModal, setShowAddPaymentModal] = useState(false);
   const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null);
   const canManagePaymentMethods =
-    currentUser.role === "admin" || currentUser.role === "manager";
+    currentUser.role === "superadmin" ||
+    currentUser.role === "admin" ||
+    currentUser.role === "manager";
 
   // Live Call Center incoming order alerts on POS (sound + header bell + toast + popup modal)
   const { orders: ccOrders, refresh: refreshCcOrders } = useCallCenterStore();
@@ -1819,11 +1821,11 @@ export function PosPage() {
         orderNumber: string;
         branchId: string;
         customerName: string;
-        phonePrimary?: string;
-        zoneNameAr?: string;
-        zoneNameEn?: string;
-        address?: string;
-        items?: any[];
+        phonePrimary?: string | undefined;
+        zoneNameAr?: string | undefined;
+        zoneNameEn?: string | undefined;
+        address?: string | undefined;
+        items?: any[] | undefined;
         totalAmount: number;
         status: string;
       },
@@ -1834,16 +1836,17 @@ export function PosPage() {
       if (!orderMatchesBranch(payload, targetBr, dbBranches)) return;
 
       playCallCenterChime();
+      const resolvedZone = pick(payload.zoneNameAr || "", payload.zoneNameEn || "");
       setIncomingCcAlert({
         id: payload.id,
         orderNumber: payload.orderNumber,
         branchId: payload.branchId,
         customerName: payload.customerName,
-        phonePrimary: payload.phonePrimary,
-        zoneName: pick(payload.zoneNameAr || "", payload.zoneNameEn || "") || undefined,
-        address: payload.address,
+        ...(payload.phonePrimary ? { phonePrimary: payload.phonePrimary } : {}),
+        ...(resolvedZone ? { zoneName: resolvedZone } : {}),
+        ...(payload.address ? { address: payload.address } : {}),
         totalAmount: payload.totalAmount,
-        itemsCount: Array.isArray(payload.items) ? payload.items.length : undefined,
+        ...(Array.isArray(payload.items) ? { itemsCount: payload.items.length } : {}),
         isUpdate,
       });
 
@@ -2647,7 +2650,7 @@ export function PosPage() {
       customerName: selectedCustomer.name,
       cashierId: activeCashier.id,
       cashierName: pick(activeCashier.name.ar, activeCashier.name.en),
-      items: [...cartSnapshot],
+      items: [...cart],
       orderType,
       subtotal,
       orderPlatform,
@@ -2681,9 +2684,23 @@ export function PosPage() {
     );
   };
 
-  // Complete Payment & Generate Invoice
+  // Complete Payment & Generate Invoice (with 15-second cooldown to prevent rapid duplicates)
+  const lastOrderSubmittedAtRef = useRef<number>(0);
+  const ORDER_COOLDOWN_MS = 15000;
   const handleCompletePayment = async () => {
     if (cart.length === 0 || isSubmittingOrderRef.current) return;
+
+    const elapsedMs = Date.now() - lastOrderSubmittedAtRef.current;
+    if (lastOrderSubmittedAtRef.current > 0 && elapsedMs < ORDER_COOLDOWN_MS) {
+      const waitSec = Math.ceil((ORDER_COOLDOWN_MS - elapsedMs) / 1000);
+      toast.warning(
+        pick(
+          `يرجى الانتظار ${waitSec} ثانية قبل تسجيل الأوردر التالي لمنع التكرار`,
+          `Please wait ${waitSec}s before submitting the next order to prevent duplicates`
+        )
+      );
+      return;
+    }
 
     // Enforce operating hours: block orders before opening time or after closing time
     const hoursStatus = checkOperatingHoursStatus(activeSchedule);
@@ -2692,6 +2709,7 @@ export function PosPage() {
       return;
     }
 
+    lastOrderSubmittedAtRef.current = Date.now();
     isSubmittingOrderRef.current = true;
     setIsSubmittingOrder(true);
 
@@ -2827,7 +2845,7 @@ export function PosPage() {
       let receiptNumber: number | undefined = undefined;
       if (branchUuidForSeq) {
         try {
-          const { data: rpcNum, error: rpcErr } = await supabase.rpc("next_branch_receipt_number", {
+          const { data: rpcNum, error: rpcErr } = await (supabase as any).rpc("next_branch_receipt_number", {
             p_branch_id: branchUuidForSeq,
           });
           if (!rpcErr && typeof rpcNum === "number" && rpcNum > 0) {
@@ -2871,7 +2889,7 @@ export function PosPage() {
         cashierId: activeCashier.id,
         cashierName: activeCashierDisplayName,
         customer: selectedCustomer,
-        items: [...cartSnapshot],
+        items: [...cart],
         subtotal,
         vat: vatAmount,
         discount: discountAmount,
@@ -2925,34 +2943,72 @@ export function PosPage() {
             return;
           }
 
-          const { data: insertedOrder, error: orderErr } = await supabase
-            .from("pos_orders")
+          const exactOrderIso = new Date().toISOString();
+          let fallbackSessionId = "";
+          try {
+            const key = "wazeer_pos_session_id";
+            fallbackSessionId = sessionStorage.getItem(key) || "";
+            if (!fallbackSessionId) {
+              fallbackSessionId = `SES-ON-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+              sessionStorage.setItem(key, fallbackSessionId);
+            }
+          } catch {
+            fallbackSessionId = `SES-ON-${Date.now().toString(36).toUpperCase()}`;
+          }
+          const resolvedSessionId =
+            activeShift?.shiftNumber || fallbackSessionId;
+
+          const baseOrderPayload = {
+            order_number: orderId,
+            ...(receiptNumber != null ? { receipt_number: receiptNumber } : {}),
+            branch_id: selectedBranch.id,
+            cashier_id: activeCashier.id,
+            cashier_name: activeCashierDisplayName,
+            customer_name: selectedCustomer.name || null,
+            customer_phone: selectedCustomer.phone || null,
+            order_type: orderType,
+            order_platform: orderPlatform,
+            order_ref_number: orderRefNumber || null,
+            table_number: tableNumber || null,
+            delivery_notes: deliveryNotes || null,
+            subtotal,
+            tax_amount: vatAmount,
+            discount_amount: discountAmount,
+            delivery_fee: deliveryFee,
+            total: finalTotal,
+            payment_method: paymentMethod,
+            tender_amount: paymentMethod === "cash" ? (tenderAmount || finalTotal) : finalTotal,
+            change_amount: paymentMethod === "cash" ? Math.max(0, (tenderAmount || finalTotal) - finalTotal) : 0,
+            status: "completed",
+            created_at: exactOrderIso,
+            ...(activeBusinessDay?.id ? { business_day_id: activeBusinessDay.id } : {}),
+          };
+
+          let { data: insertedOrder, error: orderErr } = await (supabase
+            .from("pos_orders") as any)
             .insert({
-              order_number: orderId,
-              ...(receiptNumber != null ? { receipt_number: receiptNumber } : {}),
-              branch_id: selectedBranch.id,
-              cashier_id: activeCashier.id,
-              cashier_name: activeCashierDisplayName,
-              customer_name: selectedCustomer.name || null,
-              customer_phone: selectedCustomer.phone || null,
-              order_type: orderType,
-              order_platform: orderPlatform,
-              order_ref_number: orderRefNumber || null,
-              table_number: tableNumber || null,
-              delivery_notes: deliveryNotes || null,
-              subtotal,
-              tax_amount: vatAmount,
-              discount_amount: discountAmount,
-              delivery_fee: deliveryFee,
-              total: finalTotal,
-              payment_method: paymentMethod,
-              tender_amount: paymentMethod === "cash" ? (tenderAmount || finalTotal) : finalTotal,
-              change_amount: paymentMethod === "cash" ? Math.max(0, (tenderAmount || finalTotal) - finalTotal) : 0,
-              status: "completed",
-              ...(activeBusinessDay?.id ? { business_day_id: activeBusinessDay.id } : {}),
+              ...baseOrderPayload,
+              pos_session_id: resolvedSessionId,
+              client_recorded_at: exactOrderIso,
             })
             .select("id")
             .single();
+
+          // Safe fallback if the DB migration for pos_session_id/client_recorded_at hasn't been run yet
+          if (
+            orderErr &&
+            (orderErr.code === "PGRST204" ||
+              orderErr.code === "42703" ||
+              /pos_session_id|client_recorded_at/i.test(String(orderErr.message || "")))
+          ) {
+            const retryRes = await (supabase
+              .from("pos_orders") as any)
+              .insert(baseOrderPayload)
+              .select("id")
+              .single();
+            insertedOrder = retryRes.data;
+            orderErr = retryRes.error;
+          }
 
           if (orderErr) {
             if (orderErr.code === "23505") {
